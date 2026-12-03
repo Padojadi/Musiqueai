@@ -20,12 +20,12 @@ ssh_opts=(-i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
 ssh "${ssh_opts[@]}" "$TARGET" "install -d -m 755 /opt/lutrin/frontend /opt/lutrin/backend /var/backups/lutrin"
 
-rsync -az \
+rsync -az --chown=root:root \
   --exclude .git --exclude .venv --exclude node_modules --exclude __pycache__ \
   -e "ssh ${ssh_opts[*]}" \
   "$ROOT/frontend/" "${TARGET}:/opt/lutrin/frontend/"
 
-rsync -az \
+rsync -az --chown=root:root \
   --exclude .git --exclude .venv --exclude node_modules --exclude __pycache__ \
   -e "ssh ${ssh_opts[*]}" \
   "$ROOT/backend/" "${TARGET}:/opt/lutrin/backend/"

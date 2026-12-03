@@ -9,12 +9,13 @@ Le dépôt regroupe les deux parties :
 
 ## VPS
 
-Le serveur est [vps117275.serveur-vps.net](https://vps117275.serveur-vps.net/) (`195.110.35.45`). Le site public sert déjà Compta 2TIC. Lutrin n’y est pas publié : les dossiers et leurs sauvegardes restent à part.
+Le serveur est [vps117275.serveur-vps.net](https://vps117275.serveur-vps.net/) (`195.110.35.45`). Ce nom sert Compta 2TIC. Lutrin est publié sur [lutrin-padojadi.2ticglobal.com](https://lutrin-padojadi.2ticglobal.com/) : le bouton **Écrire une partition** ouvre l’éditeur.
 
 | Rôle | Chemin sur le VPS |
 | --- | --- |
 | Frontend | `/opt/lutrin/frontend` |
 | Backend | `/opt/lutrin/backend` |
+| Éditeur public | `/var/www/lutrin/ecrire/` |
 | Sauvegardes | `/var/backups/lutrin/` |
 
 La copie et la sauvegarde se font avec la clé privée SSH (le fichier `.pub` ne suffit pas) :
