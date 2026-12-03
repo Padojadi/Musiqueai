@@ -852,6 +852,312 @@
     );
   }
 
+  // src/midi.js
+  var PPQ = 480;
+  var UNIT = PPQ / 96;
+  var PROGRAM = {
+    piano: 0,
+    violin: 40,
+    flute: 73,
+    guitar: 24,
+    organ: 19,
+    voice: 53
+  };
+  function bytesOf(values) {
+    return Uint8Array.from(values);
+  }
+  function varLen(value) {
+    const bytes = [value & 127];
+    let rest = value >> 7;
+    while (rest > 0) {
+      bytes.unshift(rest & 127 | 128);
+      rest >>= 7;
+    }
+    return bytes;
+  }
+  function textBytes(value) {
+    return Array.from(new TextEncoder().encode(String(value).slice(0, 80)));
+  }
+  function soundingUnits(event, units) {
+    const marks = event.articulations || [];
+    let gate = 1;
+    if (marks.includes("av")) gate = 0.3;
+    else if (marks.includes("a.")) gate = 0.45;
+    if (marks.includes("a@a")) gate *= 1.5;
+    return Math.max(1, Math.round(units * gate));
+  }
+  function performance(score2) {
+    const timeline = buildTimeline(score2);
+    const byStave = /* @__PURE__ */ new Map();
+    for (const item of timeline.items) {
+      const list = byStave.get(item.staveId) || [];
+      list.push({ ...item, skip: false, soundEnd: item.start + item.duration });
+      byStave.set(item.staveId, list);
+    }
+    for (const list of byStave.values()) {
+      for (let index = 1; index < list.length; index += 1) {
+        const previous = list[index - 1];
+        const current = list[index];
+        if (!previous.event.tie || previous.event.rest || current.event.rest) continue;
+        const before = previous.event.pitches.map((pitch) => midiOf(pitch, score2.keySignature));
+        const after = new Set(current.event.pitches.map((pitch) => midiOf(pitch, score2.keySignature)));
+        if (!before.length || !before.every((midi) => after.has(midi))) continue;
+        let head = index - 1;
+        while (head > 0 && list[head].skip) head -= 1;
+        list[head].soundEnd = current.start + current.duration;
+        current.skip = true;
+      }
+    }
+    return byStave;
+  }
+  function track(events) {
+    const sorted = [...events].sort((a, b) => a.tick - b.tick || a.order - b.order);
+    const data = [];
+    let tick = 0;
+    for (const event of sorted) {
+      data.push(...varLen(event.tick - tick), ...event.bytes);
+      tick = event.tick;
+    }
+    data.push(...varLen(0), 255, 47, 0);
+    const length = data.length;
+    return bytesOf([
+      ..."MTrk".split("").map((char) => char.charCodeAt(0)),
+      length >> 24 & 255,
+      length >> 16 & 255,
+      length >> 8 & 255,
+      length & 255,
+      ...data
+    ]);
+  }
+  function channelOf(score2) {
+    const channels = /* @__PURE__ */ new Map();
+    let next = 0;
+    for (const stave of score2.staves) {
+      const percussion = stave.clef === "percussion" || (stave.instrument || score2.instrument) === "percussion";
+      if (percussion) {
+        channels.set(stave.id, 9);
+        continue;
+      }
+      if (next === 9) next += 1;
+      channels.set(stave.id, next % 16);
+      next += 1;
+    }
+    return channels;
+  }
+  function exportMidi(score2) {
+    const channels = channelOf(score2);
+    const played = performance(score2);
+    const [beats, beatType] = String(score2.timeSignature || "4/4").split("/").map(Number);
+    const tempo = Math.round(6e7 / Math.max(1, score2.tempo || 96));
+    const tempoTrack = track([
+      {
+        tick: 0,
+        order: 0,
+        bytes: [255, 3, ...varLen(textBytes(score2.title || "Partition").length), ...textBytes(score2.title || "Partition")]
+      },
+      {
+        tick: 0,
+        order: 1,
+        bytes: [255, 81, 3, tempo >> 16 & 255, tempo >> 8 & 255, tempo & 255]
+      },
+      {
+        tick: 0,
+        order: 2,
+        bytes: [255, 88, 4, beats || 4, Math.round(Math.log2(beatType || 4)), 24, 8]
+      }
+    ]);
+    const tracks = [tempoTrack];
+    for (const stave of score2.staves) {
+      const channel = channels.get(stave.id);
+      const instrument = stave.instrument || score2.instrument || "piano";
+      const events = [{
+        tick: 0,
+        order: 0,
+        bytes: [192 | channel, PROGRAM[instrument] ?? 0]
+      }, {
+        tick: 0,
+        order: 1,
+        bytes: [255, 3, ...varLen(textBytes(stave.name || "Port\xE9e").length), ...textBytes(stave.name || "Port\xE9e")]
+      }];
+      for (const item of played.get(stave.id) || []) {
+        if (item.skip || item.event.rest || !item.event.pitches.length) continue;
+        const velocity = Math.max(1, Math.min(127, Math.round(((DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0)) * 110)));
+        const start = Math.round(item.start * UNIT);
+        const end = start + soundingUnits(item.event, item.soundEnd - item.start) * UNIT;
+        for (const pitch of item.event.pitches) {
+          const note = Math.max(0, Math.min(127, midiOf(pitch, score2.keySignature)));
+          events.push({ tick: start, order: 3, bytes: [144 | channel, note, velocity] });
+          events.push({ tick: Math.max(start + 1, end), order: 2, bytes: [128 | channel, note, 0] });
+        }
+      }
+      tracks.push(track(events));
+    }
+    const header = bytesOf([
+      ..."MThd".split("").map((char) => char.charCodeAt(0)),
+      0,
+      0,
+      0,
+      6,
+      0,
+      1,
+      tracks.length >> 8 & 255,
+      tracks.length & 255,
+      PPQ >> 8 & 255,
+      PPQ & 255
+    ]);
+    const size = tracks.reduce((sum, item) => sum + item.length, header.length);
+    const file = new Uint8Array(size);
+    file.set(header, 0);
+    let offset = header.length;
+    for (const item of tracks) {
+      file.set(item, offset);
+      offset += item.length;
+    }
+    return file;
+  }
+
+  // src/pdf.js
+  var PAGE_WIDTH = 842;
+  var PAGE_HEIGHT = 595;
+  var MARGIN = 32;
+  function concat(parts) {
+    const size = parts.reduce((sum, part) => sum + part.length, 0);
+    const out = new Uint8Array(size);
+    let offset = 0;
+    for (const part of parts) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+  function text(value) {
+    return new TextEncoder().encode(value);
+  }
+  function buildPdf(images) {
+    const pages = images.length ? images : [{ width: 1, height: 1, jpeg: Uint8Array.from([255, 216, 255, 217]) }];
+    const chunks = [];
+    let size = 0;
+    const push = (value) => {
+      const data = typeof value === "string" ? text(value) : value;
+      chunks.push(data);
+      size += data.length;
+    };
+    const offsets = [0];
+    const object = (body) => {
+      offsets.push(size);
+      push(body);
+    };
+    push("%PDF-1.4\n");
+    const count = pages.length;
+    const kids = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+    object("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    object(`2 0 obj
+<< /Type /Pages /Count ${count} /Kids [${kids}] >>
+endobj
+`);
+    pages.forEach((page, index) => {
+      const pageId = 3 + index * 3;
+      const contentId = pageId + 1;
+      const imageId = pageId + 2;
+      const drawWidth = PAGE_WIDTH - MARGIN * 2;
+      const drawHeight = drawWidth * (page.height / page.width);
+      const fitted = Math.min(drawWidth, drawHeight > PAGE_HEIGHT - MARGIN * 2 ? (PAGE_HEIGHT - MARGIN * 2) * (page.width / page.height) : drawWidth);
+      const height = fitted * (page.height / page.width);
+      const x = (PAGE_WIDTH - fitted) / 2;
+      const y = PAGE_HEIGHT - MARGIN - height;
+      const stream = `q
+${fitted.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm
+/Im${index} Do
+Q
+`;
+      object(`${pageId} 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /XObject << /Im${index} ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>
+endobj
+`);
+      object(`${contentId} 0 obj
+<< /Length ${stream.length} >>
+stream
+${stream}endstream
+endobj
+`);
+      offsets.push(size);
+      push(text(`${imageId} 0 obj
+<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>
+stream
+`));
+      push(page.jpeg);
+      push(text("\nendstream\nendobj\n"));
+    });
+    const xref = size;
+    const total = 2 + count * 3;
+    let table = `xref
+0 ${total + 1}
+0000000000 65535 f 
+`;
+    for (let index = 1; index <= total; index += 1) {
+      table += `${String(offsets[index]).padStart(10, "0")} 00000 n 
+`;
+    }
+    push(table);
+    push(`trailer
+<< /Size ${total + 1} /Root 1 0 R >>
+startxref
+${xref}
+%%EOF`);
+    return concat(chunks);
+  }
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("image"));
+      image.src = url;
+    });
+  }
+  async function renderScorePdf(svg) {
+    const width = Number(svg.getAttribute("width")) || svg.getBoundingClientRect().width || 800;
+    const height = Number(svg.getAttribute("height")) || svg.getBoundingClientRect().height || 400;
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("width", String(width));
+    clone.setAttribute("height", String(height));
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+    try {
+      const image = await loadImage(url);
+      const scale = Math.min(2, 3600 / Math.max(width, height));
+      const pixelWidth = Math.max(1, Math.round(width * scale));
+      const pixelHeight = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fffaf2";
+      context.fillRect(0, 0, pixelWidth, pixelHeight);
+      context.drawImage(image, 0, 0, pixelWidth, pixelHeight);
+      const pageWidth = PAGE_WIDTH - MARGIN * 2;
+      const pageHeight = PAGE_HEIGHT - MARGIN * 2;
+      const sliceHeight = Math.max(1, Math.floor(pixelWidth * (pageHeight / pageWidth)));
+      const pages = [];
+      for (let top = 0; top < pixelHeight; top += sliceHeight) {
+        const slice = Math.min(sliceHeight, pixelHeight - top);
+        const piece = document.createElement("canvas");
+        piece.width = pixelWidth;
+        piece.height = slice;
+        const pieceContext = piece.getContext("2d");
+        pieceContext.fillStyle = "#fffaf2";
+        pieceContext.fillRect(0, 0, pixelWidth, slice);
+        pieceContext.drawImage(canvas, 0, top, pixelWidth, slice, 0, 0, pixelWidth, slice);
+        const jpeg = new Uint8Array(await new Promise((resolve) => {
+          piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.92);
+        }));
+        pages.push({ width: pixelWidth, height: slice, jpeg });
+      }
+      return buildPdf(pages);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   // src/playback.js
   function articulationGate(event) {
     const marks = event.articulations || [];
@@ -1318,8 +1624,8 @@
     }
     return mid_line;
   }
-  function prefix(text) {
-    return `vf-${text}`;
+  function prefix(text2) {
+    return `vf-${text2}`;
   }
   function normalizeAngle(a) {
     a = a % (2 * Math.PI);
@@ -2860,8 +3166,8 @@
         shift_y
       };
     }
-    static textWidth(text) {
-      return 7 * text.toString().length;
+    static textWidth(text2) {
+      return 7 * text2.toString().length;
     }
     static articulationCodes(artic) {
       return articulations[artic];
@@ -4938,25 +5244,25 @@
       entry2[str] = extent;
       return extent;
     }
-    getWidthForTextInEm(text) {
+    getWidthForTextInEm(text2) {
       const key = this.cacheKey;
       let cachedWidths = textWidthCache[key];
       if (cachedWidths === void 0) {
         cachedWidths = {};
         textWidthCache[key] = cachedWidths;
       }
-      let width = cachedWidths[text];
+      let width = cachedWidths[text2];
       if (width === void 0) {
         width = 0;
-        for (let i = 0; i < text.length; ++i) {
-          width += this.getWidthForCharacterInEm(text[i]);
+        for (let i = 0; i < text2.length; ++i) {
+          width += this.getWidthForCharacterInEm(text2[i]);
         }
-        cachedWidths[text] = width;
+        cachedWidths[text2] = width;
       }
       return width;
     }
-    getWidthForTextInPx(text) {
-      return this.getWidthForTextInEm(text) * this.fontSizeInPixels;
+    getWidthForTextInPx(text2) {
+      return this.getWidthForTextInEm(text2) * this.fontSizeInPixels;
     }
     setFontSize(size) {
       this.size = size;
@@ -5092,13 +5398,13 @@
       state.right_shift += rightOverlap;
       return true;
     }
-    constructor(text) {
+    constructor(text2) {
       super();
-      this.text = text;
+      this.text = text2;
       this.horizontalJustification = AnnotationHorizontalJustify.CENTER;
       this.verticalJustification = AnnotationVerticalJustify.TOP;
       this.resetFont();
-      this.setWidth(Tables.textWidth(text));
+      this.setWidth(Tables.textWidth(text2));
     }
     setVerticalJustification(just) {
       this.verticalJustification = typeof just === "string" ? _Annotation.VerticalJustifyString[just] : just;
@@ -7001,9 +7307,9 @@
       state.top_text_line += 1;
       return true;
     }
-    constructor(text, release = false, phrase) {
+    constructor(text2, release = false, phrase) {
       super();
-      this.text = text;
+      this.text = text2;
       this.x_shift = 0;
       this.release = release;
       this.tap = "";
@@ -7041,8 +7347,8 @@
     }
     updateWidth() {
       const textFormatter = TextFormatter.create(this.textFont);
-      const measureText = (text) => {
-        return textFormatter.getWidthForTextInPx(text);
+      const measureText = (text2) => {
+        return textFormatter.getWidthForTextInPx(text2);
       };
       let totalWidth = 0;
       for (let i = 0; i < this.phrase.length; ++i) {
@@ -7107,11 +7413,11 @@
         ctx.closePath();
         ctx.fill();
       };
-      const renderText = (x, text) => {
+      const renderText = (x, text2) => {
         ctx.save();
         ctx.setFont(this.textFont);
-        const render_x = x - ctx.measureText(text).width / 2;
-        ctx.fillText(text, render_x, annotation_y);
+        const render_x = x - ctx.measureText(text2).width / 2;
+        ctx.fillText(text2, render_x, annotation_y);
         ctx.restore();
       };
       let last_bend = void 0;
@@ -7325,8 +7631,8 @@
       this.context2D.closePath();
       return this;
     }
-    measureText(text) {
-      const metrics = this.context2D.measureText(text);
+    measureText(text2) {
+      const metrics = this.context2D.measureText(text2);
       let y = 0;
       let height = 0;
       if (metrics.fontBoundingBoxAscent) {
@@ -7343,8 +7649,8 @@
         height
       };
     }
-    fillText(text, x, y) {
-      this.context2D.fillText(text, x, y);
+    fillText(text2, x, y) {
+      this.context2D.fillText(text2, x, y);
       return this;
     }
     save() {
@@ -7700,19 +8006,19 @@
       this.symbolBlocks.push(this.getSymbolBlock(parameters));
       return this;
     }
-    addText(text, parameters = {}) {
+    addText(text2, parameters = {}) {
       const symbolType = SymbolTypes.TEXT;
-      return this.addSymbolBlock(Object.assign(Object.assign({}, parameters), { text, symbolType }));
+      return this.addSymbolBlock(Object.assign(Object.assign({}, parameters), { text: text2, symbolType }));
     }
-    addTextSuperscript(text) {
+    addTextSuperscript(text2) {
       const symbolType = SymbolTypes.TEXT;
       const symbolModifier = SymbolModifiers.SUPERSCRIPT;
-      return this.addSymbolBlock({ text, symbolType, symbolModifier });
+      return this.addSymbolBlock({ text: text2, symbolType, symbolModifier });
     }
-    addTextSubscript(text) {
+    addTextSubscript(text2) {
       const symbolType = SymbolTypes.TEXT;
       const symbolModifier = SymbolModifiers.SUBSCRIPT;
-      return this.addSymbolBlock({ text, symbolType, symbolModifier });
+      return this.addSymbolBlock({ text: text2, symbolType, symbolModifier });
     }
     addGlyphSuperscript(glyph) {
       const symbolType = SymbolTypes.GLYPH;
@@ -7723,10 +8029,10 @@
       const symbolType = SymbolTypes.GLYPH;
       return this.addSymbolBlock(Object.assign(Object.assign({}, params), { glyph, symbolType }));
     }
-    addGlyphOrText(text, params = {}) {
+    addGlyphOrText(text2, params = {}) {
       let str = "";
-      for (let i = 0; i < text.length; ++i) {
-        const char = text[i];
+      for (let i = 0; i < text2.length; ++i) {
+        const char = text2[i];
         if (_ChordSymbol.glyphs[char]) {
           if (str.length > 0) {
             this.addText(str, params);
@@ -7776,12 +8082,12 @@
       });
       return width;
     }
-    getYOffsetForText(text) {
+    getYOffsetForText(text2) {
       var _a;
       let acc = 0;
       let i = 0;
-      for (i = 0; i < text.length; ++i) {
-        const metrics = this.textFormatter.getGlyphMetrics(text[i]);
+      for (i = 0; i < text2.length; ++i) {
+        const metrics = this.textFormatter.getGlyphMetrics(text2[i]);
         if (metrics) {
           const yMax = (_a = metrics.y_max) !== null && _a !== void 0 ? _a : 0;
           acc = yMax < acc ? yMax : acc;
@@ -10462,10 +10768,10 @@
     static get CATEGORY() {
       return "StaveTie";
     }
-    constructor(notes, text) {
+    constructor(notes, text2) {
       super();
       this.setNotes(notes);
-      this.text = text;
+      this.text = text2;
       this.render_options = {
         cp1: 8,
         cp2: 12,
@@ -10612,8 +10918,8 @@
     static createPulloff(notes) {
       return new _TabTie(notes, "P");
     }
-    constructor(notes, text) {
-      super(notes, text);
+    constructor(notes, text2) {
+      super(notes, text2);
       this.render_options.cp1 = 9;
       this.render_options.cp2 = 11;
       this.render_options.y_shift = 3;
@@ -11288,11 +11594,11 @@
     constructor() {
       this.cache = {};
     }
-    lookup(text, svg, attributes) {
-      let entries = this.cache[text];
+    lookup(text2, svg, attributes) {
+      let entries = this.cache[text2];
       if (entries === void 0) {
         entries = {};
-        this.cache[text] = entries;
+        this.cache[text2] = entries;
       }
       const family = attributes["font-family"];
       const size = attributes["font-size"];
@@ -11301,18 +11607,18 @@
       const key = `${family}%${size}%${weight}%${style}`;
       let entry2 = entries[key];
       if (entry2 === void 0) {
-        entry2 = this.measureImpl(text, svg, attributes);
+        entry2 = this.measureImpl(text2, svg, attributes);
         entries[key] = entry2;
       }
       return entry2;
     }
-    measureImpl(text, svg, attributes) {
+    measureImpl(text2, svg, attributes) {
       let txt = this.txt;
       if (!txt) {
         txt = document.createElementNS(SVG_NS, "text");
         this.txt = txt;
       }
-      txt.textContent = text;
+      txt.textContent = text2;
       if (attributes["font-family"])
         txt.setAttributeNS(null, "font-family", attributes["font-family"]);
       if (attributes["font-size"])
@@ -11616,11 +11922,11 @@
       this.add(path);
       return this;
     }
-    measureText(text) {
-      return _SVGContext.measureTextCache.lookup(text, this.svg, this.attributes);
+    measureText(text2) {
+      return _SVGContext.measureTextCache.lookup(text2, this.svg, this.attributes);
     }
-    fillText(text, x, y) {
-      if (!text || text.length <= 0) {
+    fillText(text2, x, y) {
+      if (!text2 || text2.length <= 0) {
         return this;
       }
       x = this.round(x);
@@ -11631,7 +11937,7 @@
         y
       });
       const txt = this.create("text");
-      txt.textContent = text;
+      txt.textContent = text2;
       this.applyAttributes(txt, attributes);
       this.add(txt);
       return this;
@@ -12769,7 +13075,7 @@
       Glyph.renderGlyph(stave.checkContext(), this.x + x + this.x_shift, y + Tables.currentMusicFont().lookupMetric("staveRepetition.segno.offsetY"), 30, "segno", { category: "segno" });
       return this;
     }
-    drawSymbolText(stave, x, text, draw_coda) {
+    drawSymbolText(stave, x, text2, draw_coda) {
       var _a;
       const ctx = stave.checkContext();
       ctx.save();
@@ -12780,18 +13086,18 @@
       switch (this.symbol_type) {
         case _Repetition.type.CODA_LEFT:
           text_x = this.x + stave.getVerticalBarWidth();
-          symbol_x = text_x + ctx.measureText(text).width + Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
+          symbol_x = text_x + ctx.measureText(text2).width + Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
           break;
         case _Repetition.type.DC:
         case _Repetition.type.DC_AL_FINE:
         case _Repetition.type.DS:
         case _Repetition.type.DS_AL_FINE:
         case _Repetition.type.FINE:
-          text_x = this.x + x + this.x_shift + stave.getWidth() - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.spacing") - modifierWidth - ctx.measureText(text).width;
+          text_x = this.x + x + this.x_shift + stave.getWidth() - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.spacing") - modifierWidth - ctx.measureText(text2).width;
           break;
         default:
-          text_x = this.x + x + this.x_shift + stave.getWidth() - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.spacing") - modifierWidth - ctx.measureText(text).width - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
-          symbol_x = text_x + ctx.measureText(text).width + Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
+          text_x = this.x + x + this.x_shift + stave.getWidth() - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.spacing") - modifierWidth - ctx.measureText(text2).width - Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
+          symbol_x = text_x + ctx.measureText(text2).width + Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetX");
           break;
       }
       const y = stave.getYForTopText(stave.getNumLines()) + this.y_shift + Tables.currentMusicFont().lookupMetric("staveRepetition.symbolText.offsetY");
@@ -12800,7 +13106,7 @@
           category: "coda"
         });
       }
-      ctx.fillText(text, text_x, y + 5);
+      ctx.fillText(text2, text_x, y + 5);
       ctx.restore();
       return this;
     }
@@ -13156,16 +13462,16 @@
     static get CATEGORY() {
       return "StaveText";
     }
-    constructor(text, position, options = {}) {
+    constructor(text2, position, options = {}) {
       super();
       this.setWidth(16);
-      this.text = text;
+      this.text = text2;
       this.position = position;
       this.options = Object.assign({ shift_x: 0, shift_y: 0, justification: TextNote.Justification.CENTER }, options);
       this.resetFont();
     }
-    setStaveText(text) {
-      this.text = text;
+    setStaveText(text2) {
+      this.text = text2;
       return this;
     }
     setShiftX(x) {
@@ -13176,8 +13482,8 @@
       this.shift_y = y;
       return this;
     }
-    setText(text) {
-      this.text = text;
+    setText(text2) {
+      this.text = text2;
       return this;
     }
     draw(stave) {
@@ -13678,8 +13984,8 @@
       this.modifiers.push(new StaveTempo(tempo, this.x, y));
       return this;
     }
-    setText(text, position, options = {}) {
-      this.modifiers.push(new StaveText(text, position, options));
+    setText(text2, position, options = {}) {
+      this.modifiers.push(new StaveText(text2, position, options));
       return this;
     }
     getHeight() {
@@ -14125,9 +14431,9 @@
     getType() {
       return this.type;
     }
-    setText(text, options = {}) {
+    setText(text2, options = {}) {
       this.texts.push({
-        content: text,
+        content: text2,
         options: Object.assign({ shift_x: 0, shift_y: 0 }, options)
       });
       return this;
@@ -14236,11 +14542,11 @@
       ctx.setLineWidth(2);
       ctx.setFont(this.textFont);
       for (let i = 0; i < this.texts.length; i++) {
-        const text = this.texts[i];
-        const text_width = ctx.measureText("" + text.content).width;
-        const x = this.top_stave.getX() - text_width - 24 + text.options.shift_x;
-        const y = (this.top_stave.getYForLine(0) + this.bottom_stave.getBottomLineY()) / 2 + text.options.shift_y;
-        ctx.fillText("" + text.content, x, y + 4);
+        const text2 = this.texts[i];
+        const text_width = ctx.measureText("" + text2.content).width;
+        const x = this.top_stave.getX() - text_width - 24 + text2.options.shift_x;
+        const y = (this.top_stave.getYForLine(0) + this.bottom_stave.getBottomLineY()) / 2 + text2.options.shift_y;
+        ctx.fillText("" + text2.content, x, y + 4);
       }
       ctx.restore();
     }
@@ -15525,8 +15831,8 @@
         text_justification: _StaveLine.TextJustification.CENTER
       };
     }
-    setText(text) {
-      this.text = text;
+    setText(text2) {
+      this.text = text2;
       return this;
     }
     setNotes(notes) {
@@ -15975,11 +16281,11 @@
         this.width = 0;
         for (let i = 0; i < this.glyphPropsArr.length; ++i) {
           const glyphProps = this.glyphPropsArr[i];
-          const text = "" + glyphProps.text;
-          if (text.toUpperCase() !== "X") {
+          const text2 = "" + glyphProps.text;
+          if (text2.toUpperCase() !== "X") {
             ctx.save();
             ctx.setFont(this.render_options.font);
-            glyphProps.width = ctx.measureText(text).width;
+            glyphProps.width = ctx.measureText(text2).width;
             ctx.restore();
             glyphProps.getWidth = () => glyphProps.width;
           }
@@ -16102,8 +16408,8 @@
         } else {
           ctx.save();
           ctx.setFont(this.render_options.font);
-          const text = (_a = glyphProps.text) !== null && _a !== void 0 ? _a : "";
-          ctx.fillText(text, tab_x, y + 5 * this.render_options.scale);
+          const text2 = (_a = glyphProps.text) !== null && _a !== void 0 ? _a : "";
+          ctx.fillText(text2, tab_x, y + 5 * this.render_options.scale);
           ctx.restore();
         }
       }
@@ -16180,11 +16486,11 @@
       L19("PositionsString is deprecated, use PositionString instead.");
       return _TextBracket.PositionString;
     }
-    constructor({ start, stop, text = "", superscript = "", position = TextBracketPosition.TOP }) {
+    constructor({ start, stop, text: text2 = "", superscript = "", position = TextBracketPosition.TOP }) {
       super();
       this.start = start;
       this.stop = stop;
-      this.text = text;
+      this.text = text2;
       this.superscript = superscript;
       this.position = typeof position === "string" ? _TextBracket.PositionString[position] : position;
       this.line = 1;
@@ -16921,17 +17227,17 @@
     }
     TextDynamics(params) {
       const p = Object.assign({ text: "p", duration: "q", dots: 0, line: 0 }, params);
-      const text = new TextDynamics({
+      const text2 = new TextDynamics({
         text: p.text,
         line: p.line,
         duration: p.duration,
         dots: p.dots
       });
       if (this.stave)
-        text.setStave(this.stave);
-      text.setContext(this.context);
-      this.renderQ.push(text);
-      return text;
+        text2.setStave(this.stave);
+      text2.setContext(this.context);
+      this.renderQ.push(text2);
+      return text2;
     }
     Fingering(params) {
       const p = Object.assign({ number: "0", position: "left" }, params);
@@ -30904,7 +31210,7 @@
       if (event.data.size) chunks.push(event.data);
     });
     recorder.addEventListener("stop", async () => {
-      stream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((track2) => track2.stop());
       hearing = null;
       document.querySelector("#mic").setAttribute("aria-pressed", "false");
       try {
@@ -31598,19 +31904,36 @@
   function saveLibrary(scores) {
     localStorage.setItem(LIBRARY, JSON.stringify(scores));
   }
-  function download(kind) {
-    const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-");
+  function saveFile(data, type, name) {
+    const blob = new Blob([data], { type });
+    const link2 = document.createElement("a");
+    link2.href = URL.createObjectURL(blob);
+    link2.download = name;
+    link2.click();
+    URL.revokeObjectURL(link2.href);
+  }
+  async function download(kind) {
+    const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+    if (kind === "midi") {
+      saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
+      return;
+    }
+    if (kind === "pdf") {
+      const svg = scoreEl.querySelector("svg");
+      if (!svg) return;
+      try {
+        saveFile(await renderScorePdf(svg), "application/pdf", `${base}.pdf`);
+      } catch {
+        statusEl.textContent = "PDF impossible";
+      }
+      return;
+    }
     const file = {
       json: [JSON.stringify(score, null, 2), "application/json", `${base}.json`],
       abc: [exportAbc(score), "text/vnd.abc", `${base}.abc`],
       xml: [exportMusicXml(score), "application/vnd.recordare.musicxml+xml", `${base}.musicxml`]
     }[kind];
-    const blob = new Blob([file[0]], { type: file[1] });
-    const link2 = document.createElement("a");
-    link2.href = URL.createObjectURL(blob);
-    link2.download = file[2];
-    link2.click();
-    URL.revokeObjectURL(link2.href);
+    saveFile(file[0], file[1], file[2]);
   }
   function markButtons() {
     document.querySelectorAll("[data-cmd='duration']").forEach((button) => {

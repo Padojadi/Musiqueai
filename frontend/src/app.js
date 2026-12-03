@@ -1,3 +1,5 @@
+import { exportMidi } from "./midi.js";
+import { renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { hitAt, renderScore } from "./render.js";
@@ -1031,19 +1033,37 @@ function saveLibrary(scores) {
   localStorage.setItem(LIBRARY, JSON.stringify(scores));
 }
 
-function download(kind) {
-  const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-");
+function saveFile(data, type, name) {
+  const blob = new Blob([data], { type });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function download(kind) {
+  const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+  if (kind === "midi") {
+    saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
+    return;
+  }
+  if (kind === "pdf") {
+    const svg = scoreEl.querySelector("svg");
+    if (!svg) return;
+    try {
+      saveFile(await renderScorePdf(svg), "application/pdf", `${base}.pdf`);
+    } catch {
+      statusEl.textContent = "PDF impossible";
+    }
+    return;
+  }
   const file = {
     json: [JSON.stringify(score, null, 2), "application/json", `${base}.json`],
     abc: [exportAbc(score), "text/vnd.abc", `${base}.abc`],
     xml: [exportMusicXml(score), "application/vnd.recordare.musicxml+xml", `${base}.musicxml`],
   }[kind];
-  const blob = new Blob([file[0]], { type: file[1] });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = file[2];
-  link.click();
-  URL.revokeObjectURL(link.href);
+  saveFile(file[0], file[1], file[2]);
 }
 
 function markButtons() {
