@@ -5,14 +5,18 @@ import {
   addPart,
   addStave,
   buildTimeline,
+  cloneEvents,
   createExample,
   createScore,
   deleteEvent,
+  deleteEvents,
   exportAbc,
   exportMusicXml,
   insertEvent,
+  insertEvents,
   makeEvent,
   setMeter,
+  staveNotes,
   stepCursor,
   togglePitch,
 } from "./score.js";
@@ -123,6 +127,36 @@ test("une nouvelle partition ouvre seize mesures, puis une de plus quand elles s
   const landed = stepCursor(score, staveId, { measureIndex: 15, eventIndex: 4 }, 1);
   assert.equal(landed.measureIndex, 16);
   assert.equal(landed.eventIndex, 0);
+});
+
+test("un ensemble de notes se copie, se colle et s'efface", () => {
+  const score = createScore();
+  const staveId = score.staves[0].id;
+  for (const step of ["c", "d", "e", "f"]) {
+    insertEvent(score, staveId, 0, staveNotes(score, staveId).length, makeEvent({
+      pitches: [{ step, octave: 4, accidental: null }],
+      duration: "q",
+    }));
+  }
+  const notes = staveNotes(score, staveId);
+  const chosen = notes.slice(1, 3).map((note) => note.event);
+  const copies = cloneEvents(chosen);
+  assert.equal(copies[0].pitches[0].step, "d");
+  assert.notEqual(copies[0].id, chosen[0].id);
+  deleteEvents(score, staveId, chosen.map((event) => event.id));
+  assert.deepEqual(staveNotes(score, staveId).map((note) => note.event.pitches[0].step), ["c", "f"]);
+  insertEvents(score, staveId, 0, 1, copies);
+  assert.deepEqual(staveNotes(score, staveId).map((note) => note.event.pitches[0].step), ["c", "d", "e", "f"]);
+
+  const tuplet = ["c", "d", "e"].map((step) => makeEvent({
+    pitches: [{ step, octave: 4, accidental: null }],
+    duration: "8",
+    tupletGroup: "trio",
+  }));
+  assert.equal(cloneEvents(tuplet.slice(0, 2))[0].tupletGroup, null);
+  const whole = cloneEvents(tuplet);
+  assert.equal(whole[0].tupletGroup, whole[2].tupletGroup);
+  assert.notEqual(whole[0].tupletGroup, "trio");
 });
 
 test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur portée", () => {

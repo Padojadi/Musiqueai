@@ -33,7 +33,7 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-function buildNote(event, clef, selectedId) {
+function buildNote(event, clef, selectedIds) {
   const note = new StaveNote({
     keys: event.rest ? ["b/4"] : event.pitches.map(vexKey),
     duration: event.rest ? `${event.duration}r` : event.duration,
@@ -76,7 +76,7 @@ function buildNote(event, clef, selectedId) {
       0,
     );
   }
-  if (event.id === selectedId) {
+  if (selectedIds.has(event.id)) {
     note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
   }
   note.setAttribute("id", event.id);
@@ -175,7 +175,9 @@ function drawCurves(context, score, notes) {
 }
 
 export function renderScore(container, score, options = {}) {
-  const selectedId = options.selectedId || null;
+  const selectedIds = options.selectedIds instanceof Set
+    ? options.selectedIds
+    : new Set(options.selectedId ? [options.selectedId] : []);
   const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
   container.replaceChildren();
   const host = document.createElement("div");
@@ -237,7 +239,7 @@ export function renderScore(container, score, options = {}) {
       for (const column of columns) {
         const events = measure.events[column.model.id] || [];
         const tickables = events.length
-          ? events.map((event) => buildNote(event, column.model.clef, selectedId))
+          ? events.map((event) => buildNote(event, column.model.clef, selectedIds))
           : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
         events.forEach((event, index) => {
           notes.set(event.id, tickables[index]);

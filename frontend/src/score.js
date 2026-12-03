@@ -208,6 +208,78 @@ export function insertAfter(score, staveId, eventId, event) {
   return insertEvent(score, staveId, place.measureIndex, place.eventIndex + 1, event);
 }
 
+export function staveNotes(score, staveId) {
+  const notes = [];
+  score.measures.forEach((measure, measureIndex) => {
+    (measure.events[staveId] || []).forEach((event, eventIndex) => {
+      notes.push({ measureIndex, eventIndex, event });
+    });
+  });
+  return notes;
+}
+
+export function noteIndexBefore(notes, caret) {
+  let found = -1;
+  notes.forEach((note, index) => {
+    const before = note.measureIndex < caret.measureIndex
+      || (note.measureIndex === caret.measureIndex && note.eventIndex < caret.eventIndex);
+    if (before) found = index;
+  });
+  return found;
+}
+
+export function cloneEvents(events) {
+  const groups = new Map();
+  return events.map((event) => {
+    const copy = makeEvent(event);
+    copy.id = uid("e");
+    if (!event.tupletGroup) return copy;
+    const count = events.filter((item) => item.tupletGroup === event.tupletGroup).length;
+    if (count !== 3) {
+      copy.tupletGroup = null;
+      return copy;
+    }
+    if (!groups.has(event.tupletGroup)) groups.set(event.tupletGroup, uid("t"));
+    copy.tupletGroup = groups.get(event.tupletGroup);
+    return copy;
+  });
+}
+
+export function deleteEvents(score, staveId, ids) {
+  const idSet = new Set(ids);
+  let start = score.measures.length;
+  for (let measureIndex = 0; measureIndex < score.measures.length; measureIndex += 1) {
+    const list = score.measures[measureIndex].events[staveId];
+    if (!list) continue;
+    const next = list.filter((event) => !idSet.has(event.id));
+    if (next.length === list.length) continue;
+    start = Math.min(start, measureIndex);
+    score.measures[measureIndex].events[staveId] = next;
+  }
+  if (start === score.measures.length) return null;
+  const remaining = score.measures.flatMap((measure) => measure.events[staveId] || []);
+  const counts = new Map();
+  for (const event of remaining) {
+    if (event.tupletGroup) counts.set(event.tupletGroup, (counts.get(event.tupletGroup) || 0) + 1);
+  }
+  for (const event of remaining) {
+    if (event.tupletGroup && counts.get(event.tupletGroup) !== 3) event.tupletGroup = null;
+  }
+  reflowFrom(score, staveId, start);
+  return start;
+}
+
+export function insertEvents(score, staveId, measureIndex, eventIndex, events) {
+  if (!events.length) return [];
+  const measure = ensureMeasure(score, measureIndex);
+  if (!measure.events[staveId]) measure.events[staveId] = [];
+  const copies = cloneEvents(events);
+  const at = Math.max(0, Math.min(eventIndex, measure.events[staveId].length));
+  measure.events[staveId].splice(at, 0, ...copies);
+  reflowFrom(score, staveId, measureIndex);
+  return copies.map((event) => event.id);
+}
+
 export function deleteEvent(score, eventId) {
   const place = findLocation(score, eventId);
   if (!place) return null;
