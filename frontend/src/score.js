@@ -434,7 +434,7 @@ export function cloneScore(score) {
 }
 
 const ABC_STEP = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
-const ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125 };
+const ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125, 64: 0.0625, 128: 0.03125 };
 
 function abcPitch(pitch) {
   const letter = ABC_STEP[pitch.step];
@@ -505,7 +505,7 @@ export function exportMusicXml(score) {
   const divisions = 24;
   const stepName = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
   const alter = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
-  const typeName = { w: "whole", h: "half", q: "quarter", 8: "eighth", 16: "16th", 32: "32nd" };
+  const typeName = { w: "whole", h: "half", q: "quarter", 8: "eighth", 16: "16th", 32: "32nd", 64: "64th", 128: "128th" };
   const [beats, beatType] = score.timeSignature.split("/");
   const accidentalValues = Object.values(signatureMap(score.keySignature));
   const fifths = accidentalValues.length === 0 ? 0 : accidentalValues[0] === "#" ? accidentalValues.length : -accidentalValues.length;

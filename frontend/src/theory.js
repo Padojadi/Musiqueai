@@ -9,6 +9,8 @@ export const DURATION_UNITS = {
   8: 48,
   16: 24,
   32: 12,
+  64: 6,
+  128: 3,
 };
 
 export const DURATIONS = [
@@ -18,6 +20,8 @@ export const DURATIONS = [
   { id: "8", label: "Croche", key: "4" },
   { id: "16", label: "Double", key: "5" },
   { id: "32", label: "Triple", key: "6" },
+  { id: "64", label: "Quadruple", key: "7" },
+  { id: "128", label: "Quintuple", key: "8" },
 ];
 
 export const CLEFS = [

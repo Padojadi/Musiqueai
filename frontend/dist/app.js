@@ -7,7 +7,9 @@
     q: 96,
     8: 48,
     16: 24,
-    32: 12
+    32: 12,
+    64: 6,
+    128: 3
   };
   var DURATIONS = [
     { id: "w", label: "Ronde", key: "1" },
@@ -15,7 +17,9 @@
     { id: "q", label: "Noire", key: "3" },
     { id: "8", label: "Croche", key: "4" },
     { id: "16", label: "Double", key: "5" },
-    { id: "32", label: "Triple", key: "6" }
+    { id: "32", label: "Triple", key: "6" },
+    { id: "64", label: "Quadruple", key: "7" },
+    { id: "128", label: "Quintuple", key: "8" }
   ];
   var CLEFS = [
     { id: "treble", label: "Sol" },
@@ -641,7 +645,7 @@
     return structuredClone(score2);
   }
   var ABC_STEP = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
-  var ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125 };
+  var ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125, 64: 0.0625, 128: 0.03125 };
   function abcPitch(pitch) {
     const letter = ABC_STEP[pitch.step];
     let token;
@@ -711,7 +715,7 @@
     const divisions = 24;
     const stepName = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
     const alter = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
-    const typeName = { w: "whole", h: "half", q: "quarter", 8: "eighth", 16: "16th", 32: "32nd" };
+    const typeName = { w: "whole", h: "half", q: "quarter", 8: "eighth", 16: "16th", 32: "32nd", 64: "64th", 128: "128th" };
     const [beats, beatType] = score2.timeSignature.split("/");
     const accidentalValues = Object.values(signatureMap(score2.keySignature));
     const fifths = accidentalValues.length === 0 ? 0 : accidentalValues[0] === "#" ? accidentalValues.length : -accidentalValues.length;
@@ -30103,7 +30107,7 @@
     };
     tickables.forEach((note, index) => {
       const event = events[index];
-      if (event && !event.rest && ["8", "16", "32"].includes(event.duration)) group.push(note);
+      if (event && !event.rest && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
       else flush();
     });
     flush();
@@ -30361,7 +30365,7 @@
   fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
   fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
   fillParts();
-  var durationGlyph = { "w": "\u{1D15D}", "h": "\u{1D15E}", "q": "\u2669", "8": "\u266A", "16": "\u266C", "32": "\u{1D161}" };
+  var durationGlyph = { "w": "\u{1D15D}", "h": "\u{1D15E}", "q": "\u2669", "8": "\u266A", "16": "\u266C", "32": "\u{1D161}", "64": "\u{1D162}", "128": "\u{1D163}" };
   var accidentalGlyph = { "#": "\u266F", "b": "\u266D", "n": "\u266E", "##": "\u{1D12A}", "bb": "\u{1D12B}" };
   buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
   buildButtons("#accidentals", Object.entries(accidentalGlyph).map(([value, label]) => ({ cmd: "accidental", value, label, title: value })));
@@ -30722,12 +30726,14 @@
       });
       return;
     }
-    const digits = { Digit1: "w", Digit2: "h", Digit3: "q", Digit4: "8", Digit5: "16", Digit6: "32" };
-    if (digits[event.code]) {
-      setDuration(digits[event.code]);
+    const digits = { 1: "w", 2: "h", 3: "q", 4: "8", 5: "16", 6: "32", 7: "64", 8: "128" };
+    if (digits[event.key]) {
+      event.preventDefault();
+      setDuration(digits[event.key]);
       return;
     }
-    if (event.code === "Digit0" || event.code === "Numpad0") {
+    if (letter === "r") {
+      event.preventDefault();
       write({ rest: true });
       return;
     }

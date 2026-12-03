@@ -80,7 +80,7 @@ fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
 fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
 fillParts();
-const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯'};
+const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯', '64': '𝅘𝅥𝅰', '128': '𝅘𝅥𝅱'};
 const accidentalGlyph = {'#': '♯', 'b': '♭', 'n': '♮', '##': '𝄪', 'bb': '𝄫'};
 buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
 buildButtons("#accidentals", Object.entries(accidentalGlyph).map(([value, label]) => ({ cmd: "accidental", value, label, title: value })));
@@ -418,9 +418,9 @@ function onKey(event) {
     });
     return;
   }
-  const digits = { Digit1: "w", Digit2: "h", Digit3: "q", Digit4: "8", Digit5: "16", Digit6: "32" };
-  if (digits[event.code]) { setDuration(digits[event.code]); return; }
-  if (event.code === "Digit0" || event.code === "Numpad0") { write({ rest: true }); return; }
+  const digits = { 1: "w", 2: "h", 3: "q", 4: "8", 5: "16", 6: "32", 7: "64", 8: "128" };
+  if (digits[event.key]) { event.preventDefault(); setDuration(digits[event.key]); return; }
+  if (letter === "r") { event.preventDefault(); write({ rest: true }); return; }
   if (event.key === "ArrowUp") { event.preventDefault(); nudge(event.shiftKey ? 7 : 1); return; }
   if (event.key === "ArrowDown") { event.preventDefault(); nudge(event.shiftKey ? -7 : -1); return; }
   if (event.key === "ArrowLeft") { event.preventDefault(); moveSelection(-1); return; }

@@ -98,7 +98,7 @@ function drawBeams(context, tickables, events) {
   };
   tickables.forEach((note, index) => {
     const event = events[index];
-    if (event && !event.rest && ["8", "16", "32"].includes(event.duration)) group.push(note);
+    if (event && !event.rest && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
     else flush();
   });
   flush();

@@ -13,6 +13,8 @@ import {
 
 test("la noire vaut 96 et la mesure à 4/4 en contient quatre", () => {
   assert.equal(eventUnits({ duration: "q", dots: 0 }), 96);
+  assert.equal(eventUnits({ duration: "64", dots: 0 }), 6);
+  assert.equal(eventUnits({ duration: "128", dots: 0 }), 3);
   assert.equal(measureUnits("4/4"), 384);
   assert.equal(measureUnits("6/8"), 288);
   assert.equal(measureUnits("2/2"), 384);
