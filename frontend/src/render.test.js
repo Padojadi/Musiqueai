@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+
+test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portées", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.Element = dom.window.Element;
+  globalThis.Node = dom.window.Node;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+
+  const { addStave, createExample, createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { hitAt, renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const example = createExample();
+  const exampleHits = renderScore(host, example, { selectedId: example.measures[0].events[example.staves[0].id][0].id, width: 1100 });
+  const svg = host.querySelector("svg");
+  assert.ok(svg);
+  assert.ok(svg.querySelectorAll("path").length > 20);
+  assert.equal(exampleHits.filter((hit) => hit.kind === "note").length, example.measures.flatMap((measure) => measure.events[example.staves[0].id]).length);
+
+  const score = createScore();
+  score.keySignature = "D";
+  score.timeSignature = "6/8";
+  addStave(score, "bass");
+  const treble = score.staves[0].id;
+  insertEvent(score, treble, 0, 0, makeEvent({
+    pitches: [{ step: "f", octave: 5, accidental: "#" }, { step: "a", octave: 4, accidental: null }],
+    duration: "8",
+    dots: 1,
+    articulations: ["a.", "a>"],
+    ornament: "tr",
+    dynamic: "f",
+    lyric: "la",
+    chord: "D",
+    slur: true,
+    hairpin: "cresc",
+  }));
+  insertEvent(score, treble, 0, 1, makeEvent({
+    pitches: [{ step: "g", octave: 4, accidental: null }],
+    duration: "8",
+    tupletGroup: "t",
+  }));
+  insertEvent(score, treble, 0, 2, makeEvent({
+    pitches: [{ step: "a", octave: 4, accidental: null }],
+    duration: "8",
+    tupletGroup: "t",
+    tie: true,
+  }));
+  insertEvent(score, treble, 0, 3, makeEvent({
+    pitches: [{ step: "a", octave: 4, accidental: null }],
+    duration: "8",
+    tupletGroup: "t",
+  }));
+  insertEvent(score, score.staves[1].id, 0, 0, makeEvent({
+    pitches: [{ step: "d", octave: 3, accidental: null }],
+    duration: "q",
+    articulations: ["a@a"],
+  }));
+  score.measures[0].startRepeat = true;
+  score.measures[0].volta = 1;
+  const hits = renderScore(host, score, {
+    width: 900,
+    cursor: { staveId: treble, measureIndex: 0, eventIndex: 1 },
+  });
+  assert.ok(host.querySelector("svg"));
+  assert.ok(host.querySelector("[data-caret]"));
+  const note = hits.find((hit) => hit.kind === "note");
+  assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
+});

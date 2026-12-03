@@ -1,0 +1,380 @@
+import {
+  Accidental,
+  Annotation,
+  Articulation,
+  Barline,
+  Beam,
+  Curve,
+  Dot,
+  Formatter,
+  ModifierPosition,
+  Ornament,
+  Renderer,
+  Stave,
+  StaveConnector,
+  StaveHairpin,
+  StaveModifierPosition,
+  StaveNote,
+  StaveTie,
+  Tuplet,
+  Voice,
+  Volta,
+} from "vexflow";
+import { completeTupletGroups } from "./score.js";
+import { vexKey } from "./theory.js";
+
+function voltaType(measures, index) {
+  const value = measures[index].volta;
+  const previous = measures[index - 1]?.volta;
+  const next = measures[index + 1]?.volta;
+  if (previous !== value && next !== value) return Volta.type.BEGIN_END;
+  if (previous !== value) return Volta.type.BEGIN;
+  if (next !== value) return Volta.type.END;
+  return Volta.type.MID;
+}
+
+function buildNote(event, clef, selectedIds) {
+  const note = new StaveNote({
+    keys: event.rest ? ["b/4"] : event.pitches.map(vexKey),
+    duration: event.rest ? `${event.duration}r` : event.duration,
+    clef,
+    auto_stem: !event.rest,
+  });
+  if (!event.rest) {
+    event.pitches.forEach((pitch, index) => {
+      if (pitch.accidental) note.addModifier(new Accidental(pitch.accidental), index);
+    });
+  }
+  for (let dot = 0; dot < (event.dots || 0); dot += 1) {
+    Dot.buildAndAttach([note], { all: true });
+  }
+  for (const code of event.articulations || []) {
+    note.addModifier(new Articulation(code), 0);
+  }
+  if (event.ornament) note.addModifier(new Ornament(event.ornament), 0);
+  if (event.chord) {
+    note.addModifier(
+      new Annotation(event.chord)
+        .setVerticalJustification(Annotation.VerticalJustify.TOP)
+        .setFont("Georgia", 13, "bold"),
+      0,
+    );
+  }
+  if (event.dynamic) {
+    note.addModifier(
+      new Annotation(event.dynamic)
+        .setVerticalJustification(Annotation.VerticalJustify.BOTTOM)
+        .setFont("Georgia", 15, "italic"),
+      0,
+    );
+  }
+  if (event.lyric) {
+    note.addModifier(
+      new Annotation(event.lyric)
+        .setVerticalJustification(Annotation.VerticalJustify.BOTTOM)
+        .setFont("Georgia", 12, "normal"),
+      0,
+    );
+  }
+  if (selectedIds.has(event.id)) {
+    note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
+  }
+  note.setAttribute("id", event.id);
+  return note;
+}
+
+function drawBeams(context, tickables, events) {
+  let group = [];
+  const beams = [];
+  const flush = () => {
+    if (group.length > 1) {
+      try {
+        beams.push(new Beam(group));
+      } catch {
+        /* certaines combinaisons ne se barrent pas */
+      }
+    }
+    group = [];
+  };
+  tickables.forEach((note, index) => {
+    const event = events[index];
+    if (event && !event.rest && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
+    else flush();
+  });
+  flush();
+  for (const beam of beams) beam.setContext(context).draw();
+}
+
+function drawTuplets(context, tickables, events) {
+  const complete = completeTupletGroups(events);
+  const groups = new Map();
+  events.forEach((event, index) => {
+    if (!event.tupletGroup || !complete.has(event.tupletGroup)) return;
+    const notes = groups.get(event.tupletGroup) || [];
+    notes.push(tickables[index]);
+    groups.set(event.tupletGroup, notes);
+  });
+  for (const notes of groups.values()) {
+    if (notes.length !== 3) continue;
+    try {
+      new Tuplet(notes, { num_notes: 3, notes_occupied: 2 }).setContext(context).draw();
+    } catch {
+      /* triolet incomplet pour le graveur */
+    }
+  }
+}
+
+function sequence(score, staveId) {
+  const events = [];
+  for (const measure of score.measures) events.push(...(measure.events[staveId] || []));
+  return events;
+}
+
+function drawCurves(context, score, notes) {
+  for (const stave of score.staves) {
+    const events = sequence(score, stave.id);
+    for (let index = 0; index < events.length - 1; index += 1) {
+      const event = events[index];
+      const next = events[index + 1];
+      const first = notes.get(event.id);
+      const second = notes.get(next.id);
+      if (!first || !second || next.rest) continue;
+      if (event.tie && !event.rest) {
+        try {
+          new StaveTie({
+            first_note: first,
+            last_note: second,
+            first_indices: event.pitches.map((_, pitch) => pitch),
+            last_indices: event.pitches.map((_, pitch) => pitch),
+          }).setContext(context).draw();
+        } catch {
+          /* liaison impossible entre ces deux notes */
+        }
+      }
+      if (event.slur && !event.rest && !next.rest) {
+        try {
+          new Curve(first, second, { invert: true, cps: [{ x: 0, y: 16 }, { x: 0, y: 16 }] })
+            .setContext(context)
+            .draw();
+        } catch {
+          /* coulure impossible */
+        }
+      }
+      if ((event.hairpin === "cresc" || event.hairpin === "dim") && !event.rest) {
+        try {
+          new StaveHairpin(
+            { first_note: first, last_note: second },
+            event.hairpin === "dim" ? StaveHairpin.type.DECRESC : StaveHairpin.type.CRESC,
+          ).setPosition(ModifierPosition.BELOW).setContext(context).draw();
+        } catch {
+          /* soufflet impossible */
+        }
+      }
+    }
+  }
+}
+
+export function renderScore(container, score, options = {}) {
+  const selectedIds = options.selectedIds instanceof Set
+    ? options.selectedIds
+    : new Set(options.selectedId ? [options.selectedId] : []);
+  const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
+  container.replaceChildren();
+  const host = document.createElement("div");
+  host.className = "sheet";
+  container.appendChild(host);
+
+  const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
+  const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
+  const staveGap = 112;
+  const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
+  const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
+  const systemHeight = 70 + score.staves.length * staveGap;
+  const height = 36 + lines * (systemHeight + 28);
+  const renderer = new Renderer(host, Renderer.Backends.SVG);
+  renderer.resize(width, height);
+  const context = renderer.getContext();
+  const hits = [];
+  const notes = new Map();
+
+  for (let line = 0; line < lines; line += 1) {
+    const from = line * perLine;
+    const count = Math.min(perLine, score.measures.length - from);
+      const slot = (width - 16 - labelPad) / perLine;
+      for (let offset = 0; offset < count; offset += 1) {
+        const measureIndex = from + offset;
+        const measure = score.measures[measureIndex];
+        const x = 8 + labelPad + offset * slot;
+      const columns = [];
+      for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
+        const model = score.staves[staveIndex];
+        const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
+        const stave = new Stave(x, y, slot - 12);
+        if (offset === 0) {
+          const label = model.short || model.name;
+          if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
+          stave.addClef(model.clef);
+          if (!["C", "Am"].includes(score.keySignature)) stave.addKeySignature(score.keySignature);
+        }
+        if (measureIndex === 0) stave.addTimeSignature(score.timeSignature);
+        if (measureIndex === 0 && staveIndex === 0) {
+          stave.setTempo({ duration: "q", bpm: score.tempo }, -10);
+        }
+        stave.setBegBarType(measure.startRepeat ? Barline.type.REPEAT_BEGIN : Barline.type.SINGLE);
+        let end = Barline.type.SINGLE;
+        if (measure.endBar === "double") end = Barline.type.DOUBLE;
+        if (measure.endBar === "final") end = Barline.type.END;
+        if (measure.endRepeat) end = Barline.type.REPEAT_END;
+        stave.setEndBarType(end);
+        if (staveIndex === 0 && measure.volta) {
+          stave.setVoltaType(voltaType(score.measures, measureIndex), String(measure.volta), -4);
+        }
+        stave.setContext(context).draw();
+        columns.push({ stave, model });
+      }
+      connectSystem(context, columns);
+
+      const voices = [];
+      const groups = [];
+      for (const column of columns) {
+        const events = measure.events[column.model.id] || [];
+        const tickables = events.length
+          ? events.map((event) => buildNote(event, column.model.clef, selectedIds))
+          : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
+        events.forEach((event, index) => {
+          notes.set(event.id, tickables[index]);
+        });
+        const voice = new Voice("4/4");
+        voice.setMode(Voice.Mode.SOFT);
+        voice.addTickables(tickables);
+        voices.push(voice);
+        groups.push({ events, tickables, column });
+      }
+      const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
+      new Formatter().joinVoices(voices).format(voices, noteWidth);
+      voices.forEach((voice, index) => voice.draw(context, columns[index].stave));
+
+      for (const group of groups) {
+        drawBeams(context, group.tickables, group.events);
+        drawTuplets(context, group.tickables, group.events);
+        const slots = [];
+        group.events.forEach((event, index) => {
+          const box = group.tickables[index].getBoundingBox();
+          const hit = {
+            kind: "note",
+            id: event.id,
+            staveId: group.column.model.id,
+            measureIndex,
+            x: box.x - 4,
+            y: box.y - 4,
+            w: Math.max(box.w, 12) + 8,
+            h: Math.max(box.h, 12) + 8,
+          };
+          hits.push(hit);
+          slots.push({ id: event.id, x: group.tickables[index].getAbsoluteX() });
+        });
+        const stave = group.column.stave;
+        const cursor = options.cursor;
+        if (cursor && cursor.staveId === group.column.model.id && cursor.measureIndex === measureIndex) {
+          drawCaret(context, stave, group.events, group.tickables, cursor.eventIndex);
+        }
+        hits.push({
+          kind: "stave",
+          staveId: group.column.model.id,
+          measureIndex,
+          clef: group.column.model.clef,
+          x: stave.getNoteStartX(),
+          y: stave.getYForLine(-2),
+          w: Math.max(8, stave.getNoteEndX() - stave.getNoteStartX()),
+          h: stave.getYForLine(6) - stave.getYForLine(-2),
+          lineForY: (pointerY) => stave.getLineForY(pointerY),
+          slots,
+        });
+      }
+    }
+  }
+
+  drawCurves(context, score, notes);
+  const svg = host.querySelector("svg");
+  if (svg) {
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", score.title || "Partition");
+  }
+  return hits;
+}
+
+function drawCaret(context, stave, events, tickables, eventIndex) {
+  const left = stave.getNoteStartX() + 8;
+  const right = Math.max(left, stave.getNoteEndX() - 8);
+  let x = left;
+  if (events.length) {
+    if (eventIndex <= 0) x = tickables[0].getAbsoluteX() - 12;
+    else if (eventIndex >= events.length) {
+      const last = tickables[events.length - 1];
+      const box = last.getBoundingBox();
+      x = last.getAbsoluteX() + (box?.w || 12) + 8;
+    } else {
+      x = (tickables[eventIndex - 1].getAbsoluteX() + tickables[eventIndex].getAbsoluteX()) / 2;
+    }
+  }
+  x = Math.min(right, Math.max(left, x));
+  const top = stave.getYForLine(0);
+  const bottom = stave.getYForLine(4);
+  const svg = context.svg;
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  line.setAttribute("data-caret", "1");
+  line.setAttribute("x1", String(x));
+  line.setAttribute("x2", String(x));
+  line.setAttribute("y1", String(top));
+  line.setAttribute("y2", String(bottom));
+  line.setAttribute("stroke", "#8c2f2a");
+  line.setAttribute("stroke-width", "2");
+  svg.appendChild(line);
+}
+
+function connectSystem(context, columns) {
+  if (columns.length < 2) return;
+  const grouped = columns.some((column) => column.model.group);
+  if (!grouped) {
+    link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.BRACE);
+    link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+    return;
+  }
+  link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+  let start = 0;
+  while (start < columns.length) {
+    const group = columns[start].model.group;
+    let end = start;
+    while (end + 1 < columns.length && columns[end + 1].model.group === group) end += 1;
+    if (group && end > start) link(context, columns[start].stave, columns[end].stave, StaveConnector.type.BRACKET);
+    let partStart = start;
+    while (partStart <= end) {
+      const part = columns[partStart].model.part;
+      let partEnd = partStart;
+      while (partEnd + 1 <= end && columns[partEnd + 1].model.part === part) partEnd += 1;
+      if (part && partEnd > partStart && columns[partStart].model.group === "accompaniment") {
+        link(context, columns[partStart].stave, columns[partEnd].stave, StaveConnector.type.BRACE);
+      }
+      partStart = partEnd + 1;
+    }
+    start = end + 1;
+  }
+}
+
+function link(context, first, last, type) {
+  new StaveConnector(first, last).setType(type).setContext(context).draw();
+}
+
+export function hitAt(hits, x, y) {
+  const note = hits.find((hit) => (
+    hit.kind === "note"
+    && x >= hit.x && x <= hit.x + hit.w
+    && y >= hit.y && y <= hit.y + hit.h
+  ));
+  if (note) return note;
+  return hits.find((hit) => (
+    hit.kind === "stave"
+    && x >= hit.x && x <= hit.x + hit.w
+    && y >= hit.y && y <= hit.y + hit.h
+  )) || null;
+}

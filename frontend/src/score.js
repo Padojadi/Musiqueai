@@ -1,0 +1,671 @@
+import {
+  PARTS,
+  beatUnits,
+  eventUnits,
+  measureUnits,
+  midiOf,
+  signatureMap,
+  stepPitch,
+} from "./theory.js";
+
+let counter = 0;
+
+export function uid(prefix = "n") {
+  counter += 1;
+  return `${prefix}${Date.now().toString(36)}${counter.toString(36)}`;
+}
+
+export function makeEvent(partial = {}) {
+  return {
+    id: uid("e"),
+    rest: false,
+    duration: "q",
+    dots: 0,
+    tupletGroup: null,
+    tie: false,
+    slur: false,
+    ornament: null,
+    dynamic: null,
+    hairpin: null,
+    lyric: "",
+    chord: "",
+    ...partial,
+    pitches: (partial.pitches || []).map((pitch) => ({ ...pitch })),
+    articulations: [...(partial.articulations || [])],
+  };
+}
+
+export function blankMeasure(score) {
+  const events = {};
+  for (const stave of score.staves) events[stave.id] = [];
+  return {
+    id: uid("m"),
+    startRepeat: false,
+    endRepeat: false,
+    endBar: "single",
+    volta: null,
+    events,
+  };
+}
+
+export function createScore() {
+  const staveId = uid("s");
+  const score = {
+    id: uid("p"),
+    title: "Nouvelle chanson",
+    composer: "",
+    tempo: 96,
+    timeSignature: "4/4",
+    keySignature: "C",
+    instrument: "piano",
+    metronome: false,
+    loop: false,
+    staves: [{ id: staveId, clef: "treble", name: "Mélodie" }],
+    measures: [],
+  };
+  for (let i = 0; i < 16; i += 1) score.measures.push(blankMeasure(score));
+  return score;
+}
+
+export function measureUsed(events) {
+  const complete = completeTupletGroups(events);
+  return events.reduce((sum, event) => sum + eventUnits(event, complete.has(event.tupletGroup)), 0);
+}
+
+/** Déplace le point d'insertion. `extend` demande une mesure quand la dernière est pleine. */
+export function stepCursor(score, staveId, cursor, direction) {
+  const last = Math.max(0, score.measures.length - 1);
+  let measureIndex = Math.max(0, Math.min(cursor.measureIndex || 0, last));
+  let list = score.measures[measureIndex].events[staveId] || [];
+  let eventIndex = Math.max(0, Math.min(cursor.eventIndex || 0, list.length));
+  if (direction < 0) {
+    if (eventIndex > 0) eventIndex -= 1;
+    else if (measureIndex > 0) {
+      measureIndex -= 1;
+      eventIndex = (score.measures[measureIndex].events[staveId] || []).length;
+    }
+    return { measureIndex, eventIndex, extend: false };
+  }
+  if (eventIndex < list.length) {
+    return { measureIndex, eventIndex: eventIndex + 1, extend: false };
+  }
+  if (measureIndex < last) {
+    return { measureIndex: measureIndex + 1, eventIndex: 0, extend: false };
+  }
+  const full = measureUsed(list) >= measureUnits(score.timeSignature);
+  return { measureIndex, eventIndex, extend: full };
+}
+
+function groupCounts(events) {
+  const counts = new Map();
+  for (const event of events) {
+    if (!event.tupletGroup) continue;
+    counts.set(event.tupletGroup, (counts.get(event.tupletGroup) || 0) + 1);
+  }
+  return counts;
+}
+
+export function completeTupletGroups(events) {
+  const counts = groupCounts(events);
+  const complete = new Set();
+  for (const [id, count] of counts) {
+    if (count === 3) complete.add(id);
+  }
+  return complete;
+}
+
+function chunkEvents(events) {
+  const counts = groupCounts(events);
+  const chunks = [];
+  let index = 0;
+  while (index < events.length) {
+    const group = events[index].tupletGroup;
+    if (group && counts.get(group) === 3) {
+      const grouped = [];
+      while (
+        index < events.length
+        && events[index].tupletGroup === group
+        && grouped.length < 3
+      ) {
+        grouped.push(events[index]);
+        index += 1;
+      }
+      chunks.push({ events: grouped, tuplet: true });
+    } else {
+      chunks.push({ events: [events[index]], tuplet: false });
+      index += 1;
+    }
+  }
+  return chunks;
+}
+
+function chunkUnits(chunk) {
+  return chunk.events.reduce((sum, event) => sum + eventUnits(event, chunk.tuplet), 0);
+}
+
+export function ensureMeasure(score, index) {
+  while (score.measures.length <= index) score.measures.push(blankMeasure(score));
+  return score.measures[index];
+}
+
+export function reflowFrom(score, staveId, start) {
+  const collected = [];
+  for (let index = start; index < score.measures.length; index += 1) {
+    const list = score.measures[index].events[staveId] || [];
+    collected.push(...list);
+    score.measures[index].events[staveId] = [];
+  }
+  const capacity = measureUnits(score.timeSignature);
+  let measureIndex = start;
+  let used = 0;
+  for (const chunk of chunkEvents(collected)) {
+    const size = chunkUnits(chunk);
+    if (used > 0 && used + size > capacity) {
+      measureIndex += 1;
+      used = 0;
+    }
+    const measure = ensureMeasure(score, measureIndex);
+    if (!measure.events[staveId]) measure.events[staveId] = [];
+    measure.events[staveId].push(...chunk.events);
+    used += size;
+  }
+}
+
+export function reflowAll(score) {
+  for (const stave of score.staves) reflowFrom(score, stave.id, 0);
+}
+
+export function findLocation(score, eventId) {
+  for (let measureIndex = 0; measureIndex < score.measures.length; measureIndex += 1) {
+    const measure = score.measures[measureIndex];
+    for (const stave of score.staves) {
+      const list = measure.events[stave.id] || [];
+      const eventIndex = list.findIndex((event) => event.id === eventId);
+      if (eventIndex >= 0) {
+        return { staveId: stave.id, measureIndex, eventIndex, event: list[eventIndex] };
+      }
+    }
+  }
+  return null;
+}
+
+export function insertEvent(score, staveId, measureIndex, eventIndex, event) {
+  const measure = ensureMeasure(score, measureIndex);
+  if (!measure.events[staveId]) measure.events[staveId] = [];
+  const list = measure.events[staveId];
+  const at = Math.max(0, Math.min(eventIndex, list.length));
+  list.splice(at, 0, event);
+  reflowFrom(score, staveId, measureIndex);
+  return event.id;
+}
+
+export function insertAfter(score, staveId, eventId, event) {
+  if (!eventId) return insertEvent(score, staveId, 0, 0, event);
+  const place = findLocation(score, eventId);
+  if (!place || place.staveId !== staveId) {
+    return insertEvent(score, staveId, 0, 0, event);
+  }
+  return insertEvent(score, staveId, place.measureIndex, place.eventIndex + 1, event);
+}
+
+export function staveNotes(score, staveId) {
+  const notes = [];
+  score.measures.forEach((measure, measureIndex) => {
+    (measure.events[staveId] || []).forEach((event, eventIndex) => {
+      notes.push({ measureIndex, eventIndex, event });
+    });
+  });
+  return notes;
+}
+
+export function noteIndexBefore(notes, caret) {
+  let found = -1;
+  notes.forEach((note, index) => {
+    const before = note.measureIndex < caret.measureIndex
+      || (note.measureIndex === caret.measureIndex && note.eventIndex < caret.eventIndex);
+    if (before) found = index;
+  });
+  return found;
+}
+
+export function cloneEvents(events) {
+  const groups = new Map();
+  return events.map((event) => {
+    const copy = makeEvent(event);
+    copy.id = uid("e");
+    if (!event.tupletGroup) return copy;
+    const count = events.filter((item) => item.tupletGroup === event.tupletGroup).length;
+    if (count !== 3) {
+      copy.tupletGroup = null;
+      return copy;
+    }
+    if (!groups.has(event.tupletGroup)) groups.set(event.tupletGroup, uid("t"));
+    copy.tupletGroup = groups.get(event.tupletGroup);
+    return copy;
+  });
+}
+
+export function deleteEvents(score, staveId, ids) {
+  const idSet = new Set(ids);
+  let start = score.measures.length;
+  for (let measureIndex = 0; measureIndex < score.measures.length; measureIndex += 1) {
+    const list = score.measures[measureIndex].events[staveId];
+    if (!list) continue;
+    const next = list.filter((event) => !idSet.has(event.id));
+    if (next.length === list.length) continue;
+    start = Math.min(start, measureIndex);
+    score.measures[measureIndex].events[staveId] = next;
+  }
+  if (start === score.measures.length) return null;
+  const remaining = score.measures.flatMap((measure) => measure.events[staveId] || []);
+  const counts = new Map();
+  for (const event of remaining) {
+    if (event.tupletGroup) counts.set(event.tupletGroup, (counts.get(event.tupletGroup) || 0) + 1);
+  }
+  for (const event of remaining) {
+    if (event.tupletGroup && counts.get(event.tupletGroup) !== 3) event.tupletGroup = null;
+  }
+  reflowFrom(score, staveId, start);
+  return start;
+}
+
+export function insertEvents(score, staveId, measureIndex, eventIndex, events) {
+  if (!events.length) return [];
+  const measure = ensureMeasure(score, measureIndex);
+  if (!measure.events[staveId]) measure.events[staveId] = [];
+  const copies = cloneEvents(events);
+  const at = Math.max(0, Math.min(eventIndex, measure.events[staveId].length));
+  measure.events[staveId].splice(at, 0, ...copies);
+  reflowFrom(score, staveId, measureIndex);
+  return copies.map((event) => event.id);
+}
+
+export function deleteEvent(score, eventId) {
+  const place = findLocation(score, eventId);
+  if (!place) return null;
+  const list = score.measures[place.measureIndex].events[place.staveId];
+  const event = list[place.eventIndex];
+  if (event.tupletGroup) {
+    const group = event.tupletGroup;
+    for (const measure of score.measures) {
+      for (const item of measure.events[place.staveId] || []) {
+        if (item.tupletGroup === group) item.tupletGroup = null;
+      }
+    }
+  }
+  list.splice(place.eventIndex, 1);
+  reflowFrom(score, place.staveId, place.measureIndex);
+  const next = list[place.eventIndex] || list[place.eventIndex - 1] || null;
+  return next ? next.id : null;
+}
+
+export function sortPitches(pitches, keySignature) {
+  return [...pitches].sort((a, b) => midiOf(a, keySignature) - midiOf(b, keySignature));
+}
+
+export function togglePitch(event, pitch, keySignature) {
+  const same = event.pitches.findIndex((item) => (
+    item.step === pitch.step
+    && item.octave === pitch.octave
+    && (item.accidental || null) === (pitch.accidental || null)
+  ));
+  if (same >= 0) {
+    if (event.pitches.length === 1) return event;
+    event.pitches.splice(same, 1);
+  } else {
+    event.pitches.push({ ...pitch });
+  }
+  event.pitches = sortPitches(event.pitches, keySignature);
+  event.rest = false;
+  return event;
+}
+
+export function shiftEvent(score, eventId, delta) {
+  const place = findLocation(score, eventId);
+  if (!place || place.event.rest || !place.event.pitches.length) return;
+  place.event.pitches = place.event.pitches.map((pitch) => stepPitch(pitch, delta));
+}
+
+export function addStave(score, clef = "bass") {
+  const stave = {
+    id: uid("s"),
+    clef,
+    name: clef === "bass" ? "Basse" : "Portée",
+    rank: 5,
+  };
+  score.staves.push(stave);
+  for (const measure of score.measures) measure.events[stave.id] = [];
+  return stave.id;
+}
+
+const CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+
+export function addPart(score, partId) {
+  if (partId === "choir") {
+    const missing = CHOIR.filter((id) => !score.staves.some((stave) => stave.part === id));
+    const chosen = missing.length ? missing : CHOIR;
+    return chosen.flatMap((id) => addPart(score, id));
+  }
+  const part = PARTS.find((item) => item.id === partId);
+  if (!part) return [];
+  const count = score.staves.filter((stave) => stave.part === part.id).length;
+  const suffix = count ? ` ${count + 1}` : "";
+  const specs = part.staves || [{ clef: part.clef, short: part.short }];
+  const created = specs.map((spec, index) => ({
+    id: uid("s"),
+    clef: spec.clef,
+    name: `${part.label}${suffix}`,
+    short: `${spec.short}${count ? count + 1 : ""}`,
+    group: part.group,
+    instrument: part.instrument,
+    part: part.id,
+    rank: part.rank + index * 0.1,
+  }));
+  const index = score.staves.findIndex((stave) => (stave.rank ?? 5) > created[0].rank);
+  if (index === -1) score.staves.push(...created);
+  else score.staves.splice(index, 0, ...created);
+  for (const measure of score.measures) {
+    for (const stave of created) measure.events[stave.id] = [];
+  }
+  return created.map((stave) => stave.id);
+}
+
+export function removeStave(score, staveId) {
+  if (score.staves.length < 2) return;
+  score.staves = score.staves.filter((stave) => stave.id !== staveId);
+  for (const measure of score.measures) delete measure.events[staveId];
+}
+
+export function addMeasure(score) {
+  score.measures.push(blankMeasure(score));
+}
+
+export function deleteMeasure(score, measureIndex) {
+  if (score.measures.length < 2) return;
+  const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
+  score.measures.splice(index, 1);
+}
+
+export function setMeter(score, timeSignature) {
+  measureUnits(timeSignature);
+  score.timeSignature = timeSignature;
+  reflowAll(score);
+}
+
+export function measuresOf(score) {
+  return expandRepeats(score.measures);
+}
+
+function expandRepeats(measures) {
+  const visits = [];
+  const repeatsTaken = new Set();
+  const seen = new Map();
+  let index = 0;
+  let guard = 0;
+  while (index < measures.length && guard < 800) {
+    guard += 1;
+    const pass = (seen.get(index) || 0) + 1;
+    seen.set(index, pass);
+    const measure = measures[index];
+    const skipped = (measure.volta === 1 && pass > 1) || (measure.volta === 2 && pass === 1);
+    if (!skipped) visits.push({ measureIndex: index, pass });
+    if (measure.endRepeat && !repeatsTaken.has(index)) {
+      repeatsTaken.add(index);
+      let target = 0;
+      for (let cursor = index; cursor >= 0; cursor -= 1) {
+        if (measures[cursor].startRepeat) {
+          target = cursor;
+          break;
+        }
+      }
+      index = target;
+      continue;
+    }
+    index += 1;
+  }
+  return visits;
+}
+
+export function buildTimeline(score) {
+  const items = [];
+  const measureMarks = [];
+  let cursor = 0;
+  const capacity = measureUnits(score.timeSignature);
+  for (const visit of expandRepeats(score.measures)) {
+    const measure = score.measures[visit.measureIndex];
+    const start = cursor;
+    for (const stave of score.staves) {
+      const events = measure.events[stave.id] || [];
+      const complete = completeTupletGroups(events);
+      let local = start;
+      let dynamic = items.length ? null : "mf";
+      for (const event of events) {
+        const duration = eventUnits(event, Boolean(event.tupletGroup && complete.has(event.tupletGroup)));
+        items.push({
+          event,
+          staveId: stave.id,
+          clef: stave.clef,
+          instrument: stave.instrument || score.instrument,
+          measureIndex: visit.measureIndex,
+          pass: visit.pass,
+          start: local,
+          duration,
+        });
+        local += duration;
+        if (event.dynamic) dynamic = event.dynamic;
+      }
+      void dynamic;
+    }
+    measureMarks.push({ measureIndex: visit.measureIndex, pass: visit.pass, start });
+    cursor = start + capacity;
+  }
+  applyDynamics(items);
+  return { items, measures: measureMarks, total: cursor, beat: beatUnits(score.timeSignature) };
+}
+
+function applyDynamics(items) {
+  const carried = new Map();
+  const boost = new Map();
+  const direction = new Map();
+  for (const item of items) {
+    const key = item.staveId;
+    if (!carried.has(key)) carried.set(key, "mf");
+    if (item.event.dynamic) {
+      carried.set(key, item.event.dynamic);
+      boost.set(key, 0);
+      direction.set(key, 0);
+    }
+    if (item.event.hairpin === "cresc") direction.set(key, 1);
+    if (item.event.hairpin === "dim") direction.set(key, -1);
+    const dir = direction.get(key) || 0;
+    if (dir) {
+      const next = Math.max(-0.28, Math.min(0.28, (boost.get(key) || 0) + dir * 0.07));
+      boost.set(key, next);
+    }
+    item.dynamic = carried.get(key);
+    item.boost = boost.get(key) || 0;
+  }
+}
+
+export function createExample() {
+  const score = createScore();
+  score.title = "Au clair de la lune";
+  score.composer = "Traditionnel";
+  score.tempo = 92;
+  score.keySignature = "C";
+  score.timeSignature = "4/4";
+  score.instrument = "piano";
+  const staveId = score.staves[0].id;
+  const notes = [
+    ["c", 4, "q", "Au", true], ["c", 4, "q", "clair", true], ["c", 4, "q", "de", true], ["d", 4, "q", "la", false],
+    ["e", 4, "h", "lu-", false], ["d", 4, "h", "ne", false],
+    ["c", 4, "q", "mon", false], ["e", 4, "q", "a-", false], ["d", 4, "q", "mi", false], ["c", 4, "q", "Pier-", false],
+    ["d", 4, "h", "rot", false], ["r", 4, "h", "", false],
+    ["c", 4, "q", "Prê-", true], ["c", 4, "q", "te-", true], ["c", 4, "q", "moi", true], ["d", 4, "q", "ta", false],
+    ["e", 4, "h", "plu-", false], ["d", 4, "h", "me", false],
+    ["c", 4, "q", "pour", false], ["e", 4, "q", "é-", false], ["d", 4, "q", "crire", false], ["d", 4, "q", "un", false],
+    ["c", 4, "w", "mot", false],
+  ];
+  let after = null;
+  notes.forEach((spec, index) => {
+    const [step, octave, duration, lyric, slur] = spec;
+    const event = makeEvent({
+      rest: step === "r",
+      pitches: step === "r" ? [] : [{ step, octave, accidental: null }],
+      duration,
+      lyric,
+      slur,
+      dynamic: index === 0 ? "mf" : null,
+    });
+    after = insertAfter(score, staveId, after, event);
+  });
+  const last = score.measures.findLast((measure) => (measure.events[staveId] || []).length > 0);
+  if (last) last.endBar = "final";
+  while (score.measures.length > 1) {
+    const tail = score.measures[score.measures.length - 1];
+    const empty = score.staves.every((stave) => (tail.events[stave.id] || []).length === 0);
+    if (!empty) break;
+    score.measures.pop();
+  }
+  return score;
+}
+
+export function cloneScore(score) {
+  return structuredClone(score);
+}
+
+const ABC_STEP = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
+const ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125, 64: 0.0625, 128: 0.03125 };
+
+function abcPitch(pitch) {
+  const letter = ABC_STEP[pitch.step];
+  let token;
+  if (pitch.octave <= 4) token = letter + ",".repeat(4 - pitch.octave);
+  else token = letter.toLowerCase() + "'".repeat(pitch.octave - 5);
+  const acc = { "#": "^", "##": "^^", b: "_", bb: "__", n: "=" }[pitch.accidental] || "";
+  return acc + token;
+}
+
+function abcLength(event, tuplet) {
+  let multiplier = ABC_MULTIPLIER[event.duration] || 1;
+  if (event.dots === 1) multiplier *= 1.5;
+  else if (event.dots >= 2) multiplier *= 1.75;
+  if (tuplet) multiplier *= 2 / 3;
+  const known = [
+    [1, ""], [2, "2"], [3, "3"], [4, "4"], [1.5, "3/2"], [0.5, "/2"],
+    [0.25, "/4"], [0.75, "3/4"], [0.125, "/8"],
+  ];
+  const match = known.find(([value]) => Math.abs(value - multiplier) < 0.02);
+  return match ? match[1] : String(Math.round(multiplier * 1000) / 1000);
+}
+
+export function exportAbc(score) {
+  const lines = [
+    "X:1",
+    `T:${score.title || "Sans titre"}`,
+    `C:${score.composer || ""}`,
+    `M:${score.timeSignature}`,
+    "L:1/4",
+    `Q:1/4=${score.tempo}`,
+    `K:${score.keySignature}`,
+  ];
+  const stave = score.staves[0];
+  const body = [];
+  for (const measure of score.measures) {
+    const events = measure.events[stave.id] || [];
+    const complete = completeTupletGroups(events);
+    const tokens = [];
+    let tupletOpen = false;
+    for (const event of events) {
+      const inTuplet = Boolean(event.tupletGroup && complete.has(event.tupletGroup));
+      if (inTuplet && !tupletOpen) {
+        tokens.push("(3");
+        tupletOpen = true;
+      }
+      if (!inTuplet) tupletOpen = false;
+      const core = event.rest
+        ? "z"
+        : event.pitches.length > 1
+          ? `[${event.pitches.map(abcPitch).join("")}]`
+          : abcPitch(event.pitches[0]);
+      tokens.push(core + abcLength(event, inTuplet));
+    }
+    let bar = tokens.join("") || "z1";
+    if (measure.endRepeat) bar += " :|";
+    else if (measure.endBar === "final") bar += " |]";
+    else if (measure.endBar === "double") bar += " ||";
+    else bar += " |";
+    if (measure.startRepeat) bar = `|:${bar}`;
+    body.push(bar);
+  }
+  lines.push(body.join(" "));
+  return lines.join("\n");
+}
+
+export function exportMusicXml(score) {
+  const divisions = 24;
+  const stepName = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
+  const alter = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
+  const typeName = { w: "whole", h: "half", q: "quarter", 8: "eighth", 16: "16th", 32: "32nd", 64: "64th", 128: "128th" };
+  const [beats, beatType] = score.timeSignature.split("/");
+  const accidentalValues = Object.values(signatureMap(score.keySignature));
+  const fifths = accidentalValues.length === 0 ? 0 : accidentalValues[0] === "#" ? accidentalValues.length : -accidentalValues.length;
+  const major = !score.keySignature.endsWith("m");
+  const measures = score.measures.map((measure, index) => {
+    const notes = score.staves.flatMap((stave, staveIndex) => {
+      const events = measure.events[stave.id] || [];
+      const complete = completeTupletGroups(events);
+      return events.map((event, eventIndex) => {
+        const tuplet = Boolean(event.tupletGroup && complete.has(event.tupletGroup));
+        const duration = Math.round((eventUnits(event, tuplet) / 96) * divisions);
+        const dot = event.dots ? "<dot/>".repeat(Math.min(event.dots, 2)) : "";
+        const lyric = event.lyric ? `<lyric number="1"><text>${escapeXml(event.lyric)}</text></lyric>` : "";
+        const staff = score.staves.length > 1 ? `<staff>${staveIndex + 1}</staff>` : "";
+        const backup = staveIndex > 0 && eventIndex === 0
+          ? `<backup><duration>${divisions * Number(beats) * (4 / Number(beatType))}</duration></backup>`
+          : "";
+        const heads = event.rest
+          ? ["<rest/>"]
+          : event.pitches.map((pitch, pitchIndex) => {
+            const acc = pitch.accidental ? `<alter>${alter[pitch.accidental]}</alter>` : "";
+            const chord = pitchIndex > 0 ? "<chord/>" : "";
+            return `${chord}<pitch><step>${stepName[pitch.step]}</step>${acc}<octave>${pitch.octave}</octave></pitch>`;
+          });
+        return backup + heads.map((head) => (
+          `<note>${head}<duration>${duration}</duration>${dot}<type>${typeName[event.duration] || "quarter"}</type>${lyric}${staff}</note>`
+        )).join("");
+      }).join("");
+    }).join("");
+    const attributes = index === 0
+      ? `<attributes><divisions>${divisions}</divisions><key><fifths>${fifths}</fifths><mode>${major ? "major" : "minor"}</mode></key><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time>${score.staves.map((stave, staveIndex) => `<clef${score.staves.length > 1 ? ` number="${staveIndex + 1}"` : ""}><sign>${{ treble: "G", bass: "F", alto: "C", tenor: "C", percussion: "percussion" }[stave.clef]}</sign><line>${{ treble: 2, bass: 4, alto: 3, tenor: 4, percussion: 2 }[stave.clef]}</line></clef>`).join("")}${score.staves.length > 1 ? `<staves>${score.staves.length}</staves>` : ""}</attributes>`
+      : "";
+    const barline = measure.endBar === "final" || measure.endRepeat
+      ? `<barline location="right">${measure.endRepeat ? "<bar-style>light-heavy</bar-style><repeat direction=\"backward\"/>" : "<bar-style>light-heavy</bar-style>"}</barline>`
+      : "";
+    return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <work><work-title>${escapeXml(score.title || "Sans titre")}</work-title></work>
+  <identification><creator type="composer">${escapeXml(score.composer || "")}</creator></identification>
+  <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
+  <part id="P1">${measures}</part>
+</score-partwise>`;
+}
+
+function escapeXml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+export function isScore(value) {
+  return Boolean(
+    value
+    && typeof value === "object"
+    && Array.isArray(value.staves)
+    && value.staves.length > 0
+    && Array.isArray(value.measures)
+  );
+}
