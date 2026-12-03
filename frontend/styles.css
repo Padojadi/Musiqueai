@@ -62,6 +62,10 @@ button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
   background: var(--moss);
   color: white;
 }
+.bar button#mic[aria-pressed="true"] {
+  background: var(--wax);
+  color: #fffaf2;
+}
 
 input[type="text"], input[type="number"], select {
   border: 0;

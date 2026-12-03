@@ -1,4 +1,5 @@
 import { Performance } from "./playback.js";
+import { transcribe } from "./sing.js";
 import { hitAt, renderScore } from "./render.js";
 import {
   addMeasure,
@@ -72,6 +73,7 @@ let future = [];
 let activeMidis = new Set();
 let chordMode = false;
 let tuplet = null;
+let hearing = null;
 const entry = { duration: "q", dots: 0, accidental: null, octave: 4, dynamic: "mf" };
 
 fillSelect(instrumentEl, INSTRUMENTS.map((item) => [item.id, item.label]));
@@ -101,6 +103,7 @@ player.onstop = () => {
 };
 
 document.querySelector("#write-score").addEventListener("click", () => openScore(createScore()));
+document.querySelector("#mic").addEventListener("click", toggleMic);
 document.body.addEventListener("click", onClick);
 pianoEl.addEventListener("click", onPiano);
 scoreEl.addEventListener("click", onScore);
@@ -293,7 +296,77 @@ function draw() {
   }
   paintPiano();
   markButtons();
-  statusEl.textContent = tuplet ? `${tuplet.notes.length}/3` : "";
+  statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : "";
+}
+
+async function toggleMic() {
+  if (!score) return;
+  if (hearing) {
+    hearing.recorder.stop();
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    statusEl.textContent = "Micro refusé";
+    return;
+  }
+  player.stop(false);
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data.size) chunks.push(event.data);
+  });
+  recorder.addEventListener("stop", async () => {
+    stream.getTracks().forEach((track) => track.stop());
+    hearing = null;
+    document.querySelector("#mic").setAttribute("aria-pressed", "false");
+    try {
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const context = new AudioContext();
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      await context.close();
+      const notes = transcribe(buffer.getChannelData(0), buffer.sampleRate, {
+        tempo: score.tempo,
+        keySignature: score.keySignature,
+      });
+      writeSung(notes);
+    } catch {
+      statusEl.textContent = "Chant illisible";
+      draw();
+    }
+  });
+  hearing = { recorder };
+  document.querySelector("#mic").setAttribute("aria-pressed", "true");
+  recorder.start();
+  draw();
+}
+
+function writeSung(notes) {
+  if (!notes.length) {
+    draw();
+    statusEl.textContent = "Aucune note";
+    return;
+  }
+  commit();
+  let after = null;
+  for (const measure of score.measures) {
+    const list = measure.events[staveId] || [];
+    if (list.length) after = list[list.length - 1].id;
+  }
+  notes.forEach((note, index) => {
+    after = insertAfter(score, staveId, after, makeEvent({
+      rest: note.rest,
+      pitches: note.rest ? [] : [{ ...note.pitch }],
+      duration: note.duration,
+      dots: note.dots || 0,
+      dynamic: index === 0 ? entry.dynamic : null,
+    }));
+  });
+  selectedId = after;
+  remember();
+  draw();
 }
 
 function onClick(event) {
