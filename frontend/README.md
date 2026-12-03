@@ -1,6 +1,6 @@
 # Lutrin — frontend
 
-Ouvrir `index.html`. Le bouton **Écrire une partition** ouvre l'éditeur : notes, silences, armure, nuances, reprises et lecture.
+Ouvrir `index.html`. Le bouton **Écrire une partition** est dans la barre et commence une nouvelle partition.
 
 ```bash
 npm test

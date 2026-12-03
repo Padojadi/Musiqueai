@@ -32,8 +32,6 @@ import {
   METERS,
   ORNAMENTS,
   SOLFEGE,
-  durationLabel,
-  keyLabel,
   pitchFromNoteLine,
 } from "./theory.js";
 
@@ -42,8 +40,6 @@ const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 player.volume = 0.9;
 
-const home = document.querySelector("#home");
-const studio = document.querySelector("#studio");
 const libraryEl = document.querySelector("#library");
 const scoreEl = document.querySelector("#score");
 const pianoEl = document.querySelector("#piano");
@@ -76,17 +72,22 @@ let tuplet = null;
 const entry = { duration: "q", dots: 0, accidental: null, octave: 4, dynamic: "mf" };
 
 fillSelect(instrumentEl, INSTRUMENTS.map((item) => [item.id, item.label]));
-fillSelect(clefEl, CLEFS.map((item) => [item.id, item.label]));
-fillSelect(keyEl, KEYS);
+fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "𝄞", bass: "𝄢", alto: "𝄡", tenor: "𝄡", percussion: "♩" }[item.id] || item.label]));
+fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
 fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
-buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: item.label })));
-buildButtons("#accidentals", [
-  ["#", "Dièse"], ["b", "Bémol"], ["n", "Bécarre"], ["##", "Double dièse"], ["bb", "Double bémol"],
-].map(([value, label]) => ({ cmd: "accidental", value, label })));
-buildButtons("#solfege", SOLFEGE.map(([value, label]) => ({ cmd: "pitch", value, label })));
-buildButtons("#articulations", ARTICULATIONS.map((item) => ({ cmd: "articulation", value: item.id, label: item.label })));
-buildButtons("#ornaments", ORNAMENTS.map((item) => ({ cmd: "ornament", value: item.id, label: item.label })));
+const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯'};
+const accidentalGlyph = {'#': '♯', 'b': '♭', 'n': '♮', '##': '𝄪', 'bb': '𝄫'};
+buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
+buildButtons("#accidentals", Object.entries(accidentalGlyph).map(([value, label]) => ({ cmd: "accidental", value, label, title: value })));
+buildButtons("#solfege", SOLFEGE.map(([value, label]) => ({ cmd: "pitch", value, label, title: label })));
+buildButtons("#articulations", ARTICULATIONS.map((item) => ({
+  cmd: "articulation",
+  value: item.id,
+  label: { "a.": "·", av: "′", "a>": ">", "a-": "–", "a^": "^", "a@a": "⌒", "a|": "∨", am: "∧" }[item.id],
+  title: item.label,
+})));
+buildButtons("#ornaments", ORNAMENTS.map((item) => ({ cmd: "ornament", value: item.id, label: { tr: "tr", mordent: "m", turn: "♪" }[item.id], title: item.label })));
 
 player.onframe = ({ active, midis }) => paintPlaying(active, new Set(midis));
 player.onstop = () => {
@@ -96,12 +97,6 @@ player.onstop = () => {
 };
 
 document.querySelector("#write-score").addEventListener("click", () => openScore(createScore()));
-document.querySelector("#write-again").addEventListener("click", () => openScore(createScore()));
-document.querySelector("#hear-example").addEventListener("click", () => {
-  openScore(createExample());
-  player.play(score, 0);
-});
-document.querySelector("#back").addEventListener("click", showHome);
 document.body.addEventListener("click", onClick);
 pianoEl.addEventListener("click", onPiano);
 scoreEl.addEventListener("click", onScore);
@@ -115,8 +110,8 @@ tempoEl.addEventListener("change", () => {
   draw();
 });
 instrumentEl.addEventListener("change", () => { score.instrument = instrumentEl.value; remember(); });
-metronomeEl.addEventListener("change", () => { score.metronome = metronomeEl.checked; remember(); });
-loopEl.addEventListener("change", () => { score.loop = loopEl.checked; remember(); });
+metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
+loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
 volumeEl.addEventListener("input", () => {
   player.volume = Number(volumeEl.value);
   if (player.master) player.master.gain.value = player.volume;
@@ -152,12 +147,16 @@ fileEl.addEventListener("change", async () => {
     if (!isScore(data)) throw new Error("fichier");
     openScore(data);
   } catch {
-    statusEl.textContent = "Ce fichier n'est pas une partition Lutrin.";
+    statusEl.textContent = "Fichier illisible.";
   }
 });
-window.addEventListener("resize", () => { if (score && !studio.hidden) draw(); });
+libraryEl.addEventListener("change", () => {
+  const next = loadLibrary().find((item) => item.id === libraryEl.value);
+  if (next && next.id !== score?.id) openScore(next);
+});
+window.addEventListener("resize", () => { if (score) draw(); });
 
-showHome();
+boot();
 
 function buildButtons(selector, items) {
   const host = document.querySelector(selector);
@@ -167,6 +166,7 @@ function buildButtons(selector, items) {
     button.dataset.cmd = item.cmd;
     button.dataset.value = item.value;
     button.textContent = item.label;
+    if (item.title) button.title = item.title;
     host.appendChild(button);
   }
 }
@@ -181,38 +181,23 @@ function fillSelect(select, pairs) {
   }
 }
 
-function showHome() {
-  player.stop(false);
-  home.hidden = false;
-  studio.hidden = true;
+function paintLibrary() {
   const scores = loadLibrary();
+  const current = libraryEl.value;
   libraryEl.replaceChildren();
-  if (!scores.length) {
-    libraryEl.innerHTML = "<p>Aucune partition enregistrée sur cet appareil.</p>";
-    return;
-  }
   for (const item of scores) {
-    const article = document.createElement("article");
-    const text = document.createElement("div");
-    text.innerHTML = `<strong></strong><span></span>`;
-    text.querySelector("strong").textContent = item.title || "Sans titre";
-    text.querySelector("span").textContent = `${item.composer || "Sans compositeur"} · ${item.timeSignature} · ${keyLabel(item.keySignature)}`;
-    const actions = document.createElement("div");
-    const open = document.createElement("button");
-    open.type = "button";
-    open.textContent = "Ouvrir";
-    open.addEventListener("click", () => openScore(item));
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "Supprimer";
-    remove.addEventListener("click", () => {
-      saveLibrary(loadLibrary().filter((saved) => saved.id !== item.id));
-      showHome();
-    });
-    actions.append(open, remove);
-    article.append(text, actions);
-    libraryEl.appendChild(article);
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.title || "Sans titre";
+    libraryEl.appendChild(option);
   }
+  if (score && scores.some((item) => item.id === score.id)) libraryEl.value = score.id;
+  else if (scores.some((item) => item.id === current)) libraryEl.value = current;
+}
+
+function boot() {
+  const scores = loadLibrary();
+  openScore(scores[0] || createScore());
 }
 
 function openScore(next) {
@@ -225,8 +210,6 @@ function openScore(next) {
   future = [];
   tuplet = null;
   chordMode = false;
-  home.hidden = true;
-  studio.hidden = false;
   syncForm();
   remember();
   draw();
@@ -238,8 +221,9 @@ function syncForm() {
   setControl(composerEl, score.composer || "");
   setControl(tempoEl, String(score.tempo));
   instrumentEl.value = score.instrument;
-  metronomeEl.checked = Boolean(score.metronome);
-  loopEl.checked = Boolean(score.loop);
+  metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
+  loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
+  paintLibrary();
   keyEl.value = score.keySignature;
   meterEl.value = score.timeSignature;
   dynamicEl.value = entry.dynamic;
@@ -268,20 +252,18 @@ function draw() {
   try {
     hits = renderScore(scoreEl, score, { selectedId, width: scoreEl.clientWidth });
   } catch (error) {
-    statusEl.textContent = "La portée n'a pas pu être dessinée.";
+    statusEl.textContent = "Portée illisible.";
     console.error(error);
     return;
   }
   paintPiano();
   markButtons();
-  const place = selected();
-  const writing = tuplet ? `Triolet ${tuplet.notes.length}/3. ` : "";
-  statusEl.textContent = `${writing}${durationLabel(entry.duration)}${entry.dots ? " pointée" : ""} · octave ${entry.octave} · ${keyLabel(score.keySignature)} · ${score.timeSignature}${place ? " · note sélectionnée" : ""}`;
+  statusEl.textContent = tuplet ? `${tuplet.notes.length}/3` : "";
 }
 
 function onClick(event) {
   const button = event.target.closest("[data-cmd]");
-  if (!button || !score || studio.hidden) return;
+  if (!button || !score) return;
   const { cmd, value } = button.dataset;
   if (cmd === "duration") return setDuration(value);
   if (cmd === "dot") return cycleDots();
@@ -381,7 +363,7 @@ function onScore(event) {
 }
 
 function onKey(event) {
-  if (!score || studio.hidden) return;
+  if (!score) return;
   if (event.target.matches("input, select, textarea")) return;
   const letter = event.key.toLowerCase();
   if ("abcdefg".includes(letter) && letter.length === 1) {
@@ -452,7 +434,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
   if (tuplet) {
     tuplet.notes.push(note);
     if (tuplet.notes.length < 3) {
-      statusEl.textContent = `Triolet ${tuplet.notes.length}/3 : choisissez la suite.`;
+      statusEl.textContent = `${tuplet.notes.length}/3`;
       return;
     }
     commit();
@@ -705,6 +687,8 @@ function markButtons() {
   document.querySelector("[data-cmd='chord']")?.setAttribute("aria-pressed", String(chordMode));
   document.querySelector("[data-cmd='tuplet']")?.setAttribute("aria-pressed", String(Boolean(tuplet)));
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
+  metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
+  loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
 }
 
 function paintPiano() {
