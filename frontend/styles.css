@@ -74,7 +74,7 @@ input[type="text"], input[type="number"], select {
 #title { width: 180px; font-family: "Literata", Georgia, serif; font-size: 18px; }
 #composer { width: 140px; }
 #tempo { width: 64px; }
-#library { max-width: 160px; }
+#library, #stave, #part { max-width: 148px; }
 #lyric, #chord { width: 96px; }
 #volume { width: 88px; }
 

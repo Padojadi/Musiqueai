@@ -210,8 +210,9 @@ export class Performance {
       for (const pitch of item.event.pitches) {
         const midi = midiOf(pitch, this.score.keySignature);
         const freq = frequencyOf(midi);
-        if (item.clef === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
-        else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, this.score.instrument, this.score);
+        const instrument = item.instrument || this.score.instrument;
+        if (item.clef === "percussion" || instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
+        else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, instrument, this.score);
       }
     }
     if (!this.score.metronome) return;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addPart,
   addStave,
   buildTimeline,
   createExample,
@@ -89,4 +90,27 @@ test("l'exemple Au clair de la lune se joue, s'exporte et accepte un accord", ()
   assert.equal(score.timeSignature, "3/4");
   assert.equal(score.staves.length, 2);
   assert.ok(score.measures[0].events[score.staves[1].id]);
+});
+
+test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur portée", () => {
+  const score = createScore();
+  addPart(score, "piano");
+  addPart(score, "choir");
+  addPart(score, "solo");
+  addPart(score, "violin");
+  assert.deepEqual(score.staves.map((stave) => stave.name), [
+    "Mélodie", "Solo", "Soprano", "Alto", "Ténor", "Basse", "Violon", "Piano", "Piano",
+  ]);
+  const piano = score.staves.filter((stave) => stave.part === "piano");
+  assert.deepEqual(piano.map((stave) => stave.clef), ["treble", "bass"]);
+  assert.equal(piano[0].group, "accompaniment");
+  assert.equal(score.staves.find((stave) => stave.part === "tenor").clef, "bass");
+  assert.equal(score.staves.find((stave) => stave.part === "soprano").instrument, "voice");
+  assert.ok(score.measures.every((measure) => measure.events[piano[1].id]));
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  insertEvent(score, soprano.id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q" }));
+  const item = buildTimeline(score).items.find((entry) => entry.staveId === soprano.id);
+  assert.equal(item.instrument, "voice");
+  addPart(score, "violin");
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").at(-1).name, "Violon 2");
 });

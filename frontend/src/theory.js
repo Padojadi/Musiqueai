@@ -107,6 +107,39 @@ export const INSTRUMENTS = [
   { id: "voice", label: "Voix" },
 ];
 
+/** Voix, solo, orchestration et accompagnement. `rank` fixe l'ordre vertical. */
+export const PART_GROUPS = [
+  ["choir", "Chœur"],
+  ["solo", "Solo"],
+  ["orchestra", "Orchestration"],
+  ["accompaniment", "Accompagnement"],
+];
+
+export const PARTS = [
+  { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "voice", rank: 20 },
+  { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "voice", rank: 30 },
+  { id: "tenor", group: "choir", label: "Ténor", short: "T", clef: "bass", instrument: "voice", rank: 40 },
+  { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "voice", rank: 50 },
+  { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "voice", rank: 10 },
+  { id: "flute", group: "orchestra", label: "Flûte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
+  { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
+  { id: "clarinet", group: "orchestra", label: "Clarinette", short: "Cl", clef: "treble", instrument: "flute", rank: 62 },
+  { id: "bassoon", group: "orchestra", label: "Basson", short: "Bn", clef: "bass", instrument: "flute", rank: 63 },
+  { id: "horn", group: "orchestra", label: "Cor", short: "Cor", clef: "treble", instrument: "organ", rank: 70 },
+  { id: "trumpet", group: "orchestra", label: "Trompette", short: "Tp", clef: "treble", instrument: "organ", rank: 71 },
+  { id: "trombone", group: "orchestra", label: "Trombone", short: "Tb", clef: "bass", instrument: "organ", rank: 72 },
+  { id: "tuba", group: "orchestra", label: "Tuba", short: "Tu", clef: "bass", instrument: "organ", rank: 73 },
+  { id: "timpani", group: "orchestra", label: "Timbales", short: "Timb", clef: "percussion", instrument: "percussion", rank: 80 },
+  { id: "violin", group: "orchestra", label: "Violon", short: "Vln", clef: "treble", instrument: "violin", rank: 90 },
+  { id: "viola", group: "orchestra", label: "Violon alto", short: "Alt", clef: "alto", instrument: "violin", rank: 91 },
+  { id: "cello", group: "orchestra", label: "Violoncelle", short: "Vc", clef: "bass", instrument: "violin", rank: 92 },
+  { id: "contrabass", group: "orchestra", label: "Contrebasse", short: "Cb", clef: "bass", instrument: "violin", rank: 93 },
+  { id: "piano", group: "accompaniment", label: "Piano", short: "Pno", instrument: "piano", rank: 110, staves: [{ clef: "treble", short: "Pno" }, { clef: "bass", short: "Pno" }] },
+  { id: "organ", group: "accompaniment", label: "Orgue", short: "Org", instrument: "organ", rank: 111, staves: [{ clef: "treble", short: "Org" }, { clef: "bass", short: "Org" }] },
+  { id: "harp", group: "accompaniment", label: "Harpe", short: "Hp", instrument: "piano", rank: 112, staves: [{ clef: "treble", short: "Hp" }, { clef: "bass", short: "Hp" }] },
+  { id: "guitar", group: "accompaniment", label: "Guitare", short: "Gtr", clef: "treble", instrument: "guitar", rank: 120 },
+];
+
 const STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
 const CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };

@@ -41,6 +41,9 @@
     </div>
     <div class="group" id="solfege"></div>
     <div class="group selects">
+      <select id="stave" aria-label="Portée" title="Portée en cours"></select>
+      <select id="part" aria-label="Nouvelle portée" title="Nouvelle portée"></select>
+      <button type="button" data-cmd="add-part" title="Ajouter cette portée">+</button>
       <select id="clef" aria-label="Clé" title="Clé"></select>
       <select id="key" aria-label="Armure" title="Armure"></select>
       <select id="meter" aria-label="Mesure" title="Mesure"></select>
@@ -55,7 +58,6 @@
     <summary title="Autres signes">···</summary>
     <div class="toolbar extra">
       <div class="group selects">
-        <select id="stave" aria-label="Portée" title="Portée"></select>
         <select id="dynamic" aria-label="Nuance" title="Nuance"></select>
       </div>
       <div class="group" id="articulations"></div>

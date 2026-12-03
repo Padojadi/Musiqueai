@@ -13,6 +13,7 @@ import {
   Stave,
   StaveConnector,
   StaveHairpin,
+  StaveModifierPosition,
   StaveNote,
   StaveTie,
   Tuplet,
@@ -183,7 +184,9 @@ export function renderScore(container, score, options = {}) {
 
   const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
-  const staveGap = 108;
+  const staveGap = 112;
+  const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
+  const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const systemHeight = 70 + score.staves.length * staveGap;
   const height = 36 + lines * (systemHeight + 28);
   const renderer = new Renderer(host, Renderer.Backends.SVG);
@@ -195,17 +198,19 @@ export function renderScore(container, score, options = {}) {
   for (let line = 0; line < lines; line += 1) {
     const from = line * perLine;
     const count = Math.min(perLine, score.measures.length - from);
-    const slot = (width - 20) / perLine;
-    for (let offset = 0; offset < count; offset += 1) {
-      const measureIndex = from + offset;
-      const measure = score.measures[measureIndex];
-      const x = 10 + offset * slot;
+      const slot = (width - 16 - labelPad) / perLine;
+      for (let offset = 0; offset < count; offset += 1) {
+        const measureIndex = from + offset;
+        const measure = score.measures[measureIndex];
+        const x = 8 + labelPad + offset * slot;
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
         const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
         const stave = new Stave(x, y, slot - 12);
         if (offset === 0) {
+          const label = model.short || model.name;
+          if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
           stave.addClef(model.clef);
           if (!["C", "Am"].includes(score.keySignature)) stave.addKeySignature(score.keySignature);
         }
@@ -225,16 +230,7 @@ export function renderScore(container, score, options = {}) {
         stave.setContext(context).draw();
         columns.push({ stave, model });
       }
-      if (columns.length > 1) {
-        new StaveConnector(columns[0].stave, columns[columns.length - 1].stave)
-          .setType(StaveConnector.type.BRACE)
-          .setContext(context)
-          .draw();
-        new StaveConnector(columns[0].stave, columns[columns.length - 1].stave)
-          .setType(StaveConnector.type.SINGLE_LEFT)
-          .setContext(context)
-          .draw();
-      }
+      connectSystem(context, columns);
 
       const voices = [];
       const groups = [];
@@ -299,6 +295,39 @@ export function renderScore(container, score, options = {}) {
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   return hits;
+}
+
+function connectSystem(context, columns) {
+  if (columns.length < 2) return;
+  const grouped = columns.some((column) => column.model.group);
+  if (!grouped) {
+    link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.BRACE);
+    link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+    return;
+  }
+  link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+  let start = 0;
+  while (start < columns.length) {
+    const group = columns[start].model.group;
+    let end = start;
+    while (end + 1 < columns.length && columns[end + 1].model.group === group) end += 1;
+    if (group && end > start) link(context, columns[start].stave, columns[end].stave, StaveConnector.type.BRACKET);
+    let partStart = start;
+    while (partStart <= end) {
+      const part = columns[partStart].model.part;
+      let partEnd = partStart;
+      while (partEnd + 1 <= end && columns[partEnd + 1].model.part === part) partEnd += 1;
+      if (part && partEnd > partStart && columns[partStart].model.group === "accompaniment") {
+        link(context, columns[partStart].stave, columns[partEnd].stave, StaveConnector.type.BRACE);
+      }
+      partStart = partEnd + 1;
+    }
+    start = end + 1;
+  }
+}
+
+function link(context, first, last, type) {
+  new StaveConnector(first, last).setType(type).setContext(context).draw();
 }
 
 export function hitAt(hits, x, y) {

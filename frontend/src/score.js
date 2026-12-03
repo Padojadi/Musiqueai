@@ -1,4 +1,5 @@
 import {
+  PARTS,
   beatUnits,
   eventUnits,
   measureUnits,
@@ -229,10 +230,43 @@ export function addStave(score, clef = "bass") {
     id: uid("s"),
     clef,
     name: clef === "bass" ? "Basse" : "Portée",
+    rank: 5,
   };
   score.staves.push(stave);
   for (const measure of score.measures) measure.events[stave.id] = [];
   return stave.id;
+}
+
+const CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+
+export function addPart(score, partId) {
+  if (partId === "choir") {
+    const missing = CHOIR.filter((id) => !score.staves.some((stave) => stave.part === id));
+    const chosen = missing.length ? missing : CHOIR;
+    return chosen.flatMap((id) => addPart(score, id));
+  }
+  const part = PARTS.find((item) => item.id === partId);
+  if (!part) return [];
+  const count = score.staves.filter((stave) => stave.part === part.id).length;
+  const suffix = count ? ` ${count + 1}` : "";
+  const specs = part.staves || [{ clef: part.clef, short: part.short }];
+  const created = specs.map((spec, index) => ({
+    id: uid("s"),
+    clef: spec.clef,
+    name: `${part.label}${suffix}`,
+    short: `${spec.short}${count ? count + 1 : ""}`,
+    group: part.group,
+    instrument: part.instrument,
+    part: part.id,
+    rank: part.rank + index * 0.1,
+  }));
+  const index = score.staves.findIndex((stave) => (stave.rank ?? 5) > created[0].rank);
+  if (index === -1) score.staves.push(...created);
+  else score.staves.splice(index, 0, ...created);
+  for (const measure of score.measures) {
+    for (const stave of created) measure.events[stave.id] = [];
+  }
+  return created.map((stave) => stave.id);
 }
 
 export function removeStave(score, staveId) {
@@ -310,6 +344,7 @@ export function buildTimeline(score) {
           event,
           staveId: stave.id,
           clef: stave.clef,
+          instrument: stave.instrument || score.instrument,
           measureIndex: visit.measureIndex,
           pass: visit.pass,
           start: local,

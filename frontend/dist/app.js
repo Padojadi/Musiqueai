@@ -136,6 +136,36 @@
     { id: "organ", label: "Orgue" },
     { id: "voice", label: "Voix" }
   ];
+  var PART_GROUPS = [
+    ["choir", "Ch\u0153ur"],
+    ["solo", "Solo"],
+    ["orchestra", "Orchestration"],
+    ["accompaniment", "Accompagnement"]
+  ];
+  var PARTS = [
+    { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "voice", rank: 20 },
+    { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "voice", rank: 30 },
+    { id: "tenor", group: "choir", label: "T\xE9nor", short: "T", clef: "bass", instrument: "voice", rank: 40 },
+    { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "voice", rank: 50 },
+    { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "voice", rank: 10 },
+    { id: "flute", group: "orchestra", label: "Fl\xFBte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
+    { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
+    { id: "clarinet", group: "orchestra", label: "Clarinette", short: "Cl", clef: "treble", instrument: "flute", rank: 62 },
+    { id: "bassoon", group: "orchestra", label: "Basson", short: "Bn", clef: "bass", instrument: "flute", rank: 63 },
+    { id: "horn", group: "orchestra", label: "Cor", short: "Cor", clef: "treble", instrument: "organ", rank: 70 },
+    { id: "trumpet", group: "orchestra", label: "Trompette", short: "Tp", clef: "treble", instrument: "organ", rank: 71 },
+    { id: "trombone", group: "orchestra", label: "Trombone", short: "Tb", clef: "bass", instrument: "organ", rank: 72 },
+    { id: "tuba", group: "orchestra", label: "Tuba", short: "Tu", clef: "bass", instrument: "organ", rank: 73 },
+    { id: "timpani", group: "orchestra", label: "Timbales", short: "Timb", clef: "percussion", instrument: "percussion", rank: 80 },
+    { id: "violin", group: "orchestra", label: "Violon", short: "Vln", clef: "treble", instrument: "violin", rank: 90 },
+    { id: "viola", group: "orchestra", label: "Violon alto", short: "Alt", clef: "alto", instrument: "violin", rank: 91 },
+    { id: "cello", group: "orchestra", label: "Violoncelle", short: "Vc", clef: "bass", instrument: "violin", rank: 92 },
+    { id: "contrabass", group: "orchestra", label: "Contrebasse", short: "Cb", clef: "bass", instrument: "violin", rank: 93 },
+    { id: "piano", group: "accompaniment", label: "Piano", short: "Pno", instrument: "piano", rank: 110, staves: [{ clef: "treble", short: "Pno" }, { clef: "bass", short: "Pno" }] },
+    { id: "organ", group: "accompaniment", label: "Orgue", short: "Org", instrument: "organ", rank: 111, staves: [{ clef: "treble", short: "Org" }, { clef: "bass", short: "Org" }] },
+    { id: "harp", group: "accompaniment", label: "Harpe", short: "Hp", instrument: "piano", rank: 112, staves: [{ clef: "treble", short: "Hp" }, { clef: "bass", short: "Hp" }] },
+    { id: "guitar", group: "accompaniment", label: "Guitare", short: "Gtr", clef: "treble", instrument: "guitar", rank: 120 }
+  ];
   var STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
   var CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };
@@ -407,11 +437,42 @@
     const stave = {
       id: uid("s"),
       clef,
-      name: clef === "bass" ? "Basse" : "Port\xE9e"
+      name: clef === "bass" ? "Basse" : "Port\xE9e",
+      rank: 5
     };
     score2.staves.push(stave);
     for (const measure of score2.measures) measure.events[stave.id] = [];
     return stave.id;
+  }
+  var CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+  function addPart(score2, partId) {
+    if (partId === "choir") {
+      const missing = CHOIR.filter((id) => !score2.staves.some((stave) => stave.part === id));
+      const chosen = missing.length ? missing : CHOIR;
+      return chosen.flatMap((id) => addPart(score2, id));
+    }
+    const part = PARTS.find((item) => item.id === partId);
+    if (!part) return [];
+    const count = score2.staves.filter((stave) => stave.part === part.id).length;
+    const suffix = count ? ` ${count + 1}` : "";
+    const specs = part.staves || [{ clef: part.clef, short: part.short }];
+    const created = specs.map((spec, index2) => ({
+      id: uid("s"),
+      clef: spec.clef,
+      name: `${part.label}${suffix}`,
+      short: `${spec.short}${count ? count + 1 : ""}`,
+      group: part.group,
+      instrument: part.instrument,
+      part: part.id,
+      rank: part.rank + index2 * 0.1
+    }));
+    const index = score2.staves.findIndex((stave) => (stave.rank ?? 5) > created[0].rank);
+    if (index === -1) score2.staves.push(...created);
+    else score2.staves.splice(index, 0, ...created);
+    for (const measure of score2.measures) {
+      for (const stave of created) measure.events[stave.id] = [];
+    }
+    return created.map((stave) => stave.id);
   }
   function removeStave(score2, staveId2) {
     if (score2.staves.length < 2) return;
@@ -479,6 +540,7 @@
             event,
             staveId: stave.id,
             clef: stave.clef,
+            instrument: stave.instrument || score2.instrument,
             measureIndex: visit.measureIndex,
             pass: visit.pass,
             start: local,
@@ -896,8 +958,9 @@
         for (const pitch of item.event.pitches) {
           const midi = midiOf(pitch, this.score.keySignature);
           const freq = frequencyOf(midi);
-          if (item.clef === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
-          else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, this.score.instrument, this.score);
+          const instrument = item.instrument || this.score.instrument;
+          if (item.clef === "percussion" || instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
+          else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, instrument, this.score);
         }
       }
       if (!this.score.metronome) return;
@@ -30115,7 +30178,9 @@
     container.appendChild(host);
     const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
-    const staveGap = 108;
+    const staveGap = 112;
+    const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
+    const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const systemHeight = 70 + score2.staves.length * staveGap;
     const height = 36 + lines * (systemHeight + 28);
     const renderer = new Renderer(host, Renderer.Backends.SVG);
@@ -30126,17 +30191,19 @@
     for (let line = 0; line < lines; line += 1) {
       const from = line * perLine;
       const count = Math.min(perLine, score2.measures.length - from);
-      const slot = (width - 20) / perLine;
+      const slot = (width - 16 - labelPad) / perLine;
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
-        const x = 10 + offset * slot;
+        const x = 8 + labelPad + offset * slot;
         const columns = [];
         for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
           const model = score2.staves[staveIndex];
           const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
           const stave = new Stave(x, y, slot - 12);
           if (offset === 0) {
+            const label = model.short || model.name;
+            if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
             stave.addClef(model.clef);
             if (!["C", "Am"].includes(score2.keySignature)) stave.addKeySignature(score2.keySignature);
           }
@@ -30156,10 +30223,7 @@
           stave.setContext(context).draw();
           columns.push({ stave, model });
         }
-        if (columns.length > 1) {
-          new StaveConnector(columns[0].stave, columns[columns.length - 1].stave).setType(StaveConnector.type.BRACE).setContext(context).draw();
-          new StaveConnector(columns[0].stave, columns[columns.length - 1].stave).setType(StaveConnector.type.SINGLE_LEFT).setContext(context).draw();
-        }
+        connectSystem(context, columns);
         const voices = [];
         const groups = [];
         for (const column of columns) {
@@ -30220,6 +30284,37 @@
     }
     return hits2;
   }
+  function connectSystem(context, columns) {
+    if (columns.length < 2) return;
+    const grouped = columns.some((column) => column.model.group);
+    if (!grouped) {
+      link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.BRACE);
+      link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+      return;
+    }
+    link(context, columns[0].stave, columns[columns.length - 1].stave, StaveConnector.type.SINGLE_LEFT);
+    let start = 0;
+    while (start < columns.length) {
+      const group = columns[start].model.group;
+      let end = start;
+      while (end + 1 < columns.length && columns[end + 1].model.group === group) end += 1;
+      if (group && end > start) link(context, columns[start].stave, columns[end].stave, StaveConnector.type.BRACKET);
+      let partStart = start;
+      while (partStart <= end) {
+        const part = columns[partStart].model.part;
+        let partEnd = partStart;
+        while (partEnd + 1 <= end && columns[partEnd + 1].model.part === part) partEnd += 1;
+        if (part && partEnd > partStart && columns[partStart].model.group === "accompaniment") {
+          link(context, columns[partStart].stave, columns[partEnd].stave, StaveConnector.type.BRACE);
+        }
+        partStart = partEnd + 1;
+      }
+      start = end + 1;
+    }
+  }
+  function link(context, first, last, type) {
+    new StaveConnector(first, last).setType(type).setContext(context).draw();
+  }
   function hitAt(hits2, x, y) {
     const note = hits2.find((hit) => hit.kind === "note" && x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h);
     if (note) return note;
@@ -30265,6 +30360,7 @@
   fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
   fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
   fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
+  fillParts();
   var durationGlyph = { "w": "\u{1D15D}", "h": "\u{1D15E}", "q": "\u2669", "8": "\u266A", "16": "\u266C", "32": "\u{1D161}" };
   var accidentalGlyph = { "#": "\u266F", "b": "\u266D", "n": "\u266E", "##": "\u{1D12A}", "bb": "\u{1D12B}" };
   buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
@@ -30375,6 +30471,31 @@
     if (score) draw();
   });
   boot();
+  function fillParts() {
+    const select = document.querySelector("#part");
+    select.replaceChildren();
+    const choir = document.createElement("optgroup");
+    choir.label = "Ch\u0153ur";
+    const complete = document.createElement("option");
+    complete.value = "choir";
+    complete.textContent = "Quatre voix";
+    choir.append(complete);
+    for (const part of PARTS.filter((item) => item.group === "choir")) choir.append(partOption(part));
+    select.append(choir);
+    for (const [id, label] of PART_GROUPS) {
+      if (id === "choir") continue;
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const part of PARTS.filter((item) => item.group === id)) group.append(partOption(part));
+      select.append(group);
+    }
+  }
+  function partOption(part) {
+    const option = document.createElement("option");
+    option.value = part.id;
+    option.textContent = part.label;
+    return option;
+  }
   function buildButtons(selector, items) {
     const host = document.querySelector(selector);
     for (const item of items) {
@@ -30442,10 +30563,13 @@
     const stave = currentStave();
     clefEl.value = stave?.clef || "treble";
     staveEl.replaceChildren();
+    const clefMark = { "treble": "\u{1D11E}", "bass": "\u{1D122}", "alto": "\u{1D121}", "tenor": "\u{1D121}", "percussion": "\u2669" };
+    const names = score.staves.map((item) => item.name);
     for (const item of score.staves) {
       const option = document.createElement("option");
       option.value = item.id;
-      option.textContent = item.name;
+      const shared = names.filter((name) => name === item.name).length > 1;
+      option.textContent = shared ? `${item.name} ${clefMark[item.clef] || ""}`.trim() : item.name;
       staveEl.appendChild(option);
     }
     staveEl.value = staveId;
@@ -30502,6 +30626,15 @@
     if (cmd === "repeat") return toggleBar(value === "start" ? "startRepeat" : "endRepeat");
     if (cmd === "bar") return setBar(value);
     if (cmd === "volta") return toggleVolta(Number(value));
+    if (cmd === "add-part") {
+      commit();
+      const ids = addPart(score, document.querySelector("#part").value);
+      if (!ids.length) return;
+      staveId = ids[0];
+      remember();
+      draw();
+      return;
+    }
     if (cmd === "add-stave") {
       commit();
       staveId = addStave(score, currentStave()?.clef === "bass" ? "treble" : "bass");
@@ -30885,11 +31018,11 @@
       xml: [exportMusicXml(score), "application/vnd.recordare.musicxml+xml", `${base}.musicxml`]
     }[kind];
     const blob = new Blob([file[0]], { type: file[1] });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = file[2];
-    link.click();
-    URL.revokeObjectURL(link.href);
+    const link2 = document.createElement("a");
+    link2.href = URL.createObjectURL(blob);
+    link2.download = file[2];
+    link2.click();
+    URL.revokeObjectURL(link2.href);
   }
   function markButtons() {
     document.querySelectorAll("[data-cmd='duration']").forEach((button) => {

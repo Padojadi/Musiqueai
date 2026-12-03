@@ -2,6 +2,7 @@ import { Performance } from "./playback.js";
 import { hitAt, renderScore } from "./render.js";
 import {
   addMeasure,
+  addPart,
   addStave,
   cloneScore,
   createExample,
@@ -30,6 +31,8 @@ import {
   INSTRUMENTS,
   KEYS,
   METERS,
+  PARTS,
+  PART_GROUPS,
   ORNAMENTS,
   SOLFEGE,
   pitchFromNoteLine,
@@ -76,6 +79,7 @@ fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "𝄞", bass: "𝄢",
 fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
 fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
+fillParts();
 const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯'};
 const accidentalGlyph = {'#': '♯', 'b': '♭', 'n': '♮', '##': '𝄪', 'bb': '𝄫'};
 buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
@@ -158,6 +162,34 @@ window.addEventListener("resize", () => { if (score) draw(); });
 
 boot();
 
+
+function fillParts() {
+  const select = document.querySelector("#part");
+  select.replaceChildren();
+  const choir = document.createElement("optgroup");
+  choir.label = "Chœur";
+  const complete = document.createElement("option");
+  complete.value = "choir";
+  complete.textContent = "Quatre voix";
+  choir.append(complete);
+  for (const part of PARTS.filter((item) => item.group === "choir")) choir.append(partOption(part));
+  select.append(choir);
+  for (const [id, label] of PART_GROUPS) {
+    if (id === "choir") continue;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const part of PARTS.filter((item) => item.group === id)) group.append(partOption(part));
+    select.append(group);
+  }
+}
+
+function partOption(part) {
+  const option = document.createElement("option");
+  option.value = part.id;
+  option.textContent = part.label;
+  return option;
+}
+
 function buildButtons(selector, items) {
   const host = document.querySelector(selector);
   for (const item of items) {
@@ -230,10 +262,13 @@ function syncForm() {
   const stave = currentStave();
   clefEl.value = stave?.clef || "treble";
   staveEl.replaceChildren();
+  const clefMark = {'treble': '𝄞', 'bass': '𝄢', 'alto': '𝄡', 'tenor': '𝄡', 'percussion': '♩'};
+  const names = score.staves.map((item) => item.name);
   for (const item of score.staves) {
     const option = document.createElement("option");
     option.value = item.id;
-    option.textContent = item.name;
+    const shared = names.filter((name) => name === item.name).length > 1;
+    option.textContent = shared ? `${item.name} ${clefMark[item.clef] || ""}`.trim() : item.name;
     staveEl.appendChild(option);
   }
   staveEl.value = staveId;
@@ -293,6 +328,15 @@ function onClick(event) {
   if (cmd === "repeat") return toggleBar(value === "start" ? "startRepeat" : "endRepeat");
   if (cmd === "bar") return setBar(value);
   if (cmd === "volta") return toggleVolta(Number(value));
+  if (cmd === "add-part") {
+    commit();
+    const ids = addPart(score, document.querySelector("#part").value);
+    if (!ids.length) return;
+    staveId = ids[0];
+    remember();
+    draw();
+    return;
+  }
   if (cmd === "add-stave") {
     commit();
     staveId = addStave(score, currentStave()?.clef === "bass" ? "treble" : "bass");
