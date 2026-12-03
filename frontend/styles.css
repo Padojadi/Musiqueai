@@ -1,0 +1,138 @@
+:root {
+  --ink: #221c16;
+  --muted: #655c50;
+  --paper: #f7f1e6;
+  --sheet: #fffaf2;
+  --line: #d9cbb6;
+  --wax: #8c2f2a;
+  --wax-dark: #6e221e;
+  --moss: #1f6b4a;
+  --gold: #8a6a32;
+  --shadow: 0 18px 40px rgba(60, 40, 20, 0.12);
+  font-family: "Outfit", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at top left, rgba(138, 106, 50, 0.16), transparent 32%),
+    var(--paper);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+.home {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 14px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 64px 28px;
+}
+.eyebrow {
+  margin: 0;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 640;
+}
+h1 {
+  margin: 0;
+  font-family: "Literata", Georgia, serif;
+  font-size: clamp(40px, 6vw, 68px);
+  font-weight: 560;
+  line-height: 1.05;
+}
+.lede { margin: 0; max-width: 42rem; color: var(--muted); font-size: 18px; }
+.write-score {
+  border: 0;
+  background: var(--wax);
+  color: #fffaf2;
+  border-radius: 999px;
+  padding: 16px 28px;
+  font-size: 20px;
+  font-weight: 640;
+  box-shadow: var(--shadow);
+}
+.write-score:hover, .write-score:focus-visible { background: var(--wax-dark); }
+.write-score.small { padding: 8px 14px; font-size: 15px; box-shadow: none; }
+.ghost, .toolbar button, .transport button, .key {
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+.ghost:hover, .toolbar button:hover, .transport button:hover { border-color: var(--gold); }
+button[aria-pressed="true"] { background: #221c16; color: #fffaf2; border-color: #221c16; }
+.library { display: grid; gap: 8px; width: min(560px, 100%); margin-top: 18px; }
+.library article {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.library strong { display: block; font-family: "Literata", Georgia, serif; }
+.library span { color: var(--muted); font-size: 14px; }
+
+.studio { min-height: 100vh; display: flex; flex-direction: column; }
+.top, .transport, .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  padding: 10px 14px;
+  background: rgba(255, 250, 242, 0.92);
+  border-bottom: 1px solid var(--line);
+}
+.top label, .transport label, .toolbar label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+input[type="text"], input[type="number"], select {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 10px;
+  padding: 7px 8px;
+  min-width: 0;
+}
+.grow { flex: 1; }
+.grow input, #composer { width: 100%; min-width: 140px; }
+.transport button.play {
+  background: var(--moss);
+  color: white;
+  border-color: var(--moss);
+  font-weight: 640;
+}
+.check { display: flex; align-items: center; gap: 6px; }
+.toolbar .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.words input { width: 120px; }
+.score {
+  overflow: auto;
+  padding: 12px 12px 0;
+  min-height: 280px;
+  outline: none;
+}
+.sheet svg { display: block; background: var(--sheet); border: 1px solid var(--line); border-radius: 18px; }
+.piano {
+  position: relative;
+  height: 112px;
+  margin: 8px 14px 0;
+  user-select: none;
+}
+.key { position: absolute; top: 0; border-radius: 0 0 8px 8px; padding: 0; }
+.key.white { height: 112px; z-index: 1; background: white; }
+.key.black { height: 68px; z-index: 2; background: #221c16; color: white; border-color: #221c16; }
+.key.on { background: #d9784a; }
+.key.black.on { background: var(--wax); }
+.status { margin: 8px 16px; color: var(--muted); min-height: 1.2em; }
+.help { margin: 0 16px 18px; color: var(--muted); }
+.help summary { cursor: pointer; }
+
+@media (max-width: 720px) {
+  .home { padding: 36px 18px; }
+  .write-score { width: 100%; }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "lutrin-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lutrin — écrire et jouer une partition.",
+  "scripts": {
+    "test": "node --test src/*.test.js",
+    "build": "esbuild src/app.js --bundle --outfile=dist/app.js --format=iife",
+    "start": "python3 -m http.server 8765"
+  },
+  "dependencies": {
+    "vexflow": "4.2.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "jsdom": "25.0.1"
+  }
+}

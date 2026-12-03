@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  beatUnits,
+  eventUnits,
+  measureUnits,
+  midiOf,
+  noteLine,
+  pitchFromNoteLine,
+  signatureMap,
+  stepPitch,
+} from "./theory.js";
+
+test("la noire vaut 96 et la mesure à 4/4 en contient quatre", () => {
+  assert.equal(eventUnits({ duration: "q", dots: 0 }), 96);
+  assert.equal(measureUnits("4/4"), 384);
+  assert.equal(measureUnits("6/8"), 288);
+  assert.equal(measureUnits("2/2"), 384);
+  assert.equal(beatUnits("6/8"), 144);
+  assert.equal(beatUnits("4/4"), 96);
+});
+
+test("le point et le triolet réduisent ou allongent la durée", () => {
+  assert.equal(eventUnits({ duration: "q", dots: 1 }, false), 144);
+  assert.equal(eventUnits({ duration: "h", dots: 2 }, false), 336);
+  assert.equal(eventUnits({ duration: "8", dots: 0, tupletGroup: "t" }, true), 32);
+});
+
+test("les hauteurs suivent l'armure et le nom MIDI", () => {
+  assert.equal(midiOf({ step: "c", octave: 4 }, "C"), 60);
+  assert.equal(midiOf({ step: "a", octave: 4 }, "C"), 69);
+  assert.equal(midiOf({ step: "f", octave: 4 }, "G"), 66);
+  assert.deepEqual(signatureMap("Eb"), { b: "b", e: "b", a: "b" });
+  assert.deepEqual(signatureMap("Am"), {});
+  assert.equal(midiOf({ step: "f", octave: 4, accidental: "n" }, "G"), 65);
+});
+
+test("un pas diatonique et un clic sur la portée retrouvent la même note", () => {
+  assert.deepEqual(stepPitch({ step: "b", octave: 4 }, 1), { step: "c", octave: 5, accidental: null });
+  assert.deepEqual(stepPitch({ step: "c", octave: 4 }, -1), { step: "b", octave: 3, accidental: null });
+  for (const clef of ["treble", "bass", "alto", "tenor"]) {
+    for (const step of ["c", "d", "e", "f", "g", "a", "b"]) {
+      for (const octave of [3, 4, 5]) {
+        const pitch = { step, octave, accidental: null };
+        assert.deepEqual(pitchFromNoteLine(noteLine(pitch, clef), clef), pitch);
+      }
+    }
+  }
+});
