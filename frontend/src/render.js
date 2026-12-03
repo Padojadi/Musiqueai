@@ -272,6 +272,10 @@ export function renderScore(container, score, options = {}) {
           slots.push({ id: event.id, x: group.tickables[index].getAbsoluteX() });
         });
         const stave = group.column.stave;
+        const cursor = options.cursor;
+        if (cursor && cursor.staveId === group.column.model.id && cursor.measureIndex === measureIndex) {
+          drawCaret(context, stave, group.events, group.tickables, cursor.eventIndex);
+        }
         hits.push({
           kind: "stave",
           staveId: group.column.model.id,
@@ -295,6 +299,35 @@ export function renderScore(container, score, options = {}) {
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   return hits;
+}
+
+function drawCaret(context, stave, events, tickables, eventIndex) {
+  const left = stave.getNoteStartX() + 8;
+  const right = Math.max(left, stave.getNoteEndX() - 8);
+  let x = left;
+  if (events.length) {
+    if (eventIndex <= 0) x = tickables[0].getAbsoluteX() - 12;
+    else if (eventIndex >= events.length) {
+      const last = tickables[events.length - 1];
+      const box = last.getBoundingBox();
+      x = last.getAbsoluteX() + (box?.w || 12) + 8;
+    } else {
+      x = (tickables[eventIndex - 1].getAbsoluteX() + tickables[eventIndex].getAbsoluteX()) / 2;
+    }
+  }
+  x = Math.min(right, Math.max(left, x));
+  const top = stave.getYForLine(0);
+  const bottom = stave.getYForLine(4);
+  const svg = context.svg;
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  line.setAttribute("data-caret", "1");
+  line.setAttribute("x1", String(x));
+  line.setAttribute("x2", String(x));
+  line.setAttribute("y1", String(top));
+  line.setAttribute("y2", String(bottom));
+  line.setAttribute("stroke", "#8c2f2a");
+  line.setAttribute("stroke-width", "2");
+  svg.appendChild(line);
 }
 
 function connectSystem(context, columns) {

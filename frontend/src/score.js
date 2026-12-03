@@ -63,8 +63,37 @@ export function createScore() {
     staves: [{ id: staveId, clef: "treble", name: "Mélodie" }],
     measures: [],
   };
-  for (let i = 0; i < 4; i += 1) score.measures.push(blankMeasure(score));
+  for (let i = 0; i < 16; i += 1) score.measures.push(blankMeasure(score));
   return score;
+}
+
+export function measureUsed(events) {
+  const complete = completeTupletGroups(events);
+  return events.reduce((sum, event) => sum + eventUnits(event, complete.has(event.tupletGroup)), 0);
+}
+
+/** Déplace le point d'insertion. `extend` demande une mesure quand la dernière est pleine. */
+export function stepCursor(score, staveId, cursor, direction) {
+  const last = Math.max(0, score.measures.length - 1);
+  let measureIndex = Math.max(0, Math.min(cursor.measureIndex || 0, last));
+  let list = score.measures[measureIndex].events[staveId] || [];
+  let eventIndex = Math.max(0, Math.min(cursor.eventIndex || 0, list.length));
+  if (direction < 0) {
+    if (eventIndex > 0) eventIndex -= 1;
+    else if (measureIndex > 0) {
+      measureIndex -= 1;
+      eventIndex = (score.measures[measureIndex].events[staveId] || []).length;
+    }
+    return { measureIndex, eventIndex, extend: false };
+  }
+  if (eventIndex < list.length) {
+    return { measureIndex, eventIndex: eventIndex + 1, extend: false };
+  }
+  if (measureIndex < last) {
+    return { measureIndex: measureIndex + 1, eventIndex: 0, extend: false };
+  }
+  const full = measureUsed(list) >= measureUnits(score.timeSignature);
+  return { measureIndex, eventIndex, extend: full };
 }
 
 function groupCounts(events) {

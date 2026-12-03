@@ -21,6 +21,7 @@ import {
   removeStave,
   setMeter,
   shiftEvent,
+  stepCursor,
   togglePitch,
   uid,
 } from "./score.js";
@@ -67,6 +68,7 @@ const fileEl = document.querySelector("#file");
 let score = null;
 let staveId = null;
 let selectedId = null;
+let cursor = { measureIndex: 0, eventIndex: 0 };
 let hits = [];
 let past = [];
 let future = [];
@@ -133,7 +135,11 @@ clefEl.addEventListener("change", () => {
 });
 keyEl.addEventListener("change", () => { commit(); score.keySignature = keyEl.value; remember(); draw(); });
 meterEl.addEventListener("change", () => { commit(); setMeter(score, meterEl.value); remember(); draw(); });
-staveEl.addEventListener("change", () => { staveId = staveEl.value; syncForm(); });
+staveEl.addEventListener("change", () => {
+  staveId = staveEl.value;
+  clampCursor();
+  draw();
+});
 dynamicEl.addEventListener("change", () => {
   entry.dynamic = dynamicEl.value;
   const place = selected();
@@ -241,6 +247,7 @@ function openScore(next) {
   if (!score.id) score.id = uid("p");
   staveId = score.staves[0].id;
   selectedId = null;
+  cursor = { measureIndex: 0, eventIndex: 0 };
   past = [];
   future = [];
   tuplet = null;
@@ -286,9 +293,14 @@ function setControl(element, value) {
 }
 
 function draw() {
+  clampCursor();
   syncForm();
   try {
-    hits = renderScore(scoreEl, score, { selectedId, width: scoreEl.clientWidth });
+    hits = renderScore(scoreEl, score, {
+      selectedId,
+      cursor: { ...cursor, staveId },
+      width: scoreEl.clientWidth,
+    });
   } catch (error) {
     statusEl.textContent = "Portée illisible.";
     console.error(error);
@@ -364,7 +376,7 @@ function writeSung(notes) {
       dynamic: index === 0 ? entry.dynamic : null,
     }));
   });
-  selectedId = after;
+  follow(after);
   remember();
   draw();
 }
@@ -425,7 +437,16 @@ function onClick(event) {
     draw();
     return;
   }
-  if (cmd === "add-measure") { commit(); addMeasure(score); remember(); draw(); return; }
+  if (cmd === "add-measure") {
+    commit();
+    const atEnd = cursor.measureIndex === score.measures.length - 1
+      && cursor.eventIndex >= (score.measures[cursor.measureIndex].events[staveId] || []).length;
+    addMeasure(score);
+    if (atEnd) cursor = { measureIndex: score.measures.length - 1, eventIndex: 0 };
+    remember();
+    draw();
+    return;
+  }
   if (cmd === "delete-measure") {
     commit();
     deleteMeasure(score, selected()?.measureIndex || 0);
@@ -470,7 +491,7 @@ function onScore(event) {
         return;
       }
     }
-    selectedId = hit.id;
+    follow(hit.id);
     draw();
     return;
   }
@@ -496,8 +517,8 @@ function onKey(event) {
   if (letter === "r") { event.preventDefault(); write({ rest: true }); return; }
   if (event.key === "ArrowUp") { event.preventDefault(); nudge(event.shiftKey ? 7 : 1); return; }
   if (event.key === "ArrowDown") { event.preventDefault(); nudge(event.shiftKey ? -7 : -1); return; }
-  if (event.key === "ArrowLeft") { event.preventDefault(); moveSelection(-1); return; }
-  if (event.key === "ArrowRight") { event.preventDefault(); moveSelection(1); return; }
+  if (event.key === "ArrowLeft") { event.preventDefault(); moveCursor(-1); return; }
+  if (event.key === "ArrowRight") { event.preventDefault(); moveCursor(1); return; }
   if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removeSelected(); return; }
   if (event.code === "Space") {
     event.preventDefault();
@@ -569,18 +590,19 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
         after = inserted;
       }
     }
-    selectedId = inserted;
-    staveId = targetStave;
+    follow(inserted);
     tuplet = null;
     remember();
     draw();
     return;
   }
   commit();
-  selectedId = measureIndex === null
-    ? insertAfter(score, targetStave, selectedId, note)
-    : insertEvent(score, targetStave, measureIndex, eventIndex, note);
-  staveId = targetStave;
+  const measure = measureIndex === null ? cursor.measureIndex : measureIndex;
+  const at = measureIndex === null
+    ? Math.min(cursor.eventIndex, (score.measures[measure]?.events[targetStave] || []).length)
+    : eventIndex;
+  const inserted = insertEvent(score, targetStave, measure, at, note);
+  follow(inserted);
   remember();
   draw();
 }
@@ -589,9 +611,11 @@ function setDuration(duration) {
   entry.duration = duration;
   const place = selected();
   if (!place) { draw(); return; }
+  const id = place.event.id;
   commit();
   place.event.duration = duration;
   reflowFrom(score, place.staveId, place.measureIndex);
+  follow(id);
   remember();
   draw();
 }
@@ -600,9 +624,11 @@ function cycleDots() {
   entry.dots = (entry.dots + 1) % 3;
   const place = selected();
   if (place) {
+    const id = place.event.id;
     commit();
     place.event.dots = entry.dots;
     reflowFrom(score, place.staveId, place.measureIndex);
+    follow(id);
     remember();
   }
   draw();
@@ -672,10 +698,12 @@ function patchSelected(field, value) {
 }
 
 function removeSelected() {
-  if (!selectedId) return;
+  const place = selected();
+  if (!place) return;
   player.stop(false);
   commit();
-  selectedId = deleteEvent(score, selectedId);
+  deleteEvent(score, place.event.id);
+  cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex };
   remember();
   draw();
 }
@@ -687,20 +715,43 @@ function nudge(delta) {
     draw();
     return;
   }
+  const id = selectedId;
   commit();
-  shiftEvent(score, selectedId, delta);
+  shiftEvent(score, id, delta);
+  follow(id);
   remember();
   draw();
 }
 
-function moveSelection(direction) {
-  const place = selected();
-  const list = allEvents(staveId);
-  if (!list.length) return;
-  const index = place ? list.findIndex((event) => event.id === place.event.id) : -1;
-  const next = list[index + direction] || list[direction > 0 ? 0 : list.length - 1];
-  selectedId = next.id;
+function moveCursor(direction) {
+  const next = stepCursor(score, staveId, cursor, direction);
+  if (next.extend) {
+    commit();
+    addMeasure(score);
+    cursor = { measureIndex: score.measures.length - 1, eventIndex: 0 };
+    remember();
+  } else {
+    cursor = { measureIndex: next.measureIndex, eventIndex: next.eventIndex };
+  }
+  clampCursor();
   draw();
+  scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function follow(eventId) {
+  const place = findLocation(score, eventId);
+  if (!place) return;
+  staveId = place.staveId;
+  cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
+  selectedId = eventId;
+}
+
+function clampCursor() {
+  if (!score?.measures.length) return;
+  cursor.measureIndex = Math.max(0, Math.min(cursor.measureIndex, score.measures.length - 1));
+  const list = score.measures[cursor.measureIndex].events[staveId] || [];
+  cursor.eventIndex = Math.max(0, Math.min(cursor.eventIndex, list.length));
+  selectedId = cursor.eventIndex > 0 ? list[cursor.eventIndex - 1].id : null;
 }
 
 function currentStave() {
@@ -756,6 +807,7 @@ function redo() {
 function restoreCursor() {
   if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
   if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+  clampCursor();
   remember();
   draw();
 }

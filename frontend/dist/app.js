@@ -298,8 +298,34 @@
       staves: [{ id: staveId2, clef: "treble", name: "M\xE9lodie" }],
       measures: []
     };
-    for (let i = 0; i < 4; i += 1) score2.measures.push(blankMeasure(score2));
+    for (let i = 0; i < 16; i += 1) score2.measures.push(blankMeasure(score2));
     return score2;
+  }
+  function measureUsed(events) {
+    const complete = completeTupletGroups(events);
+    return events.reduce((sum, event) => sum + eventUnits(event, complete.has(event.tupletGroup)), 0);
+  }
+  function stepCursor(score2, staveId2, cursor2, direction) {
+    const last = Math.max(0, score2.measures.length - 1);
+    let measureIndex = Math.max(0, Math.min(cursor2.measureIndex || 0, last));
+    let list = score2.measures[measureIndex].events[staveId2] || [];
+    let eventIndex = Math.max(0, Math.min(cursor2.eventIndex || 0, list.length));
+    if (direction < 0) {
+      if (eventIndex > 0) eventIndex -= 1;
+      else if (measureIndex > 0) {
+        measureIndex -= 1;
+        eventIndex = (score2.measures[measureIndex].events[staveId2] || []).length;
+      }
+      return { measureIndex, eventIndex, extend: false };
+    }
+    if (eventIndex < list.length) {
+      return { measureIndex, eventIndex: eventIndex + 1, extend: false };
+    }
+    if (measureIndex < last) {
+      return { measureIndex: measureIndex + 1, eventIndex: 0, extend: false };
+    }
+    const full = measureUsed(list) >= measureUnits(score2.timeSignature);
+    return { measureIndex, eventIndex, extend: full };
   }
   function groupCounts(events) {
     const counts = /* @__PURE__ */ new Map();
@@ -512,9 +538,9 @@
       if (measure.endRepeat && !repeatsTaken.has(index)) {
         repeatsTaken.add(index);
         let target = 0;
-        for (let cursor = index; cursor >= 0; cursor -= 1) {
-          if (measures[cursor].startRepeat) {
-            target = cursor;
+        for (let cursor2 = index; cursor2 >= 0; cursor2 -= 1) {
+          if (measures[cursor2].startRepeat) {
+            target = cursor2;
             break;
           }
         }
@@ -528,11 +554,11 @@
   function buildTimeline(score2) {
     const items = [];
     const measureMarks = [];
-    let cursor = 0;
+    let cursor2 = 0;
     const capacity = measureUnits(score2.timeSignature);
     for (const visit of expandRepeats(score2.measures)) {
       const measure = score2.measures[visit.measureIndex];
-      const start = cursor;
+      const start = cursor2;
       for (const stave of score2.staves) {
         const events = measure.events[stave.id] || [];
         const complete = completeTupletGroups(events);
@@ -556,10 +582,10 @@
         void dynamic;
       }
       measureMarks.push({ measureIndex: visit.measureIndex, pass: visit.pass, start });
-      cursor = start + capacity;
+      cursor2 = start + capacity;
     }
     applyDynamics(items);
-    return { items, measures: measureMarks, total: cursor, beat: beatUnits(score2.timeSignature) };
+    return { items, measures: measureMarks, total: cursor2, beat: beatUnits(score2.timeSignature) };
   }
   function applyDynamics(items) {
     const carried = /* @__PURE__ */ new Map();
@@ -877,12 +903,12 @@
     const lower = freq / step;
     if (ornament === "tr") {
       const slice = 0.07;
-      let cursor = when;
+      let cursor2 = when;
       let high = false;
-      while (cursor < when + seconds) {
-        tone(ctx, dest, high ? upper : freq, cursor, slice * 0.9, peak * 0.85, instrument);
+      while (cursor2 < when + seconds) {
+        tone(ctx, dest, high ? upper : freq, cursor2, slice * 0.9, peak * 0.85, instrument);
         high = !high;
-        cursor += slice;
+        cursor2 += slice;
       }
       return;
     }
@@ -30406,6 +30432,10 @@
             slots.push({ id: event.id, x: group.tickables[index].getAbsoluteX() });
           });
           const stave = group.column.stave;
+          const cursor2 = options.cursor;
+          if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
+            drawCaret(context, stave, group.events, group.tickables, cursor2.eventIndex);
+          }
           hits2.push({
             kind: "stave",
             staveId: group.column.model.id,
@@ -30428,6 +30458,34 @@
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     return hits2;
+  }
+  function drawCaret(context, stave, events, tickables, eventIndex) {
+    const left = stave.getNoteStartX() + 8;
+    const right = Math.max(left, stave.getNoteEndX() - 8);
+    let x = left;
+    if (events.length) {
+      if (eventIndex <= 0) x = tickables[0].getAbsoluteX() - 12;
+      else if (eventIndex >= events.length) {
+        const last = tickables[events.length - 1];
+        const box = last.getBoundingBox();
+        x = last.getAbsoluteX() + (box?.w || 12) + 8;
+      } else {
+        x = (tickables[eventIndex - 1].getAbsoluteX() + tickables[eventIndex].getAbsoluteX()) / 2;
+      }
+    }
+    x = Math.min(right, Math.max(left, x));
+    const top = stave.getYForLine(0);
+    const bottom = stave.getYForLine(4);
+    const svg = context.svg;
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("data-caret", "1");
+    line.setAttribute("x1", String(x));
+    line.setAttribute("x2", String(x));
+    line.setAttribute("y1", String(top));
+    line.setAttribute("y2", String(bottom));
+    line.setAttribute("stroke", "#8c2f2a");
+    line.setAttribute("stroke-width", "2");
+    svg.appendChild(line);
   }
   function connectSystem(context, columns) {
     if (columns.length < 2) return;
@@ -30493,6 +30551,7 @@
   var score = null;
   var staveId = null;
   var selectedId = null;
+  var cursor = { measureIndex: 0, eventIndex: 0 };
   var hits = [];
   var past = [];
   var future = [];
@@ -30585,7 +30644,8 @@
   });
   staveEl.addEventListener("change", () => {
     staveId = staveEl.value;
-    syncForm();
+    clampCursor();
+    draw();
   });
   dynamicEl.addEventListener("change", () => {
     entry.dynamic = dynamicEl.value;
@@ -30687,6 +30747,7 @@
     if (!score.id) score.id = uid("p");
     staveId = score.staves[0].id;
     selectedId = null;
+    cursor = { measureIndex: 0, eventIndex: 0 };
     past = [];
     future = [];
     tuplet = null;
@@ -30729,9 +30790,14 @@
     if (element.value !== value) element.value = value;
   }
   function draw() {
+    clampCursor();
     syncForm();
     try {
-      hits = renderScore(scoreEl, score, { selectedId, width: scoreEl.clientWidth });
+      hits = renderScore(scoreEl, score, {
+        selectedId,
+        cursor: { ...cursor, staveId },
+        width: scoreEl.clientWidth
+      });
     } catch (error) {
       statusEl.textContent = "Port\xE9e illisible.";
       console.error(error);
@@ -30805,7 +30871,7 @@
         dynamic: index === 0 ? entry.dynamic : null
       }));
     });
-    selectedId = after;
+    follow(after);
     remember();
     draw();
   }
@@ -30867,7 +30933,9 @@
     }
     if (cmd === "add-measure") {
       commit();
+      const atEnd = cursor.measureIndex === score.measures.length - 1 && cursor.eventIndex >= (score.measures[cursor.measureIndex].events[staveId] || []).length;
       addMeasure(score);
+      if (atEnd) cursor = { measureIndex: score.measures.length - 1, eventIndex: 0 };
       remember();
       draw();
       return;
@@ -30917,7 +30985,7 @@
           return;
         }
       }
-      selectedId = hit.id;
+      follow(hit.id);
       draw();
       return;
     }
@@ -30960,12 +31028,12 @@
     }
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      moveSelection(-1);
+      moveCursor(-1);
       return;
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      moveSelection(1);
+      moveCursor(1);
       return;
     }
     if (event.key === "Backspace" || event.key === "Delete") {
@@ -31030,28 +31098,29 @@
       commit();
       const group = uid("t");
       let after = selectedId;
-      let inserted = null;
+      let inserted2 = null;
       for (const item of tuplet.notes) {
         item.tupletGroup = group;
         if (measureIndex !== null && after === selectedId) {
-          inserted = insertEvent(score, targetStave, measureIndex, eventIndex, item);
-          after = inserted;
+          inserted2 = insertEvent(score, targetStave, measureIndex, eventIndex, item);
+          after = inserted2;
           measureIndex = null;
         } else {
-          inserted = insertAfter(score, targetStave, after, item);
-          after = inserted;
+          inserted2 = insertAfter(score, targetStave, after, item);
+          after = inserted2;
         }
       }
-      selectedId = inserted;
-      staveId = targetStave;
+      follow(inserted2);
       tuplet = null;
       remember();
       draw();
       return;
     }
     commit();
-    selectedId = measureIndex === null ? insertAfter(score, targetStave, selectedId, note) : insertEvent(score, targetStave, measureIndex, eventIndex, note);
-    staveId = targetStave;
+    const measure = measureIndex === null ? cursor.measureIndex : measureIndex;
+    const at = measureIndex === null ? Math.min(cursor.eventIndex, (score.measures[measure]?.events[targetStave] || []).length) : eventIndex;
+    const inserted = insertEvent(score, targetStave, measure, at, note);
+    follow(inserted);
     remember();
     draw();
   }
@@ -31062,9 +31131,11 @@
       draw();
       return;
     }
+    const id = place.event.id;
     commit();
     place.event.duration = duration;
     reflowFrom(score, place.staveId, place.measureIndex);
+    follow(id);
     remember();
     draw();
   }
@@ -31072,9 +31143,11 @@
     entry.dots = (entry.dots + 1) % 3;
     const place = selected();
     if (place) {
+      const id = place.event.id;
       commit();
       place.event.dots = entry.dots;
       reflowFrom(score, place.staveId, place.measureIndex);
+      follow(id);
       remember();
     }
     draw();
@@ -31136,10 +31209,12 @@
     draw();
   }
   function removeSelected() {
-    if (!selectedId) return;
+    const place = selected();
+    if (!place) return;
     player.stop(false);
     commit();
-    selectedId = deleteEvent(score, selectedId);
+    deleteEvent(score, place.event.id);
+    cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex };
     remember();
     draw();
   }
@@ -31150,19 +31225,40 @@
       draw();
       return;
     }
+    const id = selectedId;
     commit();
-    shiftEvent(score, selectedId, delta);
+    shiftEvent(score, id, delta);
+    follow(id);
     remember();
     draw();
   }
-  function moveSelection(direction) {
-    const place = selected();
-    const list = allEvents(staveId);
-    if (!list.length) return;
-    const index = place ? list.findIndex((event) => event.id === place.event.id) : -1;
-    const next = list[index + direction] || list[direction > 0 ? 0 : list.length - 1];
-    selectedId = next.id;
+  function moveCursor(direction) {
+    const next = stepCursor(score, staveId, cursor, direction);
+    if (next.extend) {
+      commit();
+      addMeasure(score);
+      cursor = { measureIndex: score.measures.length - 1, eventIndex: 0 };
+      remember();
+    } else {
+      cursor = { measureIndex: next.measureIndex, eventIndex: next.eventIndex };
+    }
+    clampCursor();
     draw();
+    scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  function follow(eventId) {
+    const place = findLocation(score, eventId);
+    if (!place) return;
+    staveId = place.staveId;
+    cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
+    selectedId = eventId;
+  }
+  function clampCursor() {
+    if (!score?.measures.length) return;
+    cursor.measureIndex = Math.max(0, Math.min(cursor.measureIndex, score.measures.length - 1));
+    const list = score.measures[cursor.measureIndex].events[staveId] || [];
+    cursor.eventIndex = Math.max(0, Math.min(cursor.eventIndex, list.length));
+    selectedId = cursor.eventIndex > 0 ? list[cursor.eventIndex - 1].id : null;
   }
   function currentStave() {
     return score?.staves.find((item) => item.id === staveId) || score?.staves[0] || null;
@@ -31208,6 +31304,7 @@
   function restoreCursor() {
     if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
     if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+    clampCursor();
     remember();
     draw();
   }

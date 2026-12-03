@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addMeasure,
   addPart,
   addStave,
   buildTimeline,
@@ -12,6 +13,7 @@ import {
   insertEvent,
   makeEvent,
   setMeter,
+  stepCursor,
   togglePitch,
 } from "./score.js";
 
@@ -90,6 +92,37 @@ test("l'exemple Au clair de la lune se joue, s'exporte et accepte un accord", ()
   assert.equal(score.timeSignature, "3/4");
   assert.equal(score.staves.length, 2);
   assert.ok(score.measures[0].events[score.staves[1].id]);
+});
+
+test("une nouvelle partition ouvre seize mesures, puis une de plus quand elles sont pleines", () => {
+  const score = createScore();
+  const staveId = score.staves[0].id;
+  assert.equal(score.measures.length, 16);
+  let cursor = { measureIndex: 0, eventIndex: 0 };
+  for (let step = 0; step < 15; step += 1) {
+    cursor = stepCursor(score, staveId, cursor, 1);
+    assert.equal(cursor.extend, false);
+  }
+  assert.equal(cursor.measureIndex, 15);
+  assert.equal(stepCursor(score, staveId, cursor, 1).extend, false);
+  assert.equal(stepCursor(score, staveId, cursor, -1).measureIndex, 14);
+
+  for (let measure = 0; measure < 16; measure += 1) {
+    for (let index = 0; index < 4; index += 1) {
+      insertEvent(score, staveId, measure, index, makeEvent({
+        pitches: [{ step: "c", octave: 4, accidental: null }],
+        duration: "q",
+      }));
+    }
+  }
+  assert.equal(score.measures.length, 16);
+  const end = stepCursor(score, staveId, { measureIndex: 15, eventIndex: 4 }, 1);
+  assert.equal(end.extend, true);
+  addMeasure(score);
+  assert.equal(score.measures.length, 17);
+  const landed = stepCursor(score, staveId, { measureIndex: 15, eventIndex: 4 }, 1);
+  assert.equal(landed.measureIndex, 16);
+  assert.equal(landed.eventIndex, 0);
 });
 
 test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur portée", () => {

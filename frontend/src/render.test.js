@@ -63,8 +63,12 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   }));
   score.measures[0].startRepeat = true;
   score.measures[0].volta = 1;
-  const hits = renderScore(host, score, { width: 900 });
+  const hits = renderScore(host, score, {
+    width: 900,
+    cursor: { staveId: treble, measureIndex: 0, eventIndex: 1 },
+  });
   assert.ok(host.querySelector("svg"));
+  assert.ok(host.querySelector("[data-caret]"));
   const note = hits.find((hit) => hit.kind === "note");
   assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
 });
