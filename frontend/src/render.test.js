@@ -125,4 +125,21 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(new Set(beamedStems).size, 1);
   assert.ok(host.querySelector("[data-lyric-line]"));
   assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
+
+  const headed = createScore();
+  headed.title = "Chant du soir";
+  headed.composer = "Martin";
+  headed.arranger = "Durand";
+  renderScore(host, headed, { width: 800 });
+  const title = host.querySelector("[data-heading='title']");
+  const composer = host.querySelector("[data-heading='composer']");
+  const arranger = host.querySelector("[data-heading='arranger']");
+  assert.equal(title.textContent, "Chant du soir");
+  assert.equal(title.getAttribute("text-anchor"), "middle");
+  assert.ok(Math.abs(Number(title.getAttribute("x")) - 400) < 1);
+  assert.equal(composer.textContent, "Martin");
+  assert.equal(arranger.textContent, "Durand");
+  assert.equal(composer.getAttribute("text-anchor"), "end");
+  assert.ok(Number(composer.getAttribute("x")) > Number(title.getAttribute("x")));
+  assert.ok(Number(arranger.getAttribute("y")) > Number(composer.getAttribute("y")));
 });

@@ -12,6 +12,7 @@ import {
   deleteEvent,
   deleteEvents,
   exportAbc,
+  exportJson,
   exportMusicXml,
   insertEvent,
   insertEvents,
@@ -92,6 +93,17 @@ test("l'exemple Au clair de la lune se joue, s'exporte et accepte un accord", ()
   assert.match(exportAbc(score), /K:C/);
   assert.match(exportMusicXml(score), /Au clair de la lune/);
   assert.match(exportMusicXml(score), /<fifths>0<\/fifths>/);
+  score.arranger = "Durand";
+  assert.deepEqual(Object.keys(JSON.parse(exportJson(score))).slice(0, 3), ["title", "composer", "arranger"]);
+  const xml = exportMusicXml(score);
+  assert.match(xml, /justify="center"/);
+  assert.match(xml, /type="arranger"/);
+  assert.match(xml, /Durand/);
+  const composerAt = xml.indexOf("credit-type>composer");
+  const arrangerAt = xml.indexOf("credit-type>arranger");
+  const composerY = Number(xml.slice(composerAt, composerAt + 200).match(/default-y="([\d.]+)"/)[1]);
+  const arrangerY = Number(xml.slice(arrangerAt, arrangerAt + 200).match(/default-y="([\d.]+)"/)[1]);
+  assert.ok(arrangerY < composerY);
   const event = score.measures[0].events[staveId][0];
   togglePitch(event, { step: "e", octave: 4, accidental: null }, score.keySignature);
   assert.equal(event.pitches.length, 2);

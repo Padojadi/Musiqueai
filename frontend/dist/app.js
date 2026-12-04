@@ -356,6 +356,7 @@
       id: uid("p"),
       title: "Nouvelle chanson",
       composer: "",
+      arranger: "",
       tempo: 96,
       timeSignature: "4/4",
       keySignature: "C",
@@ -904,11 +905,22 @@
     const match = known.find(([value]) => Math.abs(value - multiplier) < 0.02);
     return match ? match[1] : String(Math.round(multiplier * 1e3) / 1e3);
   }
+  function exportJson(score2) {
+    const copy = cloneScore(score2);
+    const { title, composer, arranger, ...rest } = copy;
+    return JSON.stringify({
+      title: title || "Sans titre",
+      composer: composer || "",
+      arranger: arranger || "",
+      ...rest
+    }, null, 2);
+  }
   function exportAbc(score2) {
     const lines = [
       "X:1",
       `T:${score2.title || "Sans titre"}`,
       `C:${score2.composer || ""}`,
+      `Z:${score2.arranger || ""}`,
       `M:${score2.timeSignature}`,
       "L:1/4",
       `Q:1/4=${score2.tempo}`,
@@ -974,13 +986,24 @@
       const barline = measure.endBar === "final" || measure.endRepeat ? `<barline location="right">${measure.endRepeat ? '<bar-style>light-heavy</bar-style><repeat direction="backward"/>' : "<bar-style>light-heavy</bar-style>"}</barline>` : "";
       return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score2.tempo}</per-minute></metronome></direction-type><sound tempo="${score2.tempo}"/></direction>${notes}${barline}</measure>`;
     }).join("");
+    const title = score2.title || "Sans titre";
+    const credits = [
+      credit("title", title, "841.89", "1154.55", "center", "22"),
+      score2.composer ? credit("composer", score2.composer, "1613.78", "1154.55", "right", "13") : "",
+      score2.arranger ? credit("arranger", score2.arranger, "1613.78", "1128.55", "right", "12") : ""
+    ].join("");
     return `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1">
-  <work><work-title>${escapeXml(score2.title || "Sans titre")}</work-title></work>
-  <identification><creator type="composer">${escapeXml(score2.composer || "")}</creator></identification>
+  <work><work-title>${escapeXml(title)}</work-title></work>
+  <identification><creator type="composer">${escapeXml(score2.composer || "")}</creator><creator type="arranger">${escapeXml(score2.arranger || "")}</creator></identification>
+  <defaults><scaling><millimeters>7.0556</millimeters><tenths>40</tenths></scaling><page-layout><page-height>1190.55</page-height><page-width>1683.78</page-width><page-margins type="both"><left-margin>70</left-margin><right-margin>70</right-margin><top-margin>80</top-margin><bottom-margin>70</bottom-margin></page-margins></page-layout></defaults>
+  ${credits}
   <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
   <part id="P1">${measures}</part>
 </score-partwise>`;
+  }
+  function credit(type, value, x, y, justify, size) {
+    return `<credit page="1"><credit-type>${type}</credit-type><credit-words default-x="${x}" default-y="${y}" justify="${justify}" valign="top" font-size="${size}">${escapeXml(value)}</credit-words></credit>`;
   }
   function escapeXml(value) {
     return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -1009,6 +1032,10 @@
   }
   function textBytes(value) {
     return Array.from(new TextEncoder().encode(String(value).slice(0, 80)));
+  }
+  function textMeta(order, type, value) {
+    const bytes = textBytes(value);
+    return { tick: 0, order, bytes: [255, type, ...varLen(bytes.length), ...bytes] };
   }
   function soundingUnits(event, units) {
     const marks = event.articulations || [];
@@ -1082,19 +1109,17 @@
     const [beats, beatType] = String(score2.timeSignature || "4/4").split("/").map(Number);
     const tempo = Math.round(6e7 / Math.max(1, score2.tempo || 96));
     const tempoTrack = track([
+      textMeta(0, 3, score2.title || "Sans titre"),
+      textMeta(1, 1, score2.composer || ""),
+      textMeta(2, 1, score2.arranger || ""),
       {
         tick: 0,
-        order: 0,
-        bytes: [255, 3, ...varLen(textBytes(score2.title || "Partition").length), ...textBytes(score2.title || "Partition")]
-      },
-      {
-        tick: 0,
-        order: 1,
+        order: 3,
         bytes: [255, 81, 3, tempo >> 16 & 255, tempo >> 8 & 255, tempo & 255]
       },
       {
         tick: 0,
-        order: 2,
+        order: 4,
         bytes: [255, 88, 4, beats || 4, Math.round(Math.log2(beatType || 4)), 24, 8]
       }
     ]);
@@ -30924,7 +30949,8 @@ ${xref}
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const systemHeight = 70 + score2.staves.length * staveGap;
-    const height = 36 + lines * (systemHeight + (score2.showLyrics ? 48 : 28));
+    const heading = 72;
+    const height = heading + 12 + lines * (systemHeight + (score2.showLyrics ? 48 : 28));
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -30946,7 +30972,7 @@ ${xref}
         const columns = [];
         for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
           const model = score2.staves[staveIndex];
-          const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
+          const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
           const stave = new Stave(x, y, staveWidth);
           stave.setConfigForLines(HIDDEN_STAFF.map((line2) => ({ ...line2 })));
           if (offset === 0) {
@@ -31061,12 +31087,39 @@ ${xref}
       }
     }
     drawCurves(context, score2, notes);
+    drawHeading(context, score2, width);
     const svg = host.querySelector("svg");
     if (svg) {
       svg.setAttribute("role", "img");
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     return hits2;
+  }
+  function drawHeading(context, score2, width) {
+    const svg = context.svg;
+    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", "22");
+    title.setAttribute("data-heading", "title");
+    svg.appendChild(title);
+    const credits = [
+      ["composer", score2.composer, 20],
+      ["arranger", score2.arranger, 40]
+    ];
+    for (const [kind, value, y] of credits) {
+      const text2 = svgText(value || "", width - 16, y, "end", "13");
+      text2.setAttribute("data-heading", kind);
+      svg.appendChild(text2);
+    }
+  }
+  function svgText(value, x, y, anchor, size) {
+    const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    text2.setAttribute("x", String(x));
+    text2.setAttribute("y", String(y));
+    text2.setAttribute("text-anchor", anchor);
+    text2.setAttribute("font-family", "Georgia, serif");
+    text2.setAttribute("font-size", size);
+    text2.setAttribute("fill", "#221c16");
+    text2.textContent = value;
+    return text2;
   }
   function lyricYFor(stave, staveId2, measures, notes) {
     let y = stave.getYForLine(4) + 26;
@@ -31183,12 +31236,13 @@ ${xref}
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   player.volume = 0.9;
-  var libraryEl = document.querySelector("#library");
+  var songsEl = document.querySelector("#songs");
   var scoreEl = document.querySelector("#score");
   var pianoEl = document.querySelector("#piano");
   var statusEl = document.querySelector("#status");
   var titleEl = document.querySelector("#title");
   var composerEl = document.querySelector("#composer");
+  var arrangerEl = document.querySelector("#arranger");
   var tempoEl = document.querySelector("#tempo");
   var instrumentEl = document.querySelector("#instrument");
   var metronomeEl = document.querySelector("#metronome");
@@ -31212,6 +31266,7 @@ ${xref}
   var hits = [];
   var past = [];
   var future = [];
+  var sessions = /* @__PURE__ */ new Map();
   var activeMidis = /* @__PURE__ */ new Set();
   var chordMode = false;
   var tuplet = null;
@@ -31253,10 +31308,17 @@ ${xref}
   titleEl.addEventListener("input", () => {
     score.title = titleEl.value;
     remember();
+    draw();
   });
   composerEl.addEventListener("input", () => {
     score.composer = composerEl.value;
     remember();
+    draw();
+  });
+  arrangerEl.addEventListener("input", () => {
+    score.arranger = arrangerEl.value;
+    remember();
+    draw();
   });
   tempoEl.addEventListener("change", () => {
     commit();
@@ -31347,9 +31409,11 @@ ${xref}
       statusEl.textContent = "Fichier illisible.";
     }
   });
-  libraryEl.addEventListener("change", () => {
-    const next = loadLibrary().find((item) => item.id === libraryEl.value);
-    if (next && next.id !== score?.id) openScore(next);
+  songsEl.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-score-id]");
+    if (!tab || tab.dataset.scoreId === score?.id) return;
+    const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
+    if (next) openScore(next);
   });
   window.addEventListener("resize", () => {
     if (score) draw();
@@ -31401,33 +31465,62 @@ ${xref}
       select.appendChild(option);
     }
   }
-  function paintLibrary() {
+  function paintSongs() {
     const scores = loadLibrary();
-    const current = libraryEl.value;
-    libraryEl.replaceChildren();
+    songsEl.replaceChildren();
     for (const item of scores) {
-      const option = document.createElement("option");
-      option.value = item.id;
-      option.textContent = item.title || "Sans titre";
-      libraryEl.appendChild(option);
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "song";
+      tab.dataset.scoreId = item.id;
+      tab.textContent = item.title || "Sans titre";
+      tab.setAttribute("aria-pressed", String(item.id === score?.id));
+      songsEl.appendChild(tab);
     }
-    if (score && scores.some((item) => item.id === score.id)) libraryEl.value = score.id;
-    else if (scores.some((item) => item.id === current)) libraryEl.value = current;
   }
   function boot() {
     const scores = loadLibrary();
     openScore(scores[0] || createScore());
   }
+  function snapshotSession() {
+    if (!score) return;
+    sessions.set(score.id, {
+      staveId,
+      selectedId,
+      cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
+      selection: selection ? { ...selection } : null,
+      past,
+      future
+    });
+  }
   function openScore(next) {
+    if (score && score.id !== next.id) {
+      snapshotSession();
+      remember();
+    } else if (score && score.id === next.id) {
+      sessions.delete(score.id);
+    }
     player.stop(false);
     score = cloneScore(next);
     if (!score.id) score.id = uid("p");
-    staveId = score.staves[0].id;
-    selectedId = null;
-    cursor = { measureIndex: 0, eventIndex: 0 };
-    selection = null;
-    past = [];
-    future = [];
+    const saved = sessions.get(score.id);
+    const staveOk = saved && score.staves.some((item) => item.id === saved.staveId);
+    if (staveOk) {
+      staveId = saved.staveId;
+      selectedId = saved.selectedId;
+      cursor = { ...saved.cursor };
+      selection = saved.selection ? { ...saved.selection } : null;
+      past = saved.past;
+      future = saved.future;
+    } else {
+      staveId = score.staves[0].id;
+      selectedId = null;
+      cursor = { measureIndex: 0, eventIndex: 0 };
+      selection = null;
+      past = [];
+      future = [];
+      sessions.delete(score.id);
+    }
     tuplet = null;
     chordMode = false;
     syncForm();
@@ -31438,13 +31531,14 @@ ${xref}
   function syncForm() {
     setControl(titleEl, score.title || "");
     setControl(composerEl, score.composer || "");
+    setControl(arrangerEl, score.arranger || "");
     setControl(tempoEl, String(score.tempo));
     const playback = score.playbackInstrument || "";
     instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
     lyricEl.hidden = !score.showLyrics;
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
-    paintLibrary();
+    paintSongs();
     keyEl.value = score.keySignature;
     meterEl.value = score.timeSignature;
     dynamicEl.value = entry.dynamic;
@@ -32347,9 +32441,13 @@ ${xref}
     draw();
   }
   function remember() {
-    const scores = loadLibrary().filter((item) => item.id !== score.id);
-    scores.unshift(cloneScore(score));
+    const scores = loadLibrary();
+    const next = cloneScore(score);
+    const index = scores.findIndex((item) => item.id === score.id);
+    if (index >= 0) scores[index] = next;
+    else scores.unshift(next);
     saveLibrary(scores.slice(0, 30));
+    paintSongs();
   }
   function loadLibrary() {
     try {
@@ -32387,7 +32485,7 @@ ${xref}
       return;
     }
     const file = {
-      json: [JSON.stringify(score, null, 2), "application/json", `${base}.json`],
+      json: [exportJson(score), "application/json", `${base}.json`],
       abc: [exportAbc(score), "text/vnd.abc", `${base}.abc`],
       xml: [exportMusicXml(score), "application/vnd.recordare.musicxml+xml", `${base}.musicxml`]
     }[kind];

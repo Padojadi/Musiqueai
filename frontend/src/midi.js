@@ -23,6 +23,11 @@ function textBytes(value) {
   return Array.from(new TextEncoder().encode(String(value).slice(0, 80)));
 }
 
+function textMeta(order, type, value) {
+  const bytes = textBytes(value);
+  return { tick: 0, order, bytes: [0xff, type, ...varLen(bytes.length), ...bytes] };
+}
+
 function soundingUnits(event, units) {
   const marks = event.articulations || [];
   let gate = 1;
@@ -99,19 +104,17 @@ export function exportMidi(score) {
   const [beats, beatType] = String(score.timeSignature || "4/4").split("/").map(Number);
   const tempo = Math.round(60000000 / Math.max(1, score.tempo || 96));
   const tempoTrack = track([
+    textMeta(0, 0x03, score.title || "Sans titre"),
+    textMeta(1, 0x01, score.composer || ""),
+    textMeta(2, 0x01, score.arranger || ""),
     {
       tick: 0,
-      order: 0,
-      bytes: [0xff, 0x03, ...varLen(textBytes(score.title || "Partition").length), ...textBytes(score.title || "Partition")],
-    },
-    {
-      tick: 0,
-      order: 1,
+      order: 3,
       bytes: [0xff, 0x51, 0x03, (tempo >> 16) & 0xff, (tempo >> 8) & 0xff, tempo & 0xff],
     },
     {
       tick: 0,
-      order: 2,
+      order: 4,
       bytes: [0xff, 0x58, 0x04, beats || 4, Math.round(Math.log2(beatType || 4)), 24, 8],
     },
   ]);

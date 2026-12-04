@@ -37,8 +37,9 @@ function parseMidi(bytes) {
       if (status === 0xff) {
         const kind = bytes[offset + 1];
         const [size, after] = readVar(bytes, offset + 2);
+        const text = new TextDecoder().decode(bytes.slice(after, after + size));
         offset = after + size;
-        events.push({ tick, status, kind });
+        events.push({ tick, status, kind, text });
       } else if ((status & 0xf0) === 0xc0 || (status & 0xf0) === 0xd0) {
         events.push({ tick, status, data: [bytes[offset + 1]] });
         offset += 2;
@@ -59,6 +60,8 @@ test("le MIDI contient le tempo, le do et la durée d'une noire", () => {
   const midi = parseMidi(bytes);
   assert.equal(midi.division, 480);
   assert.ok(midi.parsed[0].some((event) => event.kind === 0x51));
+  const texts = midi.parsed[0].filter((event) => event.kind === 0x03 || event.kind === 0x01);
+  assert.deepEqual(texts.map((event) => event.text), ["Au clair de la lune", "Traditionnel", ""]);
   const notes = midi.parsed[1].filter((event) => (event.status & 0xf0) === 0x90);
   assert.equal(notes[0].data[0], 60);
   const off = midi.parsed[1].find((event) => (event.status & 0xf0) === 0x80 && event.data[0] === 60);
