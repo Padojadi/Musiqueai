@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  INSTRUMENTS,
   beatUnits,
   eventUnits,
+  heardInstrument,
   measureUnits,
   midiOf,
   noteLine,
@@ -35,6 +37,20 @@ test("les hauteurs suivent l'armure et le nom MIDI", () => {
   assert.deepEqual(signatureMap("Eb"), { b: "b", e: "b", a: "b" });
   assert.deepEqual(signatureMap("Am"), {});
   assert.equal(midiOf({ step: "f", octave: 4, accidental: "n" }, "G"), 65);
+});
+
+test("l'écoute propose le piano, l'orgue, les vents et les cordes", () => {
+  for (const group of ["piano", "organ", "wind", "strings"]) {
+    assert.ok(INSTRUMENTS.some((item) => item.group === group && item.program >= 0 && item.timbre));
+  }
+  assert.ok(INSTRUMENTS.some((item) => item.id === "organ-bourdon"));
+  assert.ok(INSTRUMENTS.some((item) => item.id === "harpsichord"));
+  assert.ok(INSTRUMENTS.some((item) => item.id === "clarinet"));
+  assert.ok(INSTRUMENTS.some((item) => item.id === "cello"));
+  const score = { instrument: "piano", playbackInstrument: "flute" };
+  assert.equal(heardInstrument(score, { instrument: "voice", clef: "treble" }), "flute");
+  assert.equal(heardInstrument(score, { instrument: "percussion", clef: "percussion" }), "percussion");
+  assert.equal(heardInstrument({ instrument: "violin" }, { clef: "treble" }), "violin");
 });
 
 test("un pas diatonique et un clic sur la portée retrouvent la même note", () => {

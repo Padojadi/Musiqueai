@@ -79,7 +79,8 @@ input[type="text"], input[type="number"], select {
 #composer { width: 140px; }
 #tempo { width: 64px; }
 #library, #stave, #part { max-width: 148px; }
-#lyric, #chord { width: 96px; }
+#instrument { max-width: 190px; }
+#lyric, #chord { width: 140px; }
 #volume { width: 88px; }
 
 .more { margin: 0 22px 4px; }

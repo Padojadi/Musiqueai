@@ -111,4 +111,18 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   const beam = host.querySelector(".vf-beam");
   assert.ok(beam);
   assert.ok(beam.querySelectorAll("path").length >= 2);
+  const stems = [...host.querySelectorAll(".vf-stavenote[data-stem]")].slice(0, 4).map((note) => note.getAttribute("data-stem"));
+  assert.equal(stems.length, 4);
+  assert.equal(new Set(stems).size, 1);
+
+  beamed.showLyrics = true;
+  beamed.measures[0].events[melody][0].lyric = "do";
+  beamed.measures[0].events[melody][0].pitches[0].octave = 5;
+  beamed.measures[0].events[melody][1].pitches[0].octave = 3;
+  renderScore(host, beamed, { width: 900 });
+  const beamedStems = [...host.querySelectorAll(".vf-stavenote[data-stem]")].slice(0, 4).map((note) => note.getAttribute("data-stem"));
+  assert.equal(beamedStems.length, 4);
+  assert.equal(new Set(beamedStems).size, 1);
+  assert.ok(host.querySelector("[data-lyric-line]"));
+  assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
 });

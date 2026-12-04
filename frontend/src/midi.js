@@ -1,16 +1,9 @@
 import { buildTimeline } from "./score.js";
-import { DYNAMIC_VELOCITY, midiOf } from "./theory.js";
+import { DYNAMIC_VELOCITY, INSTRUMENTS, heardInstrument, midiOf } from "./theory.js";
 
 const PPQ = 480;
 const UNIT = PPQ / 96;
-const PROGRAM = {
-  piano: 0,
-  violin: 40,
-  flute: 73,
-  guitar: 24,
-  organ: 19,
-  voice: 53,
-};
+const PROGRAM = Object.fromEntries(INSTRUMENTS.map((item) => [item.id, item.program]));
 
 function bytesOf(values) {
   return Uint8Array.from(values);
@@ -125,7 +118,7 @@ export function exportMidi(score) {
   const tracks = [tempoTrack];
   for (const stave of score.staves) {
     const channel = channels.get(stave.id);
-    const instrument = stave.instrument || score.instrument || "piano";
+    const instrument = heardInstrument(score, stave);
     const events = [{
       tick: 0,
       order: 0,

@@ -1,5 +1,5 @@
 import { buildTimeline } from "./score.js";
-import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
+import { DYNAMIC_VELOCITY, frequencyOf, heardInstrument, midiOf } from "./theory.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -48,37 +48,59 @@ function env(gain, when, peak, attack, hold, release) {
   gain.gain.exponentialRampToValueAtTime(0.0001, when + release);
 }
 
+const TIMBRES = {
+  piano: { partials: [[1, 1], [2, 0.35], [3, 0.16], [4, 0.08], [6, 0.04]], attack: 0.012, hold: 0.25, type: "sine", filter: 4200 },
+  "piano-bright": { partials: [[1, 0.8], [2, 0.5], [3, 0.28], [4, 0.16], [6, 0.08]], attack: 0.008, hold: 0.22, type: "sine", filter: 6400 },
+  "piano-electric": { partials: [[1, 1], [2, 0.2], [3, 0.45], [5, 0.12]], attack: 0.02, hold: 0.45, type: "sine", filter: 2400 },
+  harpsichord: { partials: [[1, 0.7], [2, 0.45], [3, 0.3], [4, 0.18], [5, 0.1]], attack: 0.004, hold: 0.16, type: "square", filter: 2800 },
+  clavinet: { partials: [[1, 0.6], [2, 0.4], [3, 0.25]], attack: 0.004, hold: 0.18, type: "square", filter: 1600 },
+  organ: { partials: [[1, 0.55], [2, 0.35], [3, 0.22], [4, 0.12]], attack: 0.03, hold: 0.92, type: "sine", filter: 3200 },
+  "organ-soft": { partials: [[1, 1], [2, 0.18], [3, 0.06]], attack: 0.04, hold: 0.92, type: "sine", filter: 1400 },
+  "organ-flute": { partials: [[1, 0.9], [2, 0.08], [3, 0.03]], attack: 0.05, hold: 0.9, type: "sine", filter: 1800 },
+  "organ-string": { partials: [[1, 0.7], [2, 0.4], [3, 0.16]], attack: 0.08, hold: 0.9, type: "sawtooth", filter: 1800, vibrato: 5.2 },
+  "organ-bright": { partials: [[1, 0.45], [2, 0.4], [3, 0.32], [4, 0.22], [5, 0.12], [6, 0.08]], attack: 0.02, hold: 0.92, type: "sine", filter: 5200 },
+  "organ-reed": { partials: [[1, 0.5], [2, 0.15], [3, 0.35], [5, 0.16]], attack: 0.03, hold: 0.9, type: "sawtooth", filter: 2200 },
+  "organ-celeste": { partials: [[1, 0.7], [2, 0.3], [3, 0.12]], attack: 0.06, hold: 0.9, type: "sine", filter: 2600, vibrato: 5.8 },
+  "organ-voix": { partials: [[1, 0.75], [2, 0.28], [3, 0.14]], attack: 0.06, hold: 0.88, type: "sine", filter: 1600, vibrato: 4.8 },
+  flute: { partials: [[1, 0.85], [2, 0.12], [3, 0.04]], attack: 0.08, hold: 0.7, type: "sine", filter: 3600 },
+  reed: { partials: [[1, 0.55], [2, 0.1], [3, 0.32], [5, 0.14]], attack: 0.06, hold: 0.68, type: "sawtooth", filter: 2200 },
+  clarinet: { partials: [[1, 0.8], [3, 0.28], [5, 0.12], [7, 0.05]], attack: 0.05, hold: 0.7, type: "square", filter: 2000 },
+  sax: { partials: [[1, 0.75], [2, 0.3], [3, 0.16], [4, 0.06]], attack: 0.07, hold: 0.66, type: "sawtooth", filter: 1800, vibrato: 5 },
+  brass: { partials: [[1, 0.7], [2, 0.4], [3, 0.22], [4, 0.1]], attack: 0.05, hold: 0.72, type: "sawtooth", filter: 1600 },
+  violin: { partials: [[1, 0.7], [2, 0.45], [3, 0.2], [4, 0.08]], attack: 0.08, hold: 0.7, type: "sawtooth", filter: 3600, vibrato: 5.4 },
+  cello: { partials: [[1, 0.8], [2, 0.4], [3, 0.16]], attack: 0.09, hold: 0.72, type: "sawtooth", filter: 1600, vibrato: 4.6 },
+  pizzicato: { partials: [[1, 0.9], [2, 0.3], [3, 0.1]], attack: 0.004, hold: 0.12, type: "sine", filter: 2800 },
+  harp: { partials: [[1, 0.85], [2, 0.22], [3, 0.1], [4, 0.05]], attack: 0.006, hold: 0.28, type: "sine", filter: 4800 },
+  guitar: { partials: [[1, 0.9], [2, 0.28], [3, 0.12]], attack: 0.008, hold: 0.25, type: "sine", filter: 3200 },
+  voice: { partials: [[1, 0.7], [2, 0.22], [3, 0.12]], attack: 0.06, hold: 0.65, type: "sine", filter: 1400, vibrato: 4.8 },
+};
+
+function timbreOf(instrument) {
+  return TIMBRES[instrument] || TIMBRES.piano;
+}
+
 function tone(ctx, dest, freq, when, duration, peak, instrument) {
   const master = ctx.createGain();
   master.connect(dest);
   const stop = when + duration + 0.25;
-  const partials = {
-    piano: [[1, 1], [2, 0.35], [3, 0.16], [4, 0.08], [6, 0.04]],
-    violin: [[1, 0.7], [2, 0.45], [3, 0.2], [4, 0.08]],
-    flute: [[1, 0.85], [2, 0.12], [3, 0.04]],
-    guitar: [[1, 0.9], [2, 0.28], [3, 0.12]],
-    organ: [[1, 0.55], [2, 0.35], [3, 0.22], [4, 0.12]],
-    voice: [[1, 0.7], [2, 0.22], [3, 0.12]],
-  }[instrument] || [[1, 1], [2, 0.2]];
-  const attack = instrument === "flute" || instrument === "violin" ? 0.08 : instrument === "organ" ? 0.03 : 0.012;
-  const hold = instrument === "organ" ? 0.9 : instrument === "piano" || instrument === "guitar" ? 0.25 : 0.65;
-  for (const [ratio, amount] of partials) {
+  const timbre = timbreOf(instrument);
+  for (const [ratio, amount] of timbre.partials) {
     const osc = ctx.createOscillator();
-    osc.type = instrument === "violin" ? "sawtooth" : "sine";
+    osc.type = timbre.type;
     osc.frequency.value = freq * ratio;
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = instrument === "voice" ? 1400 : 4200;
+    filter.frequency.value = timbre.filter;
     const gain = ctx.createGain();
-    env(gain, when, peak * amount * 0.22, attack, hold, duration);
+    env(gain, when, peak * amount * 0.22, timbre.attack, timbre.hold, duration);
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(master);
-    if (instrument === "violin" || instrument === "voice") {
+    if (timbre.vibrato) {
       const lfo = ctx.createOscillator();
       const depth = ctx.createGain();
-      lfo.frequency.value = instrument === "voice" ? 4.8 : 5.4;
-      depth.gain.value = instrument === "voice" ? 6 : 9;
+      lfo.frequency.value = timbre.vibrato;
+      depth.gain.value = instrument === "voice" || timbre === TIMBRES.voice ? 6 : 8;
       lfo.connect(depth);
       depth.connect(osc.detune);
       lfo.start(when);
@@ -210,8 +232,8 @@ export class Performance {
       for (const pitch of item.event.pitches) {
         const midi = midiOf(pitch, this.score.keySignature);
         const freq = frequencyOf(midi);
-        const instrument = item.instrument || this.score.instrument;
-        if (item.clef === "percussion" || instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
+        const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument });
+        if (instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
         else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, instrument, this.score);
       }
     }
