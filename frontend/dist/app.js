@@ -30669,6 +30669,45 @@ ${xref}
       }
     }
   }
+  var HIDDEN_STAFF = [
+    { visible: false },
+    { visible: false },
+    { visible: false },
+    { visible: false },
+    { visible: false }
+  ];
+  function beginBarType(measure, systemStart) {
+    if (measure.startRepeat) return Barline.type.REPEAT_BEGIN;
+    if (systemStart) return Barline.type.SINGLE;
+    return Barline.type.NONE;
+  }
+  function endBarType(measure, nextOnSystem) {
+    if (measure.endRepeat) return Barline.type.REPEAT_END;
+    if (measure.endBar === "double") return Barline.type.DOUBLE;
+    if (measure.endBar === "final") return Barline.type.END;
+    if (nextOnSystem?.startRepeat) return Barline.type.NONE;
+    return Barline.type.SINGLE;
+  }
+  function drawContinuousStaff(context, staves) {
+    if (!staves.length) return;
+    const first = staves[0];
+    const last = staves[staves.length - 1];
+    const x1 = first.getX();
+    const x2 = last.getX() + last.getWidth();
+    const svg = context.svg;
+    for (let line = 0; line < first.getNumLines(); line += 1) {
+      const y = first.getYForLine(line);
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      mark.setAttribute("data-staff-line", "1");
+      mark.setAttribute("x1", String(x1));
+      mark.setAttribute("x2", String(x2));
+      mark.setAttribute("y1", String(y));
+      mark.setAttribute("y2", String(y));
+      mark.setAttribute("stroke", "#221c16");
+      mark.setAttribute("stroke-width", "1");
+      svg.appendChild(mark);
+    }
+  }
   function sequence(score2, staveId2) {
     const events = [];
     for (const measure of score2.measures) events.push(...measure.events[staveId2] || []);
@@ -30734,16 +30773,22 @@ ${xref}
     for (let line = 0; line < lines; line += 1) {
       const from = line * perLine;
       const count = Math.min(perLine, score2.measures.length - from);
-      const slot = (width - 16 - labelPad) / perLine;
+      const left = 8 + labelPad;
+      const right = Math.max(left + 48, width - 8);
+      const slot = (right - left) / count;
+      const system = Array.from({ length: score2.staves.length }, () => []);
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
-        const x = 8 + labelPad + offset * slot;
+        const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
+        const x = left + offset * slot;
+        const staveWidth = offset === count - 1 ? right - x : slot;
         const columns = [];
         for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
           const model = score2.staves[staveIndex];
           const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
-          const stave = new Stave(x, y, slot - 12);
+          const stave = new Stave(x, y, staveWidth);
+          stave.setConfigForLines(HIDDEN_STAFF.map((line2) => ({ ...line2 })));
           if (offset === 0) {
             const label = model.short || model.name;
             if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
@@ -30754,19 +30799,16 @@ ${xref}
           if (measureIndex === 0 && staveIndex === 0) {
             stave.setTempo({ duration: "q", bpm: score2.tempo }, -10);
           }
-          stave.setBegBarType(measure.startRepeat ? Barline.type.REPEAT_BEGIN : Barline.type.SINGLE);
-          let end = Barline.type.SINGLE;
-          if (measure.endBar === "double") end = Barline.type.DOUBLE;
-          if (measure.endBar === "final") end = Barline.type.END;
-          if (measure.endRepeat) end = Barline.type.REPEAT_END;
-          stave.setEndBarType(end);
+          stave.setBegBarType(beginBarType(measure, offset === 0));
+          stave.setEndBarType(endBarType(measure, nextOnSystem));
           if (staveIndex === 0 && measure.volta) {
             stave.setVoltaType(voltaType(score2.measures, measureIndex), String(measure.volta), -4);
           }
           stave.setContext(context).draw();
           columns.push({ stave, model });
+          system[staveIndex].push(stave);
         }
-        connectSystem(context, columns);
+        if (offset === 0) connectSystem(context, columns);
         const voices = [];
         const groups = [];
         for (const column of columns) {
@@ -30822,6 +30864,7 @@ ${xref}
           });
         }
       }
+      for (const staves of system) drawContinuousStaff(context, staves);
     }
     drawCurves(context, score2, notes);
     const svg = host.querySelector("svg");

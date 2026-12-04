@@ -13,7 +13,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
   dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
 
-  const { addStave, createExample, createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { addPart, addStave, createExample, createScore, insertEvent, makeEvent } = await import("./score.js");
   const { hitAt, renderScore } = await import("./render.js");
   const host = document.getElementById("score");
   const example = createExample();
@@ -71,4 +71,22 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(host.querySelector("[data-caret]"));
   const note = hits.find((hit) => hit.kind === "note");
   assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
+
+  const open = createScore();
+  open.measures = open.measures.slice(0, 5);
+  renderScore(host, open, { width: 1100 });
+  const staffLines = [...host.querySelectorAll("[data-staff-line]")];
+  assert.equal(staffLines.length, 10);
+  const spans = staffLines.map((line) => Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")));
+  assert.ok(spans.every((span) => span > 900));
+  assert.ok(Math.max(...spans) - Math.min(...spans) < 1);
+
+  const choir = createScore();
+  choir.measures = choir.measures.slice(0, 4);
+  addPart(choir, "choir");
+  renderScore(host, choir, { width: 1100 });
+  const groupingBars = [...host.querySelectorAll("rect")].filter((rect) => Number(rect.getAttribute("height")) > 80);
+  assert.equal(groupingBars.length, 2);
+  const left = Math.min(...groupingBars.map((rect) => Number(rect.getAttribute("x"))));
+  assert.ok(groupingBars.every((rect) => Math.abs(Number(rect.getAttribute("x")) - left) < 12));
 });
