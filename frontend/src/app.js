@@ -178,9 +178,15 @@ lyricEl.addEventListener("input", () => {
 });
 lyricEl.addEventListener("keydown", (event) => {
   if (!score?.showLyrics) return;
-  if (event.key !== "Enter" && event.key !== "Tab") return;
-  event.preventDefault();
-  stepLyric(event.shiftKey ? -1 : 1);
+  if (event.key === "-") {
+    event.preventDefault();
+    extendLyric();
+    return;
+  }
+  if (event.key === " " || event.key === "ArrowRight" || event.key === "Enter" || event.key === "Tab") {
+    event.preventDefault();
+    stepLyric(event.shiftKey ? -1 : 1);
+  }
 });
 chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
 fileEl.addEventListener("change", async () => {
@@ -595,6 +601,16 @@ function onKey(event) {
     toggleDot();
     return;
   }
+  if (score.showLyrics && (event.key === " " || event.key === "ArrowRight")) {
+    event.preventDefault();
+    stepLyric(1);
+    return;
+  }
+  if (score.showLyrics && event.key === "-") {
+    event.preventDefault();
+    extendLyric();
+    return;
+  }
   const digits = { 1: "w", 2: "h", 3: "q", 4: "8", 5: "16", 6: "32", 7: "64", 8: "128" };
   if (digits[event.key]) { event.preventDefault(); setDuration(digits[event.key]); return; }
   if (letter === "r") { event.preventDefault(); write({ rest: true }); return; }
@@ -829,10 +845,14 @@ function ensureLyricNote() {
   return true;
 }
 
-function stepLyric(direction) {
+function lyricNotes() {
   const place = selected();
   const voice = place?.event.voice || 1;
-  const notes = staveNotes(score, staveId).filter((note) => (note.event.voice || 1) === voice);
+  return staveNotes(score, staveId).filter((note) => (note.event.voice || 1) === voice && !note.event.rest);
+}
+
+function stepLyric(direction) {
+  const notes = lyricNotes();
   if (!notes.length) {
     statusEl.textContent = "Écrivez d'abord les notes, puis les paroles.";
     return;
@@ -844,6 +864,30 @@ function stepLyric(direction) {
   draw();
   lyricEl.value = next.event.lyric || "";
   lyricEl.focus();
+  lyricEl.select();
+}
+
+function extendLyric() {
+  if (!ensureLyricNote()) {
+    statusEl.textContent = "Écrivez d'abord les notes, puis les paroles.";
+    return;
+  }
+  const text = lyricEl.value;
+  const notes = lyricNotes();
+  const index = notes.findIndex((note) => note.event.id === selectedId);
+  const next = notes[index + 1];
+  if (!next || !text) {
+    if (next) stepLyric(1);
+    return;
+  }
+  commit();
+  next.event.lyric = text;
+  follow(next.event.id);
+  remember();
+  draw();
+  lyricEl.value = text;
+  lyricEl.focus();
+  lyricEl.select();
 }
 
 function patchSelected(field, value) {
