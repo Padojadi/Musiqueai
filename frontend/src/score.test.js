@@ -14,6 +14,7 @@ import {
   exportMusicXml,
   insertEvent,
   insertEvents,
+  insertionAfter,
   makeEvent,
   setMeter,
   staveNotes,
@@ -127,6 +128,32 @@ test("une nouvelle partition ouvre seize mesures, puis une de plus quand elles s
   const landed = stepCursor(score, staveId, { measureIndex: 15, eventIndex: 4 }, 1);
   assert.equal(landed.measureIndex, 16);
   assert.equal(landed.eventIndex, 0);
+});
+
+test("après une note, le curseur attend la suivante dans la mesure", () => {
+  const score = createScore();
+  const staveId = score.staves[0].id;
+  const id = insertEvent(score, staveId, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+  }));
+  const next = insertionAfter(score, staveId, id);
+  assert.deepEqual(next, { measureIndex: 0, eventIndex: 1 });
+  const stayed = stepCursor(score, staveId, next, 1);
+  assert.equal(stayed.measureIndex, 0);
+  assert.equal(stayed.eventIndex, 1);
+  assert.equal(stayed.extend, false);
+
+  for (let index = 1; index < 4; index += 1) {
+    insertEvent(score, staveId, 0, index, makeEvent({
+      pitches: [{ step: "d", octave: 4, accidental: null }],
+      duration: "q",
+    }));
+  }
+  const full = stepCursor(score, staveId, { measureIndex: 0, eventIndex: 4 }, 1);
+  assert.deepEqual({ measureIndex: full.measureIndex, eventIndex: full.eventIndex }, { measureIndex: 1, eventIndex: 0 });
+  const last = staveNotes(score, staveId).at(-1);
+  assert.deepEqual(insertionAfter(score, staveId, last.event.id), { measureIndex: 1, eventIndex: 0 });
 });
 
 test("un ensemble de notes se copie, se colle et s'efface", () => {

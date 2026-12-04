@@ -89,11 +89,27 @@ export function stepCursor(score, staveId, cursor, direction) {
   if (eventIndex < list.length) {
     return { measureIndex, eventIndex: eventIndex + 1, extend: false };
   }
+  const full = measureUsed(list) >= measureUnits(score.timeSignature);
+  if (list.length > 0 && !full) {
+    return { measureIndex, eventIndex, extend: false };
+  }
   if (measureIndex < last) {
     return { measureIndex: measureIndex + 1, eventIndex: 0, extend: false };
   }
-  const full = measureUsed(list) >= measureUnits(score.timeSignature);
   return { measureIndex, eventIndex, extend: full };
+}
+
+/** Emplacement où écrire la note qui suit celle qui vient d'être posée. */
+export function insertionAfter(score, staveId, eventId) {
+  const place = findLocation(score, eventId);
+  if (!place || place.staveId !== staveId) return null;
+  const list = score.measures[place.measureIndex].events[staveId] || [];
+  const atEnd = place.eventIndex + 1 >= list.length;
+  const full = measureUsed(list) >= measureUnits(score.timeSignature);
+  if (atEnd && full && place.measureIndex < score.measures.length - 1) {
+    return { measureIndex: place.measureIndex + 1, eventIndex: 0 };
+  }
+  return { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
 }
 
 function groupCounts(events) {
