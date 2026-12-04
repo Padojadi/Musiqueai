@@ -71,4 +71,13 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(host.querySelector("[data-caret]"));
   const note = hits.find((hit) => hit.kind === "note");
   assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
+
+  const open = createScore();
+  open.measures = open.measures.slice(0, 5);
+  renderScore(host, open, { width: 1100 });
+  const staffLines = [...host.querySelectorAll("[data-staff-line]")];
+  assert.equal(staffLines.length, 10);
+  const spans = staffLines.map((line) => Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")));
+  assert.ok(spans.every((span) => span > 900));
+  assert.ok(Math.max(...spans) - Math.min(...spans) < 1);
 });
