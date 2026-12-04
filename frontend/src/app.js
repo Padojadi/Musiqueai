@@ -45,7 +45,6 @@ import {
   PART_GROUPS,
   ORNAMENTS,
   SOLFEGE,
-  pitchFromNoteLine,
 } from "./theory.js";
 
 const LIBRARY = "lutrin.library.v1";
@@ -500,31 +499,23 @@ function onScore(event) {
   if (!svg || !score) return;
   const rect = svg.getBoundingClientRect();
   const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  const hit = hitAt(hits, x, y);
+  const hit = hitAt(hits, x, event.clientY - rect.top);
   if (!hit) return;
+  scoreEl.focus();
   if (hit.kind === "note") {
     staveId = hit.staveId;
-    if (event.shiftKey) {
-      const staveHit = hits.find((item) => item.kind === "stave" && item.staveId === hit.staveId && item.measureIndex === hit.measureIndex);
-      const place = findLocation(score, hit.id);
-      if (staveHit && place && !place.event.rest) {
-        commit();
-        togglePitch(place.event, clickedPitch(staveHit, y), score.keySignature);
-        selectedId = hit.id;
-        remember();
-        draw();
-        return;
-      }
-    }
     selection = null;
     follow(hit.id);
     draw();
     return;
   }
-  const pitch = clickedPitch(hit, y);
   const index = hit.slots.findIndex((slot) => slot.x > x);
-  write({ pitch, measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index, stave: hit.staveId });
+  staveId = hit.staveId;
+  cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
+  selectedId = null;
+  selection = null;
+  draw();
+  showCaret();
 }
 
 function onKey(event) {
@@ -898,16 +889,18 @@ function onPointerUp() {
 }
 
 function nudge(delta) {
+  const range = selectedNotes();
   const place = selected();
-  if (!place || place.event.rest) {
+  const chosen = range.length ? range : (place ? [place] : []);
+  const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
+  if (!chosen.length) {
     entry.octave = clamp(entry.octave + Math.sign(delta), 1, 7);
     draw();
     return;
   }
-  const id = selectedId;
+  if (!targets.length) return;
   commit();
-  shiftEvent(score, id, delta);
-  follow(id);
+  for (const note of targets) shiftEvent(score, note.event.id, delta);
   remember();
   draw();
 }
@@ -987,13 +980,6 @@ function markDynamic(targetStave) {
   let last = "mf";
   for (const event of events) if (event.dynamic) last = event.dynamic;
   return last === entry.dynamic ? null : entry.dynamic;
-}
-
-function clickedPitch(hit, y) {
-  const pitch = pitchFromNoteLine(5 - hit.lineForY(y), hit.clef);
-  pitch.accidental = entry.accidental;
-  entry.octave = pitch.octave;
-  return pitch;
 }
 
 function commit() {

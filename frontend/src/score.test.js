@@ -17,6 +17,7 @@ import {
   insertionAfter,
   makeEvent,
   setMeter,
+  shiftEvent,
   staveNotes,
   stepCursor,
   togglePitch,
@@ -154,6 +155,23 @@ test("après une note, le curseur attend la suivante dans la mesure", () => {
   assert.deepEqual({ measureIndex: full.measureIndex, eventIndex: full.eventIndex }, { measureIndex: 1, eventIndex: 0 });
   const last = staveNotes(score, staveId).at(-1);
   assert.deepEqual(insertionAfter(score, staveId, last.event.id), { measureIndex: 1, eventIndex: 0 });
+});
+
+test("les notes sélectionnées montent ensemble d'un degré", () => {
+  const score = createScore();
+  const staveId = score.staves[0].id;
+  const ids = ["c", "e", "g"].map((step, index) => insertEvent(score, staveId, 0, index, makeEvent({
+    pitches: [{ step, octave: 4, accidental: null }],
+    duration: "q",
+  })));
+  for (const id of ids) shiftEvent(score, id, 1);
+  assert.deepEqual(
+    staveNotes(score, staveId).map((note) => note.event.pitches[0].step),
+    ["d", "f", "a"],
+  );
+  shiftEvent(score, ids[0], -1);
+  assert.equal(staveNotes(score, staveId)[0].event.pitches[0].step, "c");
+  assert.equal(staveNotes(score, staveId)[1].event.pitches[0].step, "f");
 });
 
 test("un ensemble de notes se copie, se colle et s'efface", () => {
