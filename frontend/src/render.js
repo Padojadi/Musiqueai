@@ -278,7 +278,7 @@ export function renderScore(container, score, options = {}) {
         columns.push({ stave, model });
         system[staveIndex].push(stave);
       }
-      connectSystem(context, columns);
+      if (offset === 0) connectSystem(context, columns);
 
       const voices = [];
       const groups = [];

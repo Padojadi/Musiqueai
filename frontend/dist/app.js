@@ -30808,7 +30808,7 @@ ${xref}
           columns.push({ stave, model });
           system[staveIndex].push(stave);
         }
-        connectSystem(context, columns);
+        if (offset === 0) connectSystem(context, columns);
         const voices = [];
         const groups = [];
         for (const column of columns) {
