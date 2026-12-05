@@ -4,12 +4,10 @@ import { DYNAMIC_VELOCITY, frequencyOf, heardInstrument, midiOf } from "./theory
 function articulationGate(event) {
   const marks = event.articulations || [];
   if (marks.includes("av")) return { gate: 0.22, gain: 1 };
-  if (marks.includes("a.")) return { gate: 0.38, gain: 1 };
-  if (marks.includes("a^")) return { gate: 0.45, gain: 1.28 };
-  if (marks.includes("a>")) return { gate: 0.7, gain: 1.22 };
-  if (marks.includes("a-")) return { gate: 1, gain: 1 };
-  if (event.slur) return { gate: 0.98, gain: 1 };
-  return { gate: 0.86, gain: 1 };
+  if (marks.includes("a.")) return { gate: 0.4, gain: 1 };
+  if (marks.includes("a^")) return { gate: 0.55, gain: 1.28 };
+  if (marks.includes("a>")) return { gate: 1, gain: 1.22 };
+  return { gate: 1, gain: 1 };
 }
 
 function soundPlan(score, timeline) {
@@ -43,9 +41,13 @@ function soundPlan(score, timeline) {
 function env(gain, when, peak, attack, hold, release) {
   gain.gain.cancelScheduledValues(when);
   gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + attack);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * hold), when + Math.max(attack + 0.02, release * 0.45));
-  gain.gain.exponentialRampToValueAtTime(0.0001, when + release);
+  const crest = Math.max(0.0002, peak);
+  const attackEnd = when + Math.min(Math.max(0.012, attack), Math.max(0.02, release * 0.28));
+  gain.gain.exponentialRampToValueAtTime(crest, attackEnd);
+  const body = Math.max(0.0002, peak * hold);
+  const releaseAt = when + Math.max(attackEnd - when + 0.02, release * 0.9);
+  if (releaseAt > attackEnd + 0.015) gain.gain.exponentialRampToValueAtTime(body, releaseAt);
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(release, attackEnd - when + 0.04));
 }
 
 const TIMBRES = {
@@ -227,14 +229,16 @@ export class Performance {
       const seconds = Math.max(0.05, end - start);
       const gate = articulationGate(item.event);
       const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
+      const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
       const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
       const peak = velocity * gate.gain;
       for (const pitch of item.event.pitches) {
         const midi = midiOf(pitch, this.score.keySignature);
         const freq = frequencyOf(midi);
         const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument });
-        if (instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
-        else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, instrument, this.score);
+        const length = seconds * gate.gate * fermata + join;
+        if (instrument === "percussion") noise(context, this.master, when, length, peak, 180 + midi * 8);
+        else scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
       }
     }
     if (!this.score.metronome) return;
