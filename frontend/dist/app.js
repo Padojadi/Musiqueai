@@ -18,14 +18,14 @@
       const response = await fetch("/api/me", { credentials: "same-origin" });
       if (response.ok) return (await response.json()).user;
       if (response.status === 401) {
-        location.replace("/");
+        location.replace("/connexion");
         return null;
       }
     } catch {
     }
     const local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
     if (!local) {
-      location.replace("/");
+      location.replace("/connexion");
       return null;
     }
     return {
@@ -52,7 +52,7 @@
       try {
         await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
       } finally {
-        location.href = "/";
+        location.href = "/connexion";
       }
     });
     const usersButton = document.querySelector("#manage-users");

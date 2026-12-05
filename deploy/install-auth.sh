@@ -44,8 +44,12 @@ if "location /api/" not in text:
         try_files $uri $uri/ =404;
     }
 
+    location = /connexion {
+        try_files /connexion.html =404;
+    }
+
     location @login {
-        return 302 /;
+        return 302 /connexion;
     }
 
 """
@@ -56,6 +60,15 @@ if "location /api/" not in text:
         1,
     )
     path.write_text(text)
+text = path.read_text()
+text = text.replace("return 302 /;", "return 302 /connexion;")
+if "location = /connexion" not in text:
+    text = text.replace(
+        "    location / {\n",
+        "    location = /connexion {\n        try_files /connexion.html =404;\n    }\n\n    location / {\n        auth_request /auth/check;\n        error_page 401 = @login;\n",
+        1,
+    )
+path.write_text(text)
 print("nginx lutrin à jour")
 PY
 nginx -t

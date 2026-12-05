@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lutrin — Partition, chœur et instruments</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,520;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-HA7cSBey.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-94MTCEuh.css">
+</head>
+<body>
+  <div id="app"></div>
+<script>
+(function () {
+  function place() {
+    var bar = document.querySelector(".transport");
+    if (!bar) return;
+    if (!document.getElementById("write-score")) {
+      var link = document.createElement("a");
+      link.id = "write-score";
+      link.className = "btn";
+      link.href = "/ecrire/";
+      link.textContent = "Écrire une partition";
+      bar.prepend(link);
+    }
+    if (!document.getElementById("logout")) {
+      var out = document.createElement("button");
+      out.id = "logout";
+      out.type = "button";
+      out.className = "btn";
+      out.textContent = "Sortir";
+      out.addEventListener("click", function () {
+        fetch("/api/logout", { method: "POST", credentials: "same-origin" }).finally(function () {
+          location.href = "/connexion";
+        });
+      });
+      bar.append(out);
+    }
+  }
+  var app = document.getElementById("app");
+  if (app) new MutationObserver(place).observe(app, { childList: true, subtree: true });
+  place();
+})();
+</script>
+</body>
+</html>

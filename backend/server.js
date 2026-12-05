@@ -102,13 +102,15 @@ function check(req, res) {
 function serveStatic(req, res, path) {
   const rootDir = process.env.LUTRIN_STATIC;
   const user = store.session(tokenOf(req));
-  if (path === "/" || path === "/index.html") return file(res, join(rootDir, "login.html"));
+  if (path === "/connexion" || path === "/connexion.html") return file(res, join(rootDir, "login.html"));
   if (!user) {
     res.writeHead(401, { "Cache-Control": "no-store" });
     res.end();
     return;
   }
-  const relative = path.startsWith("/ecrire/") ? path.slice("/ecrire/".length) : "";
+  const relative = path === "/" || path === "/index.html"
+    ? "atelier.html"
+    : path.startsWith("/ecrire/") ? path.slice("/ecrire/".length) : "";
   const root = normalize(`${rootDir}/`);
   const target = normalize(join(root, relative || "index.html"));
   if (!target.startsWith(root) || !existsSync(target) || !statSync(target).isFile()) {

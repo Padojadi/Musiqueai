@@ -44,9 +44,11 @@ test("la page et l'éditeur exigent le cookie", async () => {
   const server = await start(0);
   const port = server.address().port;
   const base = `http://127.0.0.1:${port}`;
-  const home = await fetch(base);
-  assert.equal(home.status, 200);
-  assert.match(await home.text(), /Mot de passe/);
+  const gate = await fetch(`${base}/connexion`);
+  assert.equal(gate.status, 200);
+  assert.match(await gate.text(), /Mot de passe/);
+  const lockedHome = await fetch(base);
+  assert.equal(lockedHome.status, 401);
   const locked = await fetch(`${base}/ecrire/`);
   assert.equal(locked.status, 401);
   const refused = await fetch(`${base}/api/login`, {
@@ -62,10 +64,14 @@ test("la page et l'éditeur exigent le cookie", async () => {
   });
   const cookie = accepted.headers.get("set-cookie");
   assert.equal(accepted.status, 200);
-  const editor = await fetch(`${base}/ecrire/`, { headers: { Cookie: cookie.split(";")[0] } });
+  const session = cookie.split(";")[0];
+  const home = await fetch(base, { headers: { Cookie: session } });
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /chœur et instruments/);
+  const editor = await fetch(`${base}/ecrire/`, { headers: { Cookie: session } });
   assert.equal(editor.status, 200);
   assert.match(await editor.text(), /Écrire une partition/);
-  const check = await fetch(`${base}/auth/check`, { headers: { Cookie: cookie.split(";")[0] } });
+  const check = await fetch(`${base}/auth/check`, { headers: { Cookie: session } });
   assert.equal(check.status, 204);
   server.close();
 });
