@@ -43,26 +43,41 @@ const scheduledAt = new WeakMap();
 
 function setAt(param, value, time) {
   const numeric = Number.isFinite(value) ? value : 0.0001;
+  const safe = Math.abs(numeric) < 0.0001 ? Math.sign(numeric || 1) * 0.0001 : numeric;
   const previous = scheduledAt.get(param);
-  const at = previous === undefined || time > previous ? time : previous + 0.0005;
+  const at = previous === undefined || time > previous ? time : previous + 0.02;
   scheduledAt.set(param, at);
-  param.setValueAtTime(numeric, at);
+  try {
+    if (previous === undefined) param.setValueAtTime(safe, at);
+    else param.linearRampToValueAtTime(safe, at);
+  } catch {
+    try {
+      param.setValueAtTime(safe, at);
+    } catch {
+      param.value = safe;
+    }
+  }
 }
 
 function env(gain, when, peak, attack, hold, release) {
   const param = gain.gain;
-  const crest = Math.max(0.08, Number.isFinite(peak) ? Math.min(0.9, Math.abs(peak)) : 0.2);
-  const body = Math.max(0.05, crest * (Number.isFinite(hold) ? Math.min(1, Math.abs(hold)) : 0.6));
-  param.value = crest;
-  if (!Number.isFinite(when)) return;
+  const crest = Number.isFinite(peak) ? Math.min(0.85, Math.max(0, Math.abs(peak))) : 0.2;
+  if (!(crest > 0.0008)) return;
+  const sustain = Number.isFinite(hold) ? Math.min(1, Math.max(0.35, hold)) : 0.7;
+  const body = crest * sustain;
+  if (!Number.isFinite(when)) {
+    param.value = crest;
+    return;
+  }
   const start = Math.max(0, when);
-  const span = Math.max(0.12, Number.isFinite(release) ? release : 0.2);
-  const attackEnd = start + Math.max(0.015, Math.min(0.08, Number(attack) || 0.02));
-  const releaseAt = Math.max(attackEnd + 0.03, start + span * 0.78);
-  const end = releaseAt + Math.max(0.05, span * 0.18);
+  const span = Math.max(0.08, Number.isFinite(release) ? release : 0.2);
+  const attackEnd = start + Math.max(0.012, Math.min(0.045, Number(attack) || 0.02));
+  const releaseAt = Math.max(attackEnd + 0.04, start + span * 0.86);
+  const end = releaseAt + Math.max(0.05, Math.min(0.16, span * 0.2));
   try {
     param.cancelScheduledValues(start);
-    param.setValueAtTime(crest, start);
+    param.setValueAtTime(Math.min(crest, Math.max(0.008, crest * 0.45)), start);
+    param.linearRampToValueAtTime(crest, attackEnd);
     param.linearRampToValueAtTime(body, releaseAt);
     param.linearRampToValueAtTime(0.001, end);
     scheduledAt.set(param, end);
@@ -197,8 +212,8 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     const peak = ctx.createBiquadFilter();
     peak.type = "peaking";
     peak.frequency.value = 800;
-    peak.Q.value = 4;
-    peak.gain.value = 2;
+    peak.Q.value = 1.3;
+    peak.gain.value = 1;
     tail.connect(peak);
     tail = peak;
     return peak;
@@ -234,11 +249,11 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     peaks.forEach((filter, index) => {
       const row = formants[index] || formants[0];
       setAt(filter.frequency, Math.max(90, row[0]), start);
-      setAt(filter.gain, Math.max(1, row[2] * 6), start);
+      setAt(filter.gain, Math.max(0.6, row[2] * 3), start);
     });
     const color = rough ? 1500 : phone.id === "s" || phone.id === "sh" || phone.id === "ch" ? 4800 : 1800;
     setAt(noiseFilter.frequency, color, start);
-    setAt(noiseGain.gain, rough ? 0.2 : voice ? 0.025 : 0.28, start);
+    setAt(noiseGain.gain, rough ? 0.06 : voice ? 0.015 : 0.1, start);
   }
   const stop = when + duration + 0.12;
   lfo.start(when);
@@ -360,6 +375,10 @@ export class Performance {
     this.onstop = () => {};
   }
 
+  level() {
+    return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
+  }
+
   prepare() {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) {
@@ -367,27 +386,31 @@ export class Performance {
       return;
     }
     if (!this.context || this.context.state === "closed") {
-      this.context = new Context();
+      this.context = new Context({ latencyHint: "playback" });
+    }
+    if (!this.output) {
+      this.output = document.createElement("audio");
+      this.output.setAttribute("playsinline", "");
+      this.output.autoplay = true;
+      this.output.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+      document.body.append(this.output);
     }
     if (!this.sink || this.sink.context !== this.context) {
       this.sink = this.context.createGain();
       this.sink.gain.value = 1;
-      this.speaker = openSpeaker(this.context, this.sink);
-      if (!this.speaker) this.sink.connect(this.context.destination);
+      const stream = this.context.createMediaStreamDestination();
+      this.sink.connect(stream);
+      this.liveStream = stream.stream;
     }
-    if (this.context.state !== "running") this.context.resume();
-    if (this.speaker) {
-      const pending = this.speaker.play();
-      if (pending && typeof pending.catch === "function") {
-        pending.catch(() => {
-          try {
-            this.sink.connect(this.context.destination);
-          } catch {
-            /* la sortie directe est déjà branchée */
-          }
-        });
-      }
-    }
+    const resume = () => {
+      if (this.context.state !== "running") this.context.resume();
+    };
+    Promise.resolve(this.settled).then(resume, resume);
+    this.output.src = "";
+    this.output.srcObject = this.liveStream;
+    this.output.volume = this.level();
+    const pending = this.output.play();
+    if (pending && typeof pending.catch === "function") pending.catch(() => {});
   }
 
   async play(score, fromSeconds = 0) {
@@ -396,8 +419,9 @@ export class Performance {
     this.blocked = false;
     this.voiced = 0;
     this.score = score;
+    this.fromSeconds = fromSeconds;
     this.prepare();
-    if (!this.context) return;
+    if (!this.context || !this.output) return;
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     try {
       this.timeline = buildTimeline(score);
@@ -408,30 +432,118 @@ export class Performance {
     this.unit = (60 / tempo) / 96;
     this.total = this.timeline.total * this.unit;
     if (!(this.total > 0) || !Number.isFinite(this.total)) return;
-    this.master = this.context.createGain();
-    this.master.connect(this.sink);
-    const level = Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
-    this.master.gain.value = level;
+    const level = this.level();
     if (level <= 0.001) {
-      this.blocked = false;
       this.muted = true;
       return;
     }
     this.muted = false;
     if (this.generation !== generation) return;
-    const now = this.context.currentTime + 0.05;
-    this.origin = now - fromSeconds;
+    this.master = this.context.createGain();
+    this.master.connect(this.sink);
+    this.master.gain.value = 1;
+    this.origin = this.context.currentTime + 0.05 - fromSeconds;
     this.state = "playing";
+    this.mode = "live";
     this.schedule(fromSeconds);
     if (!this.voiced) {
       this.stop(false);
       return;
     }
+    this.armEnd();
     this.tick();
-    const remaining = Math.max(0, this.total - fromSeconds);
+    try {
+      const buffer = await this.renderPiece(fromSeconds);
+      if (this.generation !== generation || this.state !== "playing") return;
+      const heard = Math.max(0, this.context.currentTime - this.origin - fromSeconds);
+      await this.useFile(buffer, fromSeconds, heard, generation);
+    } catch {
+      /* le flux ouvert par le clic continue */
+    }
+    this.blocked = Boolean(this.output.paused) && this.context.state !== "running";
+  }
+
+  async renderPiece(fromSeconds) {
+    const seconds = Math.min(900, Math.max(0.2, this.total - fromSeconds + 0.5));
+    const rate = 44100;
+    const offline = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+    const master = offline.createGain();
+    master.gain.value = 1;
+    master.connect(offline.destination);
+    const previous = {
+      context: this.context,
+      master: this.master,
+      origin: this.origin,
+      voiced: this.voiced,
+    };
+    this.context = offline;
+    this.master = master;
+    this.origin = 0.03 - fromSeconds;
+    try {
+      this.schedule(fromSeconds);
+      return await offline.startRendering();
+    } finally {
+      this.context = previous.context;
+      this.master = previous.master;
+      this.origin = previous.origin;
+      this.voiced = previous.voiced;
+    }
+  }
+
+  async useFile(buffer, fromSeconds, fileTime, generation) {
+    const url = URL.createObjectURL(new Blob([wavBytes(buffer)], { type: "audio/wav" }));
+    const output = this.output;
+    const stream = output.srcObject;
+    output.onended = null;
+    output.srcObject = null;
+    output.src = url;
+    try {
+      await new Promise((resolve, reject) => {
+        output.addEventListener("loadedmetadata", () => resolve(), { once: true });
+        output.addEventListener("error", () => reject(new Error("audio")), { once: true });
+      });
+      if (this.generation !== generation || this.state !== "playing") {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      const startAt = Math.min(Math.max(0, fileTime), Math.max(0, buffer.duration - 0.05));
+      output.currentTime = startAt;
+      output.loop = Boolean(this.score?.loop) && fromSeconds === 0;
+      output.volume = this.level();
+      await output.play();
+    } catch {
+      URL.revokeObjectURL(url);
+      output.src = "";
+      output.srcObject = stream;
+      const pending = output.play();
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+      return;
+    }
+    if (this.clipUrl) URL.revokeObjectURL(this.clipUrl);
+    this.clipUrl = url;
+    this.mode = "file";
+    this.fromSeconds = fromSeconds;
+    window.clearTimeout(this.timer);
+    output.onended = () => {
+      if (this.mode === "file" && !output.loop) this.stop(true);
+    };
+    if (this.master) {
+      try {
+        this.master.disconnect();
+      } catch {
+        /* déjà détaché */
+      }
+      this.master.gain.value = 0;
+      this.master = null;
+    }
+  }
+
+  armEnd() {
+    const remaining = Math.max(0, this.total - this.fromSeconds);
     const delay = remaining * 1000 + 80;
     if (Number.isFinite(delay) && delay > 0 && delay < 2147483647) {
       this.timer = window.setTimeout(() => {
+        if (this.mode === "file") return;
         if (this.score?.loop) {
           this.play(this.score, 0);
           return;
@@ -439,18 +551,6 @@ export class Performance {
         this.stop(true);
       }, delay);
     }
-    if (this.context.state !== "running") {
-      try {
-        await this.context.resume();
-      } catch {
-        /* le prochain appui réessaie */
-      }
-    }
-    if (this.speaker) {
-      const pending = this.speaker.play();
-      if (pending && typeof pending.catch === "function") pending.catch(() => {});
-    }
-    this.blocked = this.context.state !== "running" && this.speaker?.paused !== false;
   }
 
   schedule(fromSeconds) {
@@ -539,8 +639,10 @@ export class Performance {
   }
 
   tick() {
-    if (this.state !== "playing" || !this.context) return;
-    const seconds = this.context.currentTime - this.origin;
+    if (this.state !== "playing" || !this.timeline) return;
+    const seconds = this.mode === "file" && this.output
+      ? this.fromSeconds + this.output.currentTime
+      : this.context.currentTime - this.origin;
     const active = [];
     const midis = [];
     for (const item of this.timeline.items) {
@@ -563,24 +665,45 @@ export class Performance {
   }
 
   async pause() {
-    if (this.state !== "playing" || !this.context) return;
-    this.pausedAt = Math.max(0, this.context.currentTime - this.origin);
-    await this.context.suspend();
+    if (this.state !== "playing") return;
+    this.pausedAt = this.mode === "file" && this.output
+      ? this.fromSeconds + this.output.currentTime
+      : Math.max(0, this.context.currentTime - this.origin);
+    this.output?.pause();
+    if (this.mode !== "file" && this.context?.state === "running") this.settled = this.context.suspend();
     this.state = "paused";
     window.clearTimeout(this.timer);
     window.cancelAnimationFrame(this.frame);
   }
 
   async resume() {
+    if (this.state === "paused" && this.mode === "file" && this.output?.src) {
+      this.state = "playing";
+      this.tick();
+      const pending = this.output.play();
+      if (pending && typeof pending.then === "function") {
+        try {
+          await pending;
+        } catch {
+          this.blocked = true;
+        }
+      }
+      return;
+    }
     if (this.state !== "paused") return this.play(this.score, 0);
+    const at = this.pausedAt;
     this.stop(false);
-    return this.play(this.score, this.pausedAt);
+    return this.play(this.score, at);
   }
 
   stop(notify = true) {
     this.generation = (this.generation || 0) + 1;
     window.clearTimeout(this.timer);
     window.cancelAnimationFrame(this.frame);
+    if (this.output) {
+      this.output.onended = null;
+      this.output.pause();
+    }
     if (this.master) {
       try {
         this.master.disconnect();
@@ -590,33 +713,47 @@ export class Performance {
       this.master.gain.value = 0;
     }
     this.master = null;
+    if (this.context?.state === "running") this.settled = this.context.suspend();
+    this.mode = null;
     this.state = "stopped";
     this.timeline = null;
     if (notify) this.onstop();
   }
 }
 
-function openSpeaker(ctx, sink) {
-  try {
-    if (typeof ctx.createMediaStreamDestination !== "function") return null;
-    const stream = ctx.createMediaStreamDestination();
-    sink.connect(stream);
-    const audio = document.createElement("audio");
-    audio.setAttribute("playsinline", "");
-    audio.autoplay = true;
-    audio.volume = 1;
-    audio.srcObject = stream.stream;
-    audio.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
-    document.body.append(audio);
-    return audio;
-  } catch {
-    try {
-      sink.connect(ctx.destination);
-    } catch {
-      /* la sortie directe est déjà en place */
+function wavBytes(buffer) {
+  const channels = buffer.numberOfChannels;
+  const rate = buffer.sampleRate;
+  const length = buffer.length;
+  const bytes = new ArrayBuffer(44 + length * channels * 2);
+  const view = new DataView(bytes);
+  const write = (offset, text) => {
+    for (let index = 0; index < text.length; index += 1) view.setUint8(offset + index, text.charCodeAt(index));
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + length * channels * 2, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, length * channels * 2, true);
+  const data = [];
+  for (let channel = 0; channel < channels; channel += 1) data.push(buffer.getChannelData(channel));
+  let offset = 44;
+  for (let index = 0; index < length; index += 1) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const sample = Math.max(-1, Math.min(1, data[channel][index] || 0));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
     }
-    return null;
   }
+  return new Uint8Array(bytes);
 }
 
 function soundingFrequency(ctx, pitch, keySignature) {
