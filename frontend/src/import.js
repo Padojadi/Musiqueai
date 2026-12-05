@@ -212,10 +212,18 @@ function tieStarts(note) {
   return Boolean(notations && all(notations, "tied").some((tie) => tie.attrs.type === "start"));
 }
 
-function lyricText(note) {
-  const lyric = first(note, "lyric");
-  if (!lyric) return "";
-  return childText(lyric, "text") || textOf(lyric);
+function lyricParts(note) {
+  const lines = [];
+  for (const lyric of all(note, "lyric")) {
+    const number = Number(lyric.attrs.number || lines.length + 1);
+    const text = childText(lyric, "text") || textOf(lyric);
+    if (!text) continue;
+    lines[Math.max(0, number - 1)] = text;
+  }
+  return {
+    lyric: lines[0] || "",
+    verses: lines.slice(1).map((line) => line || ""),
+  };
 }
 
 export function importMusicXml(source) {
@@ -324,15 +332,16 @@ export function importMusicXml(source) {
           if (previous && pitch) previous.pitches.push({ step, octave, accidental });
           continue;
         }
-        const lyric = lyricText(child);
-        if (lyric) sungPart = true;
+        const parts = lyricParts(child);
+        if (parts.lyric || parts.verses.some(Boolean)) sungPart = true;
         column.push({
           staveId,
           start: cursor,
           rest,
           pitches: rest ? [] : [{ step, octave, accidental }],
           ...shaped,
-          lyric,
+          lyric: parts.lyric,
+          verses: parts.verses,
           tie: tieStarts(child),
           dynamic,
           voice: Number(childText(child, "voice") || 1) > 1 ? 2 : 1,
@@ -406,13 +415,14 @@ function finishScore({ title, composer, arranger, tempo, timeSignature, keySigna
           const rest = fitDuration(item.start - clock);
           measure.events[staveId].push(makeEvent({ rest: true, pitches: [], duration: rest.duration, dots: rest.dots }));
         }
-        if (item.lyric) sung = true;
+        if (item.lyric || (item.verses || []).some(Boolean)) sung = true;
         measure.events[staveId].push(makeEvent({
           rest: item.rest,
           pitches: item.pitches,
           duration: item.duration,
           dots: item.dots,
           lyric: item.lyric,
+          verses: item.verses,
           tie: item.tie,
           dynamic: item.dynamic,
           ...(item.voice === 2 ? { voice: 2 } : {}),

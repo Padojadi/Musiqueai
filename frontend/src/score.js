@@ -32,7 +32,84 @@ export function makeEvent(partial = {}) {
     ...partial,
     pitches: (partial.pitches || []).map((pitch) => ({ ...pitch })),
     articulations: [...(partial.articulations || [])],
+    verses: Array.isArray(partial.verses) ? partial.verses.map((line) => String(line || "")) : [],
   };
+}
+
+export function readLyric(event, line = 1) {
+  const index = Math.max(1, Number(line) || 1) - 1;
+  if (!event) return "";
+  if (index === 0) return event.lyric || "";
+  return event.verses?.[index - 1] || "";
+}
+
+export function writeLyric(event, line, text) {
+  const index = Math.max(1, Number(line) || 1) - 1;
+  const value = text == null ? "" : String(text);
+  if (index === 0) {
+    event.lyric = value;
+    return;
+  }
+  if (!Array.isArray(event.verses)) event.verses = [];
+  while (event.verses.length < index) event.verses.push("");
+  event.verses[index - 1] = value;
+}
+
+export function voiceEvents(score, staveId, voice = 1) {
+  const notes = [];
+  score.measures.forEach((measure) => {
+    (measure.events[staveId] || []).forEach((event) => {
+      if (event.rest || (event.voice || 1) !== voice) return;
+      notes.push(event);
+    });
+  });
+  return notes;
+}
+
+export function lyricDepth(score) {
+  let depth = score?.showLyrics ? 1 : 0;
+  for (const stave of score?.staves || []) {
+    for (const measure of score.measures || []) {
+      for (const event of measure.events[stave.id] || []) {
+        let lines = event.lyric ? 1 : 0;
+        (event.verses || []).forEach((text, index) => {
+          if (text) lines = Math.max(lines, index + 2);
+        });
+        depth = Math.max(depth, lines);
+      }
+    }
+  }
+  return depth;
+}
+
+export function copyLyricLine(score, staveId, voice, line, indexes = null) {
+  return voiceEvents(score, staveId, voice).flatMap((event, index) => {
+    if (indexes && !indexes.has(index)) return [];
+    return [{ index, text: readLyric(event, line) }];
+  });
+}
+
+export function pasteLyricLine(score, staveId, voice, line, syllables) {
+  const notes = voiceEvents(score, staveId, voice);
+  let written = 0;
+  for (const item of syllables || []) {
+    const event = notes[item.index];
+    if (!event) continue;
+    writeLyric(event, line, item.text);
+    written += 1;
+  }
+  return written;
+}
+
+export function nextLyricLine(score, staveId, voice) {
+  let used = 0;
+  for (const event of voiceEvents(score, staveId, voice)) {
+    if (event.lyric) used = Math.max(used, 1);
+    (event.verses || []).forEach((text, index) => {
+      if (text) used = Math.max(used, index + 2);
+    });
+  }
+  return used + 1;
 }
 
 export function blankMeasure(score) {
@@ -824,7 +901,9 @@ export function exportMusicXml(score) {
         const tuplet = Boolean(event.tupletGroup && complete.has(event.tupletGroup));
         const duration = Math.round((eventUnits(event, tuplet) / 96) * divisions);
         const dot = event.dots ? "<dot/>".repeat(Math.min(event.dots, 2)) : "";
-        const lyric = event.lyric ? `<lyric number="1"><text>${escapeXml(event.lyric)}</text></lyric>` : "";
+        const lyric = [event.lyric, ...(event.verses || [])]
+          .map((text, lyricIndex) => (text ? `<lyric number="${lyricIndex + 1}"><text>${escapeXml(text)}</text></lyric>` : ""))
+          .join("");
         const staff = score.staves.length > 1 ? `<staff>${staveIndex + 1}</staff>` : "";
         const backup = staveIndex > 0 && eventIndex === 0
           ? `<backup><duration>${divisions * Number(beats) * (4 / Number(beatType))}</duration></backup>`
