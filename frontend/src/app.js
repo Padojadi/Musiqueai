@@ -28,6 +28,7 @@ import {
   setMeter,
   staveNotes,
   shiftEvent,
+  insertionAfter,
   stepCursor,
   togglePitch,
   uid,
@@ -394,9 +395,10 @@ function writeSung(notes) {
       dynamic: index === 0 ? entry.dynamic : null,
     }));
   });
-  follow(after);
+  placeCaretAfter(after);
   remember();
   draw();
+  showCaret();
 }
 
 function onClick(event) {
@@ -615,7 +617,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
         after = inserted;
       }
     }
-    follow(inserted);
+    placeCaretAfter(inserted);
     tuplet = null;
     remember();
     draw();
@@ -635,21 +637,14 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
     at = Math.min(at, (score.measures[measure]?.events[targetStave] || []).length);
   }
   const inserted = insertEvent(score, targetStave, measure, at, note);
-  follow(inserted);
+  placeCaretAfter(inserted);
   remember();
   draw();
+  showCaret();
 }
 
 function setDuration(duration) {
   entry.duration = duration;
-  const place = selected();
-  if (!place) { draw(); return; }
-  const id = place.event.id;
-  commit();
-  place.event.duration = duration;
-  reflowFrom(score, place.staveId, place.measureIndex);
-  follow(id);
-  remember();
   draw();
 }
 
@@ -925,6 +920,7 @@ function moveCursor(direction, extend = false) {
     return;
   }
   selection = null;
+  selectedId = null;
   const next = stepCursor(score, staveId, cursor, direction);
   if (next.extend) {
     commit();
@@ -948,12 +944,26 @@ function follow(eventId) {
   selection = null;
 }
 
+function placeCaretAfter(eventId) {
+  const place = findLocation(score, eventId);
+  if (!place) return;
+  staveId = place.staveId;
+  const next = insertionAfter(score, staveId, eventId);
+  if (next) cursor = { measureIndex: next.measureIndex, eventIndex: next.eventIndex };
+  selectedId = null;
+  selection = null;
+}
+
+function showCaret() {
+  scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 function clampCursor() {
   if (!score?.measures.length) return;
   cursor.measureIndex = Math.max(0, Math.min(cursor.measureIndex, score.measures.length - 1));
   const list = score.measures[cursor.measureIndex].events[staveId] || [];
   cursor.eventIndex = Math.max(0, Math.min(cursor.eventIndex, list.length));
-  selectedId = cursor.eventIndex > 0 ? list[cursor.eventIndex - 1].id : null;
+  if (selectedId && !findLocation(score, selectedId)) selectedId = null;
 }
 
 function currentStave() {
