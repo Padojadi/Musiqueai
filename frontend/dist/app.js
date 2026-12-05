@@ -302,7 +302,7 @@
     n: ["nasal", "n"],
     p: ["plosive", "p"],
     q: ["plosive", "k"],
-    r: ["liquid", "r"],
+    r: ["uvular", "r"],
     s: ["fricative", "s"],
     t: ["plosive", "t"],
     v: ["fricative", "v"],
@@ -328,7 +328,6 @@
     ["ou", ["vowel", "ou"]],
     ["eu", ["vowel", "eu"]],
     ["au", ["vowel", "o"]],
-    ["oi", ["vowel", "a"]],
     ["oo", ["vowel", "u"]],
     ["ee", ["vowel", "i"]],
     ["ei", ["vowel", "e"]],
@@ -485,6 +484,28 @@
     if (code >= 19968 && code <= 40959) return "han";
     return "latin";
   }
+  var NASAL = [
+    ["oin", "in"],
+    ["ain", "in"],
+    ["ein", "in"],
+    ["aim", "in"],
+    ["an", "an"],
+    ["am", "an"],
+    ["en", "an"],
+    ["em", "an"],
+    ["on", "on"],
+    ["om", "on"],
+    ["in", "in"],
+    ["im", "in"],
+    ["un", "in"],
+    ["um", "in"],
+    ["yn", "in"]
+  ];
+  var YOD = [["eil", "e"], ["ail", "a"], ["euil", "eu"], ["ouil", "ou"]];
+  function closedAfter(slice, letters) {
+    const after = slice[letters.length] || "";
+    return !VOWEL[after] && after !== "n" && after !== "m";
+  }
   function takeLatin(text2, index, phones) {
     const slice = text2.slice(index, index + 4).toLowerCase();
     if (slice.startsWith("c") && "ei".includes(slice[1] || "") || slice[0] === "g" && "ei".includes(slice[1] || "")) {
@@ -492,6 +513,24 @@
       phones.push(phone("affricate", soft));
       if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
       return 1;
+    }
+    for (const [letters, vowel] of NASAL) {
+      if (slice.startsWith(letters) && closedAfter(slice, letters)) {
+        phones.push(phone("vowel", "", vowel));
+        return letters.length;
+      }
+    }
+    for (const [letters, vowel] of YOD) {
+      if (slice.startsWith(letters) && closedAfter(slice, letters)) {
+        phones.push(phone("vowel", "", vowel));
+        phones.push(phone("glide", "j"));
+        return letters.length;
+      }
+    }
+    if (slice.startsWith("oi")) {
+      phones.push(phone("glide", "w"));
+      phones.push(phone("vowel", "", "a"));
+      return 2;
     }
     for (const [letters, sound] of DIGRAPH) {
       if (slice.startsWith(letters)) {
@@ -3009,7 +3048,7 @@ ${xref}
     const size = 64;
     const real = new Float32Array(size);
     const imag = new Float32Array(size);
-    for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / 8) / n;
+    for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / 14) / Math.sqrt(n);
     ctx.__lutrinVoice = ctx.createPeriodicWave(real, imag);
     return ctx.__lutrinVoice;
   }
@@ -3045,18 +3084,21 @@ ${xref}
     return plan;
   }
   function voicedPhone(phone2) {
-    return phone2.kind === "vowel" || phone2.kind === "nasal" || phone2.kind === "liquid" || phone2.kind === "glide";
+    if (phone2.kind === "vowel" || phone2.kind === "nasal" || phone2.kind === "liquid" || phone2.kind === "glide" || phone2.kind === "uvular") return true;
+    if (phone2.kind === "plosive" && "bdg".includes(phone2.id || "")) return true;
+    if (phone2.kind === "fricative" && "vzj".includes(phone2.id || "")) return true;
+    return false;
   }
   function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
     const singer = SINGERS[singerId] || SINGERS.melody;
     const target = Math.max(40, placePitch(freq, singerId));
     const master = ctx.createGain();
     master.connect(dest);
-    env(master, when, peak * 1.2, 0.03, 0.97, duration);
+    env(master, when, peak * 0.62, 0.045, 0.98, duration);
     const osc = ctx.createOscillator();
     osc.setPeriodicWave(glottalWave(ctx));
-    const glide = Math.min(0.14, Math.max(0.04, slurred ? singer.portamento : 0.05));
-    const from = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.035;
+    const glide = Math.min(0.16, Math.max(0.05, slurred ? singer.portamento : 0.06));
+    const from = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.03;
     osc.frequency.setValueAtTime(Math.max(40, from), when);
     osc.frequency.exponentialRampToValueAtTime(target, when + glide);
     osc.detune.setValueAtTime(singer.spread || 0, when);
@@ -3064,7 +3106,7 @@ ${xref}
     const depth = ctx.createGain();
     lfo.frequency.value = singer.rate;
     depth.gain.setValueAtTime(0, when);
-    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.22, duration * 0.4));
+    depth.gain.linearRampToValueAtTime(singer.cents * 0.85, when + Math.min(0.28, duration * 0.45));
     lfo.connect(depth);
     depth.connect(osc.detune);
     const fundamental = ctx.createOscillator();
@@ -3073,30 +3115,28 @@ ${xref}
     fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
     depth.connect(fundamental.detune);
     const fundamentalGain = ctx.createGain();
-    fundamentalGain.gain.value = 0.16;
+    fundamentalGain.gain.setValueAtTime(0.28, when);
     fundamental.connect(fundamentalGain);
     fundamentalGain.connect(master);
-    const throat = ctx.createGain();
-    osc.connect(throat);
-    const ring = ctx.createBiquadFilter();
-    ring.type = "bandpass";
-    ring.frequency.value = Math.max(1800, Math.min(3600, 2800 * (singer.shift[2] || 1)));
-    ring.Q.value = 5;
-    const ringGain = ctx.createGain();
-    ringGain.gain.value = 0.14;
-    throat.connect(ring);
-    ring.connect(ringGain);
-    ringGain.connect(master);
-    const filters = [0, 1, 2].map(() => {
-      const band = ctx.createBiquadFilter();
-      band.type = "bandpass";
-      band.Q.value = 3.2;
-      const gain = ctx.createGain();
-      throat.connect(band);
-      band.connect(gain);
-      gain.connect(master);
-      return { band, gain };
+    const body = ctx.createBiquadFilter();
+    body.type = "lowpass";
+    body.frequency.value = 3800;
+    body.Q.value = 0.4;
+    osc.connect(body);
+    let tail = body;
+    const peaks = [0, 1, 2].map(() => {
+      const peak2 = ctx.createBiquadFilter();
+      peak2.type = "peaking";
+      peak2.frequency.value = 800;
+      peak2.Q.value = 4;
+      peak2.gain.value = 2;
+      tail.connect(peak2);
+      tail = peak2;
+      return peak2;
     });
+    const throat = ctx.createGain();
+    tail.connect(throat);
+    throat.connect(master);
     const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
     const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
     const noiseData = noiseBuffer.getChannelData(0);
@@ -3112,21 +3152,24 @@ ${xref}
     noise2.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
     noiseGain.connect(master);
-    throat.gain.setValueAtTime(1e-4, when);
+    throat.gain.setValueAtTime(0.7, when);
     for (const step of phonePlan(pronounce(lyric), duration)) {
       const start = when + step.at;
-      const formants = formantsOf(step.phone.vowel || (step.phone.kind === "nasal" ? "an" : "a"), singer);
-      const voice = voicedPhone(step.phone);
-      throat.gain.setValueAtTime(voice ? 0.9 : 1e-4, start);
-      filters.forEach((filter, index) => {
+      const phone2 = step.phone;
+      const vowel = phone2.vowel || (phone2.kind === "nasal" || phone2.kind === "uvular" ? "an" : "a");
+      const formants = formantsOf(vowel, singer);
+      const voice = voicedPhone(phone2);
+      const rough = phone2.kind === "uvular" || phone2.id === "r";
+      throat.gain.setValueAtTime(voice ? 0.72 : 0.06, start);
+      fundamentalGain.gain.setValueAtTime(voice ? 0.28 : 0.03, start);
+      peaks.forEach((peak2, index) => {
         const row = formants[index] || formants[0];
-        filter.band.frequency.setValueAtTime(Math.max(90, row[0]), start);
-        filter.gain.gain.setValueAtTime(Math.max(0.05, row[2]), start);
+        peak2.frequency.setValueAtTime(Math.max(90, row[0]), start);
+        peak2.gain.setValueAtTime(Math.max(1, row[2] * 6), start);
       });
-      const noisy = !voice;
-      const color = step.phone.id === "s" || step.phone.id === "sh" || step.phone.id === "ch" ? 4200 : 1600;
+      const color = rough ? 1500 : phone2.id === "s" || phone2.id === "sh" || phone2.id === "ch" ? 4800 : 1800;
       noiseFilter.frequency.setValueAtTime(color, start);
-      noiseGain.gain.setValueAtTime(noisy ? 0.34 : 0.015, start);
+      noiseGain.gain.setValueAtTime(rough ? 0.2 : voice ? 0.025 : 0.28, start);
     }
     const stop = when + duration + 0.12;
     lfo.start(when);
@@ -3302,18 +3345,21 @@ ${xref}
             const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
             const remembered = memory.get(key);
             const linked = remembered && start - remembered.end < 0.09;
-            sing(
-              context,
-              this.master,
-              freq,
-              when,
-              length,
-              share * (pitchIndex === 0 ? 1 : 0.7),
-              singer,
-              pitchIndex === 0 ? item.event.lyric : "",
-              linked ? remembered.freq : 0,
-              Boolean(linked && remembered.slur)
-            );
+            try {
+              sing(
+                context,
+                this.master,
+                freq,
+                when,
+                length,
+                share * (pitchIndex === 0 ? 1 : 0.7),
+                singer,
+                pitchIndex === 0 ? item.event.lyric : "",
+                linked ? remembered.freq : 0,
+                Boolean(linked && remembered.slur)
+              );
+            } catch {
+            }
             memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
           });
         });

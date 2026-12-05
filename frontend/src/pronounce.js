@@ -15,7 +15,7 @@ const CONS = {
   f: ["fricative", "f"], g: ["plosive", "g"], h: ["fricative", "h"],
   j: ["glide", "j"], k: ["plosive", "k"], l: ["liquid", "l"],
   m: ["nasal", "m"], n: ["nasal", "n"], p: ["plosive", "p"],
-  q: ["plosive", "k"], r: ["liquid", "r"], s: ["fricative", "s"],
+  q: ["plosive", "k"], r: ["uvular", "r"], s: ["fricative", "s"],
   t: ["plosive", "t"], v: ["fricative", "v"], w: ["glide", "w"],
   x: ["fricative", "s"], z: ["fricative", "z"],
   ç: ["fricative", "s"], ñ: ["nasal", "ny"], ß: ["fricative", "s"],
@@ -36,7 +36,6 @@ const DIGRAPH = [
   ["ou", ["vowel", "ou"]],
   ["eu", ["vowel", "eu"]],
   ["au", ["vowel", "o"]],
-  ["oi", ["vowel", "a"]],
   ["oo", ["vowel", "u"]],
   ["ee", ["vowel", "i"]],
   ["ei", ["vowel", "e"]],
@@ -105,6 +104,20 @@ function scriptOf(code) {
   return "latin";
 }
 
+const NASAL = [
+  ["oin", "in"], ["ain", "in"], ["ein", "in"], ["aim", "in"],
+  ["an", "an"], ["am", "an"], ["en", "an"], ["em", "an"],
+  ["on", "on"], ["om", "on"], ["in", "in"], ["im", "in"],
+  ["un", "in"], ["um", "in"], ["yn", "in"],
+];
+
+const YOD = [["eil", "e"], ["ail", "a"], ["euil", "eu"], ["ouil", "ou"]];
+
+function closedAfter(slice, letters) {
+  const after = slice[letters.length] || "";
+  return !VOWEL[after] && after !== "n" && after !== "m";
+}
+
 function takeLatin(text, index, phones) {
   const slice = text.slice(index, index + 4).toLowerCase();
   if ((slice.startsWith("c") && "ei".includes(slice[1] || "")) || (slice[0] === "g" && "ei".includes(slice[1] || ""))) {
@@ -112,6 +125,24 @@ function takeLatin(text, index, phones) {
     phones.push(phone("affricate", soft));
     if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
     return 1;
+  }
+  for (const [letters, vowel] of NASAL) {
+    if (slice.startsWith(letters) && closedAfter(slice, letters)) {
+      phones.push(phone("vowel", "", vowel));
+      return letters.length;
+    }
+  }
+  for (const [letters, vowel] of YOD) {
+    if (slice.startsWith(letters) && closedAfter(slice, letters)) {
+      phones.push(phone("vowel", "", vowel));
+      phones.push(phone("glide", "j"));
+      return letters.length;
+    }
+  }
+  if (slice.startsWith("oi")) {
+    phones.push(phone("glide", "w"));
+    phones.push(phone("vowel", "", "a"));
+    return 2;
   }
   for (const [letters, sound] of DIGRAPH) {
     if (slice.startsWith(letters)) {
