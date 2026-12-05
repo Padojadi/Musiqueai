@@ -13,6 +13,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -67,7 +68,7 @@ button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
   color: #fffaf2;
 }
 
-input[type="text"], input[type="number"], select {
+input[type="text"], input[type="password"], input:not([type]), input[type="number"], select {
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
@@ -130,6 +131,28 @@ input[type="text"], input[type="number"], select {
 .key.black { height: 64px; z-index: 2; background: var(--ink); border-color: var(--ink); }
 .key.on { background: #d9784a; }
 .key.black.on { background: var(--wax); }
+.account { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#who { color: var(--muted); font-size: 14px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog {
+  border: 0;
+  border-radius: 20px;
+  background: var(--sheet);
+  color: var(--ink);
+  width: min(560px, calc(100% - 24px));
+  padding: 22px 22px 16px;
+}
+dialog::backdrop { background: rgba(34, 28, 22, 0.35); }
+dialog h2 { margin: 0 0 14px; font-family: "Literata", Georgia, serif; font-weight: 560; }
+dialog .close { position: absolute; top: 10px; right: 10px; }
+dialog input:not([type="checkbox"]):not([type="hidden"]) { display: block; width: 100%; margin: 0 0 10px; }
+dialog fieldset { border: 0; margin: 8px 0 12px; padding: 0; }
+dialog legend { color: var(--muted); margin-bottom: 8px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.checks label { font-size: 14px; }
+dialog ul { list-style: none; margin: 8px 0 0; padding: 0; }
+dialog li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+dialog li span { flex: 1 1 160px; }
+.form-error { min-height: 1.2em; margin: 8px 0; color: var(--wax); }
 .status { min-height: 1.2em; margin: 0 22px 16px; color: var(--muted); }
 
 @media (max-width: 720px) {

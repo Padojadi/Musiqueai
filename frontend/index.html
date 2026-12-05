@@ -12,55 +12,61 @@
 </head>
 <body>
   <header class="bar">
-    <button type="button" id="write-score" class="write-score">Écrire une partition</button>
+    <button type="button" id="write-score" class="write-score" data-module="ecrire">Écrire une partition</button>
     <nav id="songs" class="songs" aria-label="Chants"></nav>
     <div class="identity">
-      <input id="title" aria-label="Titre" placeholder="Titre" autocomplete="off">
-      <div class="credits">
+      <input id="title" data-module="ecrire" aria-label="Titre" placeholder="Titre" autocomplete="off">
+      <div class="credits" data-module="ecrire">
         <input id="composer" aria-label="Compositeur" placeholder="Compositeur" autocomplete="off">
         <input id="arranger" aria-label="Arrangement" placeholder="Arrangement" autocomplete="off">
       </div>
     </div>
-    <button type="button" id="mic" title="Chanter">🎤</button>
-    <button type="button" id="play" class="play" title="Jouer">▶</button>
-    <button type="button" id="pause" title="Pause">❚❚</button>
-    <button type="button" id="stop" title="Stop">■</button>
-    <input id="tempo" type="number" min="36" max="240" step="1" aria-label="Tempo" title="Tempo">
-    <select id="instrument" aria-label="Instrument"></select>
-    <button type="button" id="metronome" title="Métronome">♩=</button>
-    <button type="button" id="loop" title="Boucle">↺</button>
-    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume" title="Volume">
+    <button type="button" id="mic" data-module="chanter" title="Chanter">🎤</button>
+    <button type="button" id="play" class="play" data-module="ecouter" title="Jouer">▶</button>
+    <button type="button" id="pause" data-module="ecouter" title="Pause">❚❚</button>
+    <button type="button" id="stop" data-module="ecouter" title="Stop">■</button>
+    <input id="tempo" data-module="ecouter" type="number" min="36" max="240" step="1" aria-label="Tempo" title="Tempo">
+    <select id="instrument" data-module="instruments" aria-label="Instrument"></select>
+    <button type="button" id="metronome" data-module="ecouter" title="Métronome">♩=</button>
+    <button type="button" id="loop" data-module="ecouter" title="Boucle">↺</button>
+    <input id="volume" data-module="ecouter" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume" title="Volume">
+    <div class="account">
+      <span id="who"></span>
+      <button type="button" id="manage-users" data-module="utilisateurs" hidden>Utilisateurs</button>
+      <button type="button" id="manage-groups" data-module="groupes" hidden>Groupes</button>
+      <button type="button" id="logout">Sortir</button>
+    </div>
   </header>
 
   <div class="toolbar" aria-label="Notation">
-    <div class="group" id="durations"></div>
-    <div class="group">
+    <div class="group" id="durations" data-module="ecrire"></div>
+    <div class="group" data-module="ecrire">
       <button type="button" data-cmd="dot" title="Point">.</button>
       <button type="button" data-cmd="rest" title="Silence">𝄽</button>
       <button type="button" data-cmd="tuplet" title="Triolet">3</button>
       <button type="button" data-cmd="chord" title="Accord">+</button>
     </div>
-    <div class="group" id="accidentals"></div>
-    <div class="group">
+    <div class="group" id="accidentals" data-module="ecrire"></div>
+    <div class="group" data-module="ecrire">
       <button type="button" data-cmd="octave" data-value="-1" title="Octave inférieure">8vb</button>
       <button type="button" data-cmd="octave" data-value="1" title="Octave supérieure">8va</button>
     </div>
-    <div class="group" id="solfege"></div>
+    <div class="group" id="solfege" data-module="ecrire"></div>
     <div class="group selects">
-      <select id="stave" aria-label="Portée" title="Portée en cours"></select>
-      <select id="part" aria-label="Nouvelle portée" title="Nouvelle portée"></select>
-      <button type="button" data-cmd="add-part" title="Ajouter cette portée">+</button>
-      <select id="clef" aria-label="Clé" title="Clé"></select>
-      <select id="key" aria-label="Armure" title="Armure"></select>
-      <select id="meter" aria-label="Mesure" title="Mesure"></select>
-      <button type="button" data-cmd="add-measure" title="Ajouter une mesure">|+</button>
-      <button type="button" data-cmd="combine" title="Réunir les voix de femmes et les voix d'hommes">Réunir</button>
+      <select id="stave" data-module="voix" aria-label="Portée" title="Portée en cours"></select>
+      <select id="part" data-module="voix" aria-label="Nouvelle portée" title="Nouvelle portée"></select>
+      <button type="button" data-cmd="add-part" data-module="voix" title="Ajouter cette portée">+</button>
+      <select id="clef" data-module="voix" aria-label="Clé" title="Clé"></select>
+      <select id="key" data-module="voix" aria-label="Armure" title="Armure"></select>
+      <select id="meter" data-module="voix" aria-label="Mesure" title="Mesure"></select>
+      <button type="button" data-cmd="add-measure" data-module="ecrire" title="Ajouter une mesure">|+</button>
+      <button type="button" data-cmd="combine" data-module="voix" title="Réunir les voix de femmes et les voix d'hommes">Réunir</button>
     </div>
-    <div class="group">
+    <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
     </div>
-    <div class="group">
+    <div class="group" data-module="ecrire">
       <button type="button" data-cmd="copy" title="Copier">⧉</button>
       <button type="button" data-cmd="paste" title="Coller">⎘</button>
       <button type="button" data-cmd="undo" title="Annuler">↩</button>
@@ -68,21 +74,21 @@
       <button type="button" data-cmd="delete" title="Effacer">⌫</button>
     </div>
   </div>
-  <details class="more">
+  <details class="more" data-module="ecrire voix exporter importer">
     <summary title="Autres signes">···</summary>
     <div class="toolbar extra">
-      <div class="group selects">
+      <div class="group selects" data-module="ecrire">
         <select id="dynamic" aria-label="Nuance" title="Nuance"></select>
       </div>
-      <div class="group" id="articulations"></div>
-      <div class="group" id="ornaments"></div>
-      <div class="group">
+      <div class="group" id="articulations" data-module="ecrire"></div>
+      <div class="group" id="ornaments" data-module="ecrire"></div>
+      <div class="group" data-module="ecrire">
         <button type="button" data-cmd="hairpin" data-value="cresc" title="Crescendo">&lt;</button>
         <button type="button" data-cmd="hairpin" data-value="dim" title="Diminuendo">&gt;</button>
         <button type="button" data-cmd="tie" title="Liaison">⌢</button>
         <button type="button" data-cmd="slur" title="Coulé">‿</button>
       </div>
-      <div class="group">
+      <div class="group" data-module="ecrire">
         <button type="button" data-cmd="repeat" data-value="start" title="Reprise">|:</button>
         <button type="button" data-cmd="repeat" data-value="end" title="Fin de reprise">:|</button>
         <button type="button" data-cmd="bar" data-value="double" title="Double barre">||</button>
@@ -90,29 +96,65 @@
         <button type="button" data-cmd="volta" data-value="1" title="Première fois">1.</button>
         <button type="button" data-cmd="volta" data-value="2" title="Deuxième fois">2.</button>
       </div>
-      <div class="group">
+      <div class="group" data-module="voix">
         <button type="button" data-cmd="add-stave" title="Ajouter une portée">+</button>
         <button type="button" data-cmd="remove-stave" title="Retirer la portée">−</button>
         <button type="button" data-cmd="add-measure" title="Ajouter une mesure">|+</button>
         <button type="button" data-cmd="delete-measure" title="Supprimer la mesure">|−</button>
       </div>
       <div class="group">
-        <input id="chord" aria-label="Accord" placeholder="Accord" autocomplete="off">
-        <button type="button" data-cmd="example" title="Exemple">♪</button>
-        <button type="button" data-cmd="export" data-value="json" title="JSON">JSON</button>
-        <button type="button" data-cmd="export" data-value="abc" title="ABC">ABC</button>
-        <button type="button" data-cmd="export" data-value="xml" title="MusicXML">XML</button>
-        <button type="button" data-cmd="export" data-value="pdf" title="PDF">PDF</button>
-        <button type="button" data-cmd="export" data-value="midi" title="MIDI">MIDI</button>
-        <button type="button" data-cmd="import" title="Importer">↥</button>
+        <input id="chord" data-module="ecrire" aria-label="Accord" placeholder="Accord" autocomplete="off">
+        <button type="button" data-cmd="example" data-module="ecrire" title="Exemple">♪</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="json" title="JSON">JSON</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="abc" title="ABC">ABC</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="xml" title="MusicXML">XML</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="pdf" title="PDF">PDF</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="midi" title="MIDI">MIDI</button>
+        <button type="button" data-cmd="import" data-module="importer" title="Importer">↥</button>
         <input id="file" type="file" accept="application/json,.json" hidden>
       </div>
     </div>
   </details>
 
   <div id="score" class="score" tabindex="0" aria-label="Portée"></div>
-  <div id="piano" class="piano" aria-label="Clavier"></div>
+  <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
+  <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
-  <script src="dist/app.js?v=17"></script>
+
+  <dialog id="users-dialog">
+    <form method="dialog"><button class="close" value="cancel" aria-label="Fermer">×</button></form>
+    <h2>Utilisateurs</h2>
+    <form id="user-form">
+      <input type="hidden" name="editing">
+      <input name="name" placeholder="Nom" autocomplete="off">
+      <input name="username" placeholder="Utilisateur" autocomplete="off" required>
+      <input name="password" type="password" placeholder="Mot de passe" autocomplete="new-password">
+      <label><input name="active" type="checkbox" checked> Actif</label>
+      <fieldset>
+        <legend>Groupes</legend>
+        <div id="user-groups" class="checks"></div>
+      </fieldset>
+      <button type="submit">Enregistrer</button>
+    </form>
+    <p id="user-error" class="form-error" role="alert"></p>
+    <ul id="user-list"></ul>
+  </dialog>
+
+  <dialog id="groups-dialog">
+    <form method="dialog"><button class="close" value="cancel" aria-label="Fermer">×</button></form>
+    <h2>Groupes d'accès</h2>
+    <form id="group-form">
+      <input type="hidden" name="editing">
+      <input name="name" placeholder="Nom du groupe" autocomplete="off" required>
+      <fieldset>
+        <legend>Fonctions</legend>
+        <div id="group-modules" class="checks"></div>
+      </fieldset>
+      <button type="submit">Enregistrer</button>
+    </form>
+    <p id="group-error" class="form-error" role="alert"></p>
+    <ul id="group-list"></ul>
+  </dialog>
+  <script src="dist/app.js?v=19"></script>
 </body>
 </html>
