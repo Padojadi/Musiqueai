@@ -1,3 +1,4 @@
+import { allows, startAccess } from "./access.js";
 import { exportMidi } from "./midi.js";
 import { renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
@@ -141,6 +142,7 @@ tempoEl.addEventListener("change", () => {
   draw();
 });
 instrumentEl.addEventListener("change", () => {
+  if (!allows("instruments")) return;
   score.playbackInstrument = instrumentEl.value;
   player.stop(false);
   remember();
@@ -213,7 +215,7 @@ songsEl.addEventListener("click", (event) => {
 });
 window.addEventListener("resize", () => { if (score) draw(); });
 
-boot();
+startAccess().then((session) => { if (session) boot(); });
 
 
 function fillParts() {
@@ -393,7 +395,7 @@ function draw() {
 }
 
 async function toggleMic() {
-  if (!score) return;
+  if (!allows("chanter") || !score) return;
   if (hearing) {
     hearing.recorder.stop();
     return;
@@ -466,6 +468,8 @@ function writeSung(notes) {
 function onClick(event) {
   const button = event.target.closest("[data-cmd]");
   if (!button || !score) return;
+  const gate = button.closest("[data-module]");
+  if (gate && !gate.dataset.module.split(/\s+/).some((module) => allows(module))) return;
   const { cmd, value } = button.dataset;
   if (cmd === "duration") return setDuration(value);
   if (cmd === "dot") return cycleDots();
@@ -586,6 +590,7 @@ function onPiano(event) {
 }
 
 function onScore(event) {
+  if (!allows("ecrire")) return;
   if (suppressScoreClick) {
     suppressScoreClick = false;
     return;
@@ -618,6 +623,20 @@ function onScore(event) {
 function onKey(event) {
   if (!score) return;
   if (event.target.matches("input, select, textarea")) return;
+  if (!allows("ecrire")) {
+    if (score.showLyrics && allows("paroles") && (event.key === " " || event.key === "ArrowRight" || event.key === "-")) {
+      event.preventDefault();
+      if (event.key === "-") extendLyric();
+      else stepLyric(1);
+      return;
+    }
+    if (event.code === "Space" && allows("ecouter")) {
+      event.preventDefault();
+      if (player.state === "playing") player.pause();
+      else player.resume();
+    }
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     const command = event.key.toLowerCase();
     if (command === "a") { event.preventDefault(); selectAll(); return; }
@@ -638,12 +657,12 @@ function onKey(event) {
     toggleDot();
     return;
   }
-  if (score.showLyrics && (event.key === " " || event.key === "ArrowRight")) {
+  if (score.showLyrics && allows("paroles") && (event.key === " " || event.key === "ArrowRight")) {
     event.preventDefault();
     stepLyric(1);
     return;
   }
-  if (score.showLyrics && event.key === "-") {
+  if (score.showLyrics && allows("paroles") && event.key === "-") {
     event.preventDefault();
     extendLyric();
     return;
@@ -656,7 +675,7 @@ function onKey(event) {
   if (event.key === "ArrowLeft") { event.preventDefault(); moveCursor(-1, event.shiftKey); return; }
   if (event.key === "ArrowRight") { event.preventDefault(); moveCursor(1, event.shiftKey); return; }
   if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removeSelected(); return; }
-  if (event.code === "Space") {
+  if (event.code === "Space" && allows("ecouter")) {
     event.preventDefault();
     if (player.state === "playing") player.pause();
     else player.resume();
@@ -665,6 +684,7 @@ function onKey(event) {
 }
 
 function write({ pitch = null, rest = false, chord = false, measureIndex = null, eventIndex = null, stave = null }) {
+  if (!allows("ecrire")) return;
   player.stop(false);
   const targetStave = stave || staveId;
   if (chord && selectedId) {
@@ -1285,6 +1305,7 @@ function saveFile(data, type, name) {
 }
 
 async function download(kind) {
+  if (!allows("exporter")) return;
   const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
   if (kind === "midi") {
     saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
@@ -1383,9 +1404,9 @@ function clamp(value, min, max) {
 }
 
 document.querySelector("#play").addEventListener("click", () => {
-  if (!score) return;
+  if (!allows("ecouter") || !score) return;
   if (player.state === "paused") player.resume();
   else player.play(score, 0);
 });
-document.querySelector("#pause").addEventListener("click", () => player.pause());
-document.querySelector("#stop").addEventListener("click", () => player.stop(true));
+document.querySelector("#pause").addEventListener("click", () => { if (allows("ecouter")) player.pause(); });
+document.querySelector("#stop").addEventListener("click", () => { if (allows("ecouter")) player.stop(true); });

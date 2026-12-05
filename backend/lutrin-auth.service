@@ -1,0 +1,17 @@
+[Unit]
+Description=Comptes Lutrin
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node /opt/lutrin/backend/server.js
+Environment=LUTRIN_DATA=/var/lib/lutrin
+Environment=LUTRIN_HOST=127.0.0.1
+Environment=LUTRIN_PORT=8791
+EnvironmentFile=-/etc/lutrin/auth.env
+Restart=on-failure
+User=www-data
+Group=www-data
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
