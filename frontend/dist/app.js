@@ -3452,6 +3452,9 @@ ${xml}
       this.onstop = () => {
       };
     }
+    level() {
+      return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
+    }
     prepare() {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) {
@@ -3461,13 +3464,30 @@ ${xml}
       if (!this.context || this.context.state === "closed") {
         this.context = new Context({ latencyHint: "playback" });
       }
+      if (!this.output) {
+        this.output = document.createElement("audio");
+        this.output.setAttribute("playsinline", "");
+        this.output.autoplay = true;
+        this.output.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+        document.body.append(this.output);
+      }
       if (!this.sink || this.sink.context !== this.context) {
         this.sink = this.context.createGain();
         this.sink.gain.value = 1;
-        this.sink.connect(this.context.destination);
+        const stream = this.context.createMediaStreamDestination();
+        this.sink.connect(stream);
+        this.liveStream = stream.stream;
       }
-      if (this.context.state !== "running") this.context.resume();
-      unlockSpeaker();
+      const resume = () => {
+        if (this.context.state !== "running") this.context.resume();
+      };
+      Promise.resolve(this.settled).then(resume, resume);
+      this.output.src = "";
+      this.output.srcObject = this.liveStream;
+      this.output.volume = this.level();
+      const pending = this.output.play();
+      if (pending && typeof pending.catch === "function") pending.catch(() => {
+      });
     }
     async play(score2, fromSeconds = 0) {
       this.stop(false);
@@ -3475,8 +3495,9 @@ ${xml}
       this.blocked = false;
       this.voiced = 0;
       this.score = score2;
+      this.fromSeconds = fromSeconds;
       this.prepare();
-      if (!this.context) return;
+      if (!this.context || !this.output) return;
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
         this.timeline = buildTimeline(score2);
@@ -3487,30 +3508,114 @@ ${xml}
       this.unit = 60 / tempo / 96;
       this.total = this.timeline.total * this.unit;
       if (!(this.total > 0) || !Number.isFinite(this.total)) return;
-      this.master = this.context.createGain();
-      this.master.connect(this.sink);
-      const level = Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
-      this.master.gain.value = level;
+      const level = this.level();
       if (level <= 1e-3) {
-        this.blocked = false;
         this.muted = true;
         return;
       }
       this.muted = false;
       if (this.generation !== generation) return;
-      const now = this.context.currentTime + 0.05;
-      this.origin = now - fromSeconds;
+      this.master = this.context.createGain();
+      this.master.connect(this.sink);
+      this.master.gain.value = 1;
+      this.origin = this.context.currentTime + 0.05 - fromSeconds;
       this.state = "playing";
+      this.mode = "live";
       this.schedule(fromSeconds);
       if (!this.voiced) {
         this.stop(false);
         return;
       }
+      this.armEnd();
       this.tick();
-      const remaining = Math.max(0, this.total - fromSeconds);
+      try {
+        const buffer = await this.renderPiece(fromSeconds);
+        if (this.generation !== generation || this.state !== "playing") return;
+        const heard = Math.max(0, this.context.currentTime - this.origin - fromSeconds);
+        await this.useFile(buffer, fromSeconds, heard, generation);
+      } catch {
+      }
+      this.blocked = Boolean(this.output.paused) && this.context.state !== "running";
+    }
+    async renderPiece(fromSeconds) {
+      const seconds = Math.min(900, Math.max(0.2, this.total - fromSeconds + 0.5));
+      const rate = 44100;
+      const offline = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+      const master = offline.createGain();
+      master.gain.value = 1;
+      master.connect(offline.destination);
+      const previous = {
+        context: this.context,
+        master: this.master,
+        origin: this.origin,
+        voiced: this.voiced
+      };
+      this.context = offline;
+      this.master = master;
+      this.origin = 0.03 - fromSeconds;
+      try {
+        this.schedule(fromSeconds);
+        return await offline.startRendering();
+      } finally {
+        this.context = previous.context;
+        this.master = previous.master;
+        this.origin = previous.origin;
+        this.voiced = previous.voiced;
+      }
+    }
+    async useFile(buffer, fromSeconds, fileTime, generation) {
+      const url = URL.createObjectURL(new Blob([wavBytes(buffer)], { type: "audio/wav" }));
+      const output = this.output;
+      const stream = output.srcObject;
+      output.onended = null;
+      output.srcObject = null;
+      output.src = url;
+      try {
+        await new Promise((resolve, reject) => {
+          output.addEventListener("loadedmetadata", () => resolve(), { once: true });
+          output.addEventListener("error", () => reject(new Error("audio")), { once: true });
+        });
+        if (this.generation !== generation || this.state !== "playing") {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        const startAt = Math.min(Math.max(0, fileTime), Math.max(0, buffer.duration - 0.05));
+        output.currentTime = startAt;
+        output.loop = Boolean(this.score?.loop) && fromSeconds === 0;
+        output.volume = this.level();
+        await output.play();
+      } catch {
+        URL.revokeObjectURL(url);
+        output.src = "";
+        output.srcObject = stream;
+        const pending = output.play();
+        if (pending && typeof pending.catch === "function") pending.catch(() => {
+        });
+        return;
+      }
+      if (this.clipUrl) URL.revokeObjectURL(this.clipUrl);
+      this.clipUrl = url;
+      this.mode = "file";
+      this.fromSeconds = fromSeconds;
+      window.clearTimeout(this.timer);
+      output.onended = () => {
+        if (this.mode === "file" && !output.loop) this.stop(true);
+      };
+      if (this.master) {
+        try {
+          this.master.disconnect();
+        } catch {
+        }
+        this.master.gain.value = 0;
+        this.master = null;
+      }
+    }
+    armEnd() {
+      const remaining = Math.max(0, this.total - this.fromSeconds);
       const delay = remaining * 1e3 + 80;
       if (Number.isFinite(delay) && delay > 0 && delay < 2147483647) {
         this.timer = window.setTimeout(() => {
+          if (this.mode === "file") return;
           if (this.score?.loop) {
             this.play(this.score, 0);
             return;
@@ -3518,13 +3623,6 @@ ${xml}
           this.stop(true);
         }, delay);
       }
-      if (this.context.state !== "running") {
-        try {
-          await this.context.resume();
-        } catch {
-        }
-      }
-      this.blocked = this.context.state !== "running";
     }
     schedule(fromSeconds) {
       const { context } = this;
@@ -3608,8 +3706,8 @@ ${xml}
       }
     }
     tick() {
-      if (this.state !== "playing" || !this.context) return;
-      const seconds = this.context.currentTime - this.origin;
+      if (this.state !== "playing" || !this.timeline) return;
+      const seconds = this.mode === "file" && this.output ? this.fromSeconds + this.output.currentTime : this.context.currentTime - this.origin;
       const active = [];
       const midis = [];
       for (const item of this.timeline.items) {
@@ -3630,22 +3728,41 @@ ${xml}
       this.frame = window.requestAnimationFrame(() => this.tick());
     }
     async pause() {
-      if (this.state !== "playing" || !this.context) return;
-      this.pausedAt = Math.max(0, this.context.currentTime - this.origin);
-      await this.context.suspend();
+      if (this.state !== "playing") return;
+      this.pausedAt = this.mode === "file" && this.output ? this.fromSeconds + this.output.currentTime : Math.max(0, this.context.currentTime - this.origin);
+      this.output?.pause();
+      if (this.mode !== "file" && this.context?.state === "running") this.settled = this.context.suspend();
       this.state = "paused";
       window.clearTimeout(this.timer);
       window.cancelAnimationFrame(this.frame);
     }
     async resume() {
+      if (this.state === "paused" && this.mode === "file" && this.output?.src) {
+        this.state = "playing";
+        this.tick();
+        const pending = this.output.play();
+        if (pending && typeof pending.then === "function") {
+          try {
+            await pending;
+          } catch {
+            this.blocked = true;
+          }
+        }
+        return;
+      }
       if (this.state !== "paused") return this.play(this.score, 0);
+      const at = this.pausedAt;
       this.stop(false);
-      return this.play(this.score, this.pausedAt);
+      return this.play(this.score, at);
     }
     stop(notify = true) {
       this.generation = (this.generation || 0) + 1;
       window.clearTimeout(this.timer);
       window.cancelAnimationFrame(this.frame);
+      if (this.output) {
+        this.output.onended = null;
+        this.output.pause();
+      }
       if (this.master) {
         try {
           this.master.disconnect();
@@ -3654,51 +3771,46 @@ ${xml}
         this.master.gain.value = 0;
       }
       this.master = null;
+      if (this.context?.state === "running") this.settled = this.context.suspend();
+      this.mode = null;
       this.state = "stopped";
       this.timeline = null;
       if (notify) this.onstop();
     }
   };
-  var sessionKeeper = null;
-  function silentWav() {
-    const samples = 800;
-    const buffer = new Uint8Array(44 + samples);
-    const view = new DataView(buffer.buffer);
-    const write2 = (offset, text2) => {
-      for (let index = 0; index < text2.length; index += 1) buffer[offset + index] = text2.charCodeAt(index);
+  function wavBytes(buffer) {
+    const channels = buffer.numberOfChannels;
+    const rate = buffer.sampleRate;
+    const length = buffer.length;
+    const bytes = new ArrayBuffer(44 + length * channels * 2);
+    const view = new DataView(bytes);
+    const write2 = (offset2, text2) => {
+      for (let index = 0; index < text2.length; index += 1) view.setUint8(offset2 + index, text2.charCodeAt(index));
     };
     write2(0, "RIFF");
-    view.setUint32(4, 36 + samples, true);
+    view.setUint32(4, 36 + length * channels * 2, true);
     write2(8, "WAVE");
     write2(12, "fmt ");
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, 8e3, true);
-    view.setUint32(28, 8e3, true);
-    view.setUint16(32, 1, true);
-    view.setUint16(34, 8, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
     write2(36, "data");
-    view.setUint32(40, samples, true);
-    buffer.fill(128, 44);
-    return buffer;
-  }
-  function unlockSpeaker() {
-    try {
-      if (!sessionKeeper) {
-        sessionKeeper = document.createElement("audio");
-        sessionKeeper.setAttribute("playsinline", "");
-        sessionKeeper.loop = true;
-        sessionKeeper.volume = 0.01;
-        sessionKeeper.src = URL.createObjectURL(new Blob([silentWav()], { type: "audio/wav" }));
-        sessionKeeper.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
-        document.body.append(sessionKeeper);
+    view.setUint32(40, length * channels * 2, true);
+    const data = [];
+    for (let channel = 0; channel < channels; channel += 1) data.push(buffer.getChannelData(channel));
+    let offset = 44;
+    for (let index = 0; index < length; index += 1) {
+      for (let channel = 0; channel < channels; channel += 1) {
+        const sample = Math.max(-1, Math.min(1, data[channel][index] || 0));
+        view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
+        offset += 2;
       }
-      const pending = sessionKeeper.play();
-      if (pending && typeof pending.catch === "function") pending.catch(() => {
-      });
-    } catch {
     }
+    return new Uint8Array(bytes);
   }
   function soundingFrequency(ctx, pitch, keySignature) {
     if (!pitch || typeof pitch !== "object" || !pitch.step) return null;
@@ -33516,6 +33628,7 @@ ${xml}
   volumeEl.addEventListener("input", () => {
     player.volume = Number(volumeEl.value);
     if (player.master) player.master.gain.value = player.volume;
+    if (player.output) player.output.volume = Math.min(1, Math.max(0, player.volume));
   });
   clefEl.addEventListener("change", () => {
     const stave = currentStave();

@@ -229,6 +229,7 @@ loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); m
 volumeEl.addEventListener("input", () => {
   player.volume = Number(volumeEl.value);
   if (player.master) player.master.gain.value = player.volume;
+  if (player.output) player.output.volume = Math.min(1, Math.max(0, player.volume));
 });
 clefEl.addEventListener("change", () => {
   const stave = currentStave();
