@@ -3109,23 +3109,25 @@ ${xref}
     param.setValueAtTime(numeric, at);
   }
   function env(gain, when, peak, attack, hold, release) {
+    const param = gain.gain;
+    const crest = Math.max(0.08, Number.isFinite(peak) ? Math.min(0.9, Math.abs(peak)) : 0.2);
+    const body = Math.max(0.05, crest * (Number.isFinite(hold) ? Math.min(1, Math.abs(hold)) : 0.6));
+    param.value = crest;
     if (!Number.isFinite(when)) return;
     const start = Math.max(0, when);
-    const crest = Math.max(2e-4, Number.isFinite(peak) ? Math.abs(peak) : 2e-4);
-    const span = Math.max(0.05, Number.isFinite(release) ? release : 0.05);
-    const attackLen = Math.min(Math.max(0.012, Number(attack) || 0.012), Math.max(0.02, span * 0.28));
-    const attackEnd = start + attackLen;
-    const releaseAt = start + Math.max(attackLen + 0.02, span * 0.9);
-    const end = Math.max(releaseAt + 0.02, start + span);
-    const body = Math.max(2e-4, crest * (Number.isFinite(hold) ? Math.abs(hold) : 0.5));
-    const param = gain.gain;
-    param.cancelScheduledValues(start);
-    scheduledAt.set(param, start);
-    param.setValueAtTime(1e-4, start);
-    param.exponentialRampToValueAtTime(crest, attackEnd);
-    if (releaseAt > attackEnd + 0.01) param.exponentialRampToValueAtTime(body, releaseAt);
-    param.exponentialRampToValueAtTime(1e-4, end);
-    scheduledAt.set(param, end);
+    const span = Math.max(0.12, Number.isFinite(release) ? release : 0.2);
+    const attackEnd = start + Math.max(0.015, Math.min(0.08, Number(attack) || 0.02));
+    const releaseAt = Math.max(attackEnd + 0.03, start + span * 0.78);
+    const end = releaseAt + Math.max(0.05, span * 0.18);
+    try {
+      param.cancelScheduledValues(start);
+      param.setValueAtTime(crest, start);
+      param.linearRampToValueAtTime(body, releaseAt);
+      param.linearRampToValueAtTime(1e-3, end);
+      scheduledAt.set(param, end);
+    } catch {
+      param.value = crest;
+    }
   }
   function audibleFrequency(ctx, freq) {
     if (!Number.isFinite(freq) || freq <= 0) return null;
@@ -3405,12 +3407,42 @@ ${xref}
       this.onstop = () => {
       };
     }
+    prepare() {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) {
+        this.blocked = true;
+        return;
+      }
+      if (!this.context || this.context.state === "closed") {
+        this.context = new Context();
+      }
+      if (!this.sink || this.sink.context !== this.context) {
+        this.sink = this.context.createGain();
+        this.sink.gain.value = 1;
+        this.speaker = openSpeaker(this.context, this.sink);
+        if (!this.speaker) this.sink.connect(this.context.destination);
+      }
+      if (this.context.state !== "running") this.context.resume();
+      if (this.speaker) {
+        const pending = this.speaker.play();
+        if (pending && typeof pending.catch === "function") {
+          pending.catch(() => {
+            try {
+              this.sink.connect(this.context.destination);
+            } catch {
+            }
+          });
+        }
+      }
+    }
     async play(score2, fromSeconds = 0) {
       this.stop(false);
       const generation = this.generation;
       this.blocked = false;
       this.voiced = 0;
       this.score = score2;
+      this.prepare();
+      if (!this.context) return;
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
         this.timeline = buildTimeline(score2);
@@ -3421,28 +3453,18 @@ ${xref}
       this.unit = 60 / tempo / 96;
       this.total = this.timeline.total * this.unit;
       if (!(this.total > 0) || !Number.isFinite(this.total)) return;
-      if (!this.context || this.context.state === "closed") {
-        try {
-          const Context = window.AudioContext || window.webkitAudioContext;
-          if (!Context) throw new Error("audio");
-          this.context = new Context();
-        } catch {
-          this.blocked = true;
-          return;
-        }
-      }
       this.master = this.context.createGain();
-      this.master.connect(this.context.destination);
-      this.master.gain.value = this.volume ?? 0.9;
-      if (this.context.state !== "running") {
-        try {
-          await this.context.resume();
-        } catch {
-        }
+      this.master.connect(this.sink);
+      const level = Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
+      this.master.gain.value = level;
+      if (level <= 1e-3) {
+        this.blocked = false;
+        this.muted = true;
+        return;
       }
+      this.muted = false;
       if (this.generation !== generation) return;
-      this.blocked = this.context.state !== "running";
-      const now = this.context.currentTime + 0.06;
+      const now = this.context.currentTime + 0.05;
       this.origin = now - fromSeconds;
       this.state = "playing";
       this.schedule(fromSeconds);
@@ -3452,13 +3474,28 @@ ${xref}
       }
       this.tick();
       const remaining = Math.max(0, this.total - fromSeconds);
-      this.timer = window.setTimeout(() => {
-        if (this.score?.loop) {
-          this.play(this.score, 0);
-          return;
+      const delay = remaining * 1e3 + 80;
+      if (Number.isFinite(delay) && delay > 0 && delay < 2147483647) {
+        this.timer = window.setTimeout(() => {
+          if (this.score?.loop) {
+            this.play(this.score, 0);
+            return;
+          }
+          this.stop(true);
+        }, delay);
+      }
+      if (this.context.state !== "running") {
+        try {
+          await this.context.resume();
+        } catch {
         }
-        this.stop(true);
-      }, remaining * 1e3 + 40);
+      }
+      if (this.speaker) {
+        const pending = this.speaker.play();
+        if (pending && typeof pending.catch === "function") pending.catch(() => {
+        });
+      }
+      this.blocked = this.context.state !== "running" && this.speaker?.paused !== false;
     }
     schedule(fromSeconds) {
       const { context } = this;
@@ -3593,6 +3630,27 @@ ${xref}
       if (notify) this.onstop();
     }
   };
+  function openSpeaker(ctx, sink) {
+    try {
+      if (typeof ctx.createMediaStreamDestination !== "function") return null;
+      const stream = ctx.createMediaStreamDestination();
+      sink.connect(stream);
+      const audio = document.createElement("audio");
+      audio.setAttribute("playsinline", "");
+      audio.autoplay = true;
+      audio.volume = 1;
+      audio.srcObject = stream.stream;
+      audio.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+      document.body.append(audio);
+      return audio;
+    } catch {
+      try {
+        sink.connect(ctx.destination);
+      } catch {
+      }
+      return null;
+    }
+  }
   function soundingFrequency(ctx, pitch, keySignature) {
     if (!pitch || typeof pitch !== "object" || !pitch.step) return null;
     try {
@@ -35201,18 +35259,18 @@ ${xref}
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
   }
-  document.querySelector("#play").addEventListener("click", async () => {
+  document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
-    try {
-      if (player.state === "paused") await player.resume();
-      else await player.play(score, 0);
-    } catch {
+    player.prepare();
+    const job = player.state === "paused" ? player.resume() : player.play(score, 0);
+    Promise.resolve(job).then(() => {
+      if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";
+      else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+      else if (player.state !== "playing") statusEl.textContent = "Aucune note \xE0 jouer.";
+      else statusEl.textContent = "Lecture\u2026";
+    }).catch(() => {
       statusEl.textContent = "Lecture impossible.";
-      return;
-    }
-    if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
-    else if (player.state !== "playing") statusEl.textContent = "Aucune note \xE0 jouer.";
-    else statusEl.textContent = "Lecture\u2026";
+    });
   });
   document.querySelector("#pause").addEventListener("click", () => {
     if (allows("ecouter")) player.pause();
