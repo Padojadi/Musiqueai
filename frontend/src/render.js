@@ -309,10 +309,22 @@ export function renderScore(container, score, options = {}) {
       const nextOnSystem = offset + 1 < count ? score.measures[measureIndex + 1] : null;
       const x = left + offset * slot;
       const staveWidth = offset === count - 1 ? right - x : slot;
+      const passage = options.passage;
+      const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
         const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
+        if (inPassage) {
+          const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          wash.setAttribute("data-passage", "1");
+          wash.setAttribute("x", String(x));
+          wash.setAttribute("y", String(y + 28));
+          wash.setAttribute("width", String(Math.max(8, staveWidth)));
+          wash.setAttribute("height", "64");
+          wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
+          context.svg.insertBefore(wash, context.svg.firstChild);
+        }
         const stave = new Stave(x, y, staveWidth);
         stave.setConfigForLines(HIDDEN_STAFF.map((line) => ({ ...line })));
         if (offset === 0) {

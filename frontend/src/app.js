@@ -10,6 +10,7 @@ import {
   addPart,
   insertMeasures,
   addStave,
+  capturePassage,
   combineVoices,
   cloneEvents,
   cloneScore,
@@ -19,6 +20,7 @@ import {
   deleteEvent,
   deleteEvents,
   deleteMeasure,
+  deleteMeasures,
   exportAbc,
   exportMusicXml,
   findLocation,
@@ -27,6 +29,7 @@ import {
   insertEvents,
   isScore,
   makeEvent,
+  pastePassage,
   reflowFrom,
   neighborNote,
   noteIndexBefore,
@@ -96,7 +99,7 @@ let staveId = null;
 let selectedId = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
-let clipboard = [];
+let clipboard = null;
 let suppressScoreClick = false;
 let hits = [];
 let menuMeasure = 0;
@@ -463,6 +466,7 @@ function draw() {
       selectedIds,
       cursor: { ...cursor, staveId },
       width: scoreEl.clientWidth,
+      passage: measureSpan(),
     });
   } catch (error) {
     statusEl.textContent = "Portée illisible.";
@@ -471,7 +475,16 @@ function draw() {
   }
   paintPiano();
   markButtons();
-  statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : "";
+  statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+}
+
+function passageLabel() {
+  const span = measureSpan();
+  if (!span) return "";
+  const count = span.to - span.from + 1;
+  return count > 1
+    ? `Mesures ${span.from + 1} à ${span.to + 1}, toutes les portées.`
+    : `Mesure ${span.from + 1}, toutes les portées.`;
 }
 
 async function toggleMic() {
@@ -708,6 +721,7 @@ function writingMenu() {
       ],
     },
     { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+    { label: "Toutes les portées", run: () => selectAllStaves() },
     { label: "Copier", run: () => copySelection() },
     { label: "Coller", run: () => pasteSelection() },
     { label: "Effacer", run: () => removeSelected() },
@@ -865,6 +879,7 @@ function onClick(event) {
     draw();
     return;
   }
+  if (cmd === "all-staves") return selectAllStaves();
   if (cmd === "copy") return copySelection();
   if (cmd === "paste") return pasteSelection();
   if (cmd === "delete") return removeSelected();
@@ -938,6 +953,7 @@ function onKey(event) {
   }
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     const command = event.key.toLowerCase();
+    if (command === "a" && event.shiftKey) { event.preventDefault(); selectAllStaves(); return; }
     if (command === "a") { event.preventDefault(); selectAll(); return; }
     if (command === "c") { event.preventDefault(); copySelection(); return; }
     if (command === "x") { event.preventDefault(); copySelection(); removeSelected(); return; }
@@ -1047,6 +1063,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
   let at = measureIndex === null
     ? Math.min(cursor.eventIndex, (score.measures[measure]?.events[targetStave] || []).length)
     : eventIndex;
+  if (selection?.allStaves) selection = null;
   const replacing = measureIndex === null ? selectedNotes() : [];
   if (replacing.length) {
     measure = replacing[0].measureIndex;
@@ -1356,6 +1373,20 @@ function patchSelected(field, value) {
 }
 
 function removeSelected() {
+  if (selection?.allStaves) {
+    const span = measureSpan();
+    if (!span) return;
+    player.stop(false);
+    commit();
+    const at = deleteMeasures(score, span.from, span.to);
+    cursor = { measureIndex: Math.min(at, score.measures.length - 1), eventIndex: 0 };
+    selection = null;
+    selectedId = null;
+    remember();
+    draw();
+    statusEl.textContent = "Passage effacé.";
+    return;
+  }
   const notes = selectedNotes();
   if (notes.length) {
     player.stop(false);
@@ -1379,8 +1410,28 @@ function removeSelected() {
   draw();
 }
 
+function measureSpan(current = selection) {
+  if (!current?.allStaves || !score?.measures.length) return null;
+  const last = score.measures.length - 1;
+  const from = Math.max(0, Math.min(current.anchorMeasure, current.focusMeasure, last));
+  const to = Math.max(0, Math.min(Math.max(current.anchorMeasure, current.focusMeasure), last));
+  return { from, to };
+}
+
+function passageNotes() {
+  const span = measureSpan();
+  if (!span) return [];
+  const notes = [];
+  for (const stave of score.staves) {
+    for (const note of staveNotes(score, stave.id)) {
+      if (note.measureIndex >= span.from && note.measureIndex <= span.to) notes.push(note);
+    }
+  }
+  return notes;
+}
+
 function selectedNotes() {
-  if (!selection || selection.staveId !== staveId) return [];
+  if (!selection || selection.allStaves || selection.staveId !== staveId) return [];
   const notes = staveNotes(score, selection.staveId);
   const from = Math.min(selection.anchorIndex, selection.focusIndex);
   const to = Math.max(selection.anchorIndex, selection.focusIndex);
@@ -1389,18 +1440,52 @@ function selectedNotes() {
 }
 
 function selectionIds() {
-  return new Set(selectedNotes().map((note) => note.event.id));
+  const notes = selection?.allStaves ? passageNotes() : selectedNotes();
+  return new Set(notes.map((note) => note.event.id));
 }
 
 function copySelection() {
+  if (selection?.allStaves) {
+    const span = measureSpan();
+    if (!span) return;
+    clipboard = capturePassage(score, span.from, span.to);
+    const count = span.to - span.from + 1;
+    statusEl.textContent = count > 1
+      ? `${count} mesures copiées, toutes les portées.`
+      : "Mesure copiée, toutes les portées.";
+    return;
+  }
   const notes = selectedNotes();
   const source = notes.length ? notes.map((note) => note.event) : (selected()?.event ? [selected().event] : []);
   if (!source.length) return;
-  clipboard = cloneEvents(source);
+  clipboard = { kind: "notes", events: cloneEvents(source) };
+  statusEl.textContent = source.length > 1 ? `${source.length} notes copiées.` : "Note copiée.";
 }
 
 function pasteSelection() {
-  if (!clipboard.length || !score) return;
+  if (!score || !clipboard) return;
+  if (clipboard.kind === "passage") {
+    commit();
+    const at = selection?.allStaves ? measureSpan().to + 1 : cursor.measureIndex;
+    const placed = pastePassage(score, at, clipboard);
+    if (!placed) return;
+    selection = {
+      allStaves: true,
+      staveId,
+      anchorMeasure: placed.at,
+      focusMeasure: placed.at + placed.count - 1,
+    };
+    cursor = { measureIndex: selection.focusMeasure, eventIndex: 0 };
+    selectedId = null;
+    remember();
+    draw();
+    statusEl.textContent = placed.count > 1
+      ? `${placed.count} mesures collées sur toutes les portées.`
+      : "Mesure collée sur toutes les portées.";
+    return;
+  }
+  const events = clipboard.kind === "notes" ? clipboard.events : [];
+  if (!events.length) return;
   commit();
   let measure = cursor.measureIndex;
   let at = cursor.eventIndex;
@@ -1413,7 +1498,7 @@ function pasteSelection() {
     selection = null;
   }
   const list = score.measures[measure]?.events[staveId] || [];
-  const ids = insertEvents(score, staveId, measure, Math.min(at, list.length), clipboard);
+  const ids = insertEvents(score, staveId, measure, Math.min(at, list.length), events);
   const placed = staveNotes(score, staveId);
   const indexes = ids.map((id) => placed.findIndex((note) => note.event.id === id)).filter((index) => index >= 0);
   if (indexes.length) {
@@ -1434,7 +1519,32 @@ function selectAll() {
   draw();
 }
 
+function selectAllStaves() {
+  let anchor = cursor.measureIndex;
+  let focus = cursor.measureIndex;
+  if (selection?.allStaves) {
+    anchor = selection.anchorMeasure;
+    focus = selection.focusMeasure;
+  } else if (selection) {
+    const notes = selectedNotes();
+    if (notes.length) {
+      anchor = notes[0].measureIndex;
+      focus = notes[notes.length - 1].measureIndex;
+    }
+  }
+  selection = { allStaves: true, staveId, anchorMeasure: anchor, focusMeasure: focus };
+  cursor = { measureIndex: Math.max(anchor, focus), eventIndex: 0 };
+  draw();
+}
+
 function extendSelection(direction) {
+  if (selection?.allStaves) {
+    const next = selection.focusMeasure + direction;
+    if (next < 0 || next >= score.measures.length) return;
+    selection = { ...selection, focusMeasure: next };
+    cursor = { measureIndex: next, eventIndex: 0 };
+    return;
+  }
   const notes = staveNotes(score, staveId);
   if (!notes.length) return;
   if (!selection || selection.staveId !== staveId) {
@@ -1497,6 +1607,7 @@ function onPointerDown(event) {
   drag = {
     staveId: hit.staveId,
     index: indexFromHit(hit, point.x),
+    measureIndex: hit.measureIndex,
     x: event.clientX,
     y: event.clientY,
     moved: false,
@@ -1509,7 +1620,18 @@ function onPointerMove(event) {
   const point = pointerPoint(event);
   if (!point) return;
   const hit = hitAt(hits, point.x, point.y);
-  if (!hit || hit.staveId !== drag.staveId || drag.index < 0) return;
+  if (!hit) return;
+  if (hit.staveId !== drag.staveId) {
+    drag.moved = true;
+    const from = Math.min(drag.measureIndex, hit.measureIndex);
+    const to = Math.max(drag.measureIndex, hit.measureIndex);
+    staveId = drag.staveId;
+    selection = { allStaves: true, staveId: drag.staveId, anchorMeasure: from, focusMeasure: to };
+    cursor = { measureIndex: to, eventIndex: 0 };
+    draw();
+    return;
+  }
+  if (drag.index < 0) return;
   drag.moved = true;
   const focusIndex = indexFromHit(hit, point.x);
   if (focusIndex < 0) return;
@@ -1555,6 +1677,15 @@ function moveCursor(direction, extend = false) {
     draw();
     scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     return;
+  }
+  if (selection?.allStaves) {
+    const span = measureSpan();
+    selection = null;
+    selectedId = null;
+    cursor = {
+      measureIndex: direction > 0 ? span.to : span.from,
+      eventIndex: direction > 0 ? (score.measures[span.to].events[staveId] || []).length : 0,
+    };
   }
   const notes = staveNotes(score, staveId);
   let current = -1;
@@ -1666,6 +1797,11 @@ function redo() {
 
 function restoreCursor() {
   if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
+  if (selection?.allStaves) {
+    const last = score.measures.length - 1;
+    selection.anchorMeasure = Math.max(0, Math.min(selection.anchorMeasure, last));
+    selection.focusMeasure = Math.max(0, Math.min(selection.focusMeasure, last));
+  }
   if (selectedId && !findLocation(score, selectedId)) selectedId = null;
   clampCursor();
   remember();
@@ -1740,6 +1876,7 @@ function markButtons() {
   document.querySelector("[data-cmd='tuplet']")?.setAttribute("aria-pressed", String(Boolean(tuplet)));
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
   document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
+  document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
 }

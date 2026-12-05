@@ -474,6 +474,57 @@ export function insertMeasures(score, index, count = 1) {
   return at;
 }
 
+/** Mesures entières, toutes les portées, prêtes à être recollées plus loin. */
+export function capturePassage(score, from, to) {
+  const start = Math.max(0, Math.min(from, to));
+  const end = Math.min(score.measures.length - 1, Math.max(from, to));
+  if (end < start) return { kind: "passage", measures: [] };
+  return {
+    kind: "passage",
+    measures: score.measures.slice(start, end + 1).map((measure) => ({
+      startRepeat: measure.startRepeat,
+      endRepeat: measure.endRepeat,
+      endBar: measure.endBar,
+      volta: measure.volta,
+      events: Object.fromEntries(score.staves.map((stave) => [
+        stave.id,
+        (measure.events[stave.id] || []).map((event) => makeEvent(event)),
+      ])),
+    })),
+  };
+}
+
+/** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
+export function pastePassage(score, measureIndex, passage) {
+  if (!passage?.measures?.length) return null;
+  const at = insertMeasures(score, measureIndex, passage.measures.length);
+  passage.measures.forEach((source, offset) => {
+    const measure = score.measures[at + offset];
+    measure.startRepeat = Boolean(source.startRepeat);
+    measure.endRepeat = Boolean(source.endRepeat);
+    measure.endBar = source.endBar || "single";
+    measure.volta = source.volta ?? null;
+    for (const stave of score.staves) {
+      const events = source.events?.[stave.id];
+      if (!events?.length) continue;
+      measure.events[stave.id] = cloneEvents(events);
+    }
+  });
+  return { at, count: passage.measures.length };
+}
+
+export function deleteMeasures(score, from, to) {
+  const start = Math.max(0, Math.min(from, to, score.measures.length - 1));
+  const end = Math.max(0, Math.min(Math.max(from, to), score.measures.length - 1));
+  const count = end - start + 1;
+  if (count >= score.measures.length) {
+    score.measures.splice(0, score.measures.length, blankMeasure(score));
+    return 0;
+  }
+  score.measures.splice(start, count);
+  return start;
+}
+
 export function deleteMeasure(score, measureIndex) {
   if (score.measures.length < 2) return;
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
