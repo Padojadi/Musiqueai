@@ -39,6 +39,7 @@ import {
   togglePitch,
   uid,
 } from "./score.js";
+import { SINGER_ORDER, SINGERS } from "./voice.js";
 import {
   ARTICULATIONS,
   CLEFS,
@@ -70,6 +71,7 @@ const composerEl = document.querySelector("#composer");
 const arrangerEl = document.querySelector("#arranger");
 const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
+const choirEl = document.querySelector("#choir");
 const metronomeEl = document.querySelector("#metronome");
 const loopEl = document.querySelector("#loop");
 const volumeEl = document.querySelector("#volume");
@@ -153,7 +155,28 @@ tempoEl.addEventListener("change", () => {
 instrumentEl.addEventListener("change", () => {
   if (!allows("instruments")) return;
   score.playbackInstrument = instrumentEl.value;
+  if (SINGERS[score.playbackInstrument]) {
+    score.singers = [score.playbackInstrument];
+    score.playbackInstrument = "";
+    instrumentEl.value = "";
+  }
   player.stop(false);
+  paintSingers();
+  remember();
+});
+choirEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-singer]");
+  if (!button || !score || !allows("instruments")) return;
+  const chosen = new Set(score.singers || []);
+  if (button.dataset.singer === "all") {
+    if (chosen.size === SINGER_ORDER.length) chosen.clear();
+    else SINGER_ORDER.forEach((id) => chosen.add(id));
+  } else if (chosen.has(button.dataset.singer)) chosen.delete(button.dataset.singer);
+  else chosen.add(button.dataset.singer);
+  score.singers = SINGER_ORDER.filter((id) => chosen.has(id));
+  if (SINGERS[score.playbackInstrument]) score.playbackInstrument = "";
+  player.stop(false);
+  paintSingers();
   remember();
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
@@ -351,8 +374,13 @@ function syncForm() {
   setControl(composerEl, score.composer || "");
   setControl(arrangerEl, score.arranger || "");
   setControl(tempoEl, String(score.tempo));
+  if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
+    score.singers = [score.playbackInstrument];
+    score.playbackInstrument = "";
+  }
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+  paintSingers();
   lyricEl.hidden = !score.showLyrics;
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
@@ -1096,6 +1124,14 @@ function toggleVolta(value) {
   draw();
 }
 
+function paintSingers() {
+  const chosen = new Set(score?.singers || []);
+  choirEl.querySelectorAll("[data-singer]").forEach((button) => {
+    const on = button.dataset.singer === "all" ? chosen.size === SINGER_ORDER.length : chosen.has(button.dataset.singer);
+    button.setAttribute("aria-pressed", String(on));
+  });
+}
+
 function fillInstruments() {
   instrumentEl.replaceChildren();
   const auto = document.createElement("option");
@@ -1103,6 +1139,7 @@ function fillInstruments() {
   auto.textContent = "Chaque portée";
   instrumentEl.append(auto);
   for (const [id, label] of INSTRUMENT_GROUPS) {
+    if (id === "singers") continue;
     const group = document.createElement("optgroup");
     group.label = label;
     for (const item of INSTRUMENTS.filter((instrument) => instrument.group === id)) {

@@ -241,14 +241,442 @@
     return payload;
   }
 
+  // src/pronounce.js
+  var VOWEL = {
+    a: "a",
+    \u00E0: "a",
+    \u00E1: "a",
+    \u00E2: "a",
+    \u00E4: "a",
+    \u00E3: "a",
+    \u00E5: "o",
+    \u0101: "a",
+    \u0103: "a",
+    \u0105: "a",
+    e: "e",
+    \u00E8: "e",
+    \u00E9: "e",
+    \u00EA: "e",
+    \u00EB: "e",
+    \u0113: "e",
+    \u0117: "e",
+    \u0119: "e",
+    i: "i",
+    \u00EC: "i",
+    \u00ED: "i",
+    \u00EE: "i",
+    \u00EF: "i",
+    \u012B: "i",
+    \u0131: "i",
+    o: "o",
+    \u00F2: "o",
+    \u00F3: "o",
+    \u00F4: "o",
+    \u00F6: "eu",
+    \u00F5: "o",
+    \u014D: "o",
+    u: "u",
+    \u00F9: "u",
+    \u00FA: "u",
+    \u00FB: "u",
+    \u00FC: "y",
+    \u016B: "u",
+    y: "i",
+    \u00FD: "i",
+    \u00FF: "i",
+    \u00E6: "e",
+    \u0153: "eu",
+    \u00F8: "eu"
+  };
+  var CONS = {
+    b: ["plosive", "b"],
+    c: ["plosive", "k"],
+    d: ["plosive", "d"],
+    f: ["fricative", "f"],
+    g: ["plosive", "g"],
+    h: ["fricative", "h"],
+    j: ["glide", "j"],
+    k: ["plosive", "k"],
+    l: ["liquid", "l"],
+    m: ["nasal", "m"],
+    n: ["nasal", "n"],
+    p: ["plosive", "p"],
+    q: ["plosive", "k"],
+    r: ["liquid", "r"],
+    s: ["fricative", "s"],
+    t: ["plosive", "t"],
+    v: ["fricative", "v"],
+    w: ["glide", "w"],
+    x: ["fricative", "s"],
+    z: ["fricative", "z"],
+    \u00E7: ["fricative", "s"],
+    \u00F1: ["nasal", "ny"],
+    \u00DF: ["fricative", "s"]
+  };
+  var DIGRAPH = [
+    ["tsch", ["affricate", "ch"]],
+    ["sch", ["fricative", "sh"]],
+    ["tch", ["affricate", "ch"]],
+    ["dge", ["affricate", "j"]],
+    ["ch", ["fricative", "sh"]],
+    ["sh", ["fricative", "sh"]],
+    ["th", ["fricative", "th"]],
+    ["ph", ["fricative", "f"]],
+    ["qu", ["plosive", "k"]],
+    ["ng", ["nasal", "ng"]],
+    ["gn", ["nasal", "ny"]],
+    ["ou", ["vowel", "ou"]],
+    ["eu", ["vowel", "eu"]],
+    ["au", ["vowel", "o"]],
+    ["oi", ["vowel", "a"]],
+    ["oo", ["vowel", "u"]],
+    ["ee", ["vowel", "i"]],
+    ["ei", ["vowel", "e"]],
+    ["ai", ["vowel", "e"]],
+    ["ie", ["vowel", "i"]]
+  ];
+  var CYR = {
+    \u0430: "a",
+    \u0435: "e",
+    \u0451: "o",
+    \u0438: "i",
+    \u043E: "o",
+    \u0443: "u",
+    \u044B: "y",
+    \u044D: "e",
+    \u044E: "u",
+    \u044F: "a",
+    \u0456: "i",
+    \u0457: "i",
+    \u0454: "e",
+    \u0491: "g"
+  };
+  var CYR_C = {
+    \u0431: ["plosive", "b"],
+    \u0432: ["fricative", "v"],
+    \u0433: ["plosive", "g"],
+    \u0434: ["plosive", "d"],
+    \u0436: ["fricative", "zh"],
+    \u0437: ["fricative", "z"],
+    \u0439: ["glide", "j"],
+    \u043A: ["plosive", "k"],
+    \u043B: ["liquid", "l"],
+    \u043C: ["nasal", "m"],
+    \u043D: ["nasal", "n"],
+    \u043F: ["plosive", "p"],
+    \u0440: ["liquid", "r"],
+    \u0441: ["fricative", "s"],
+    \u0442: ["plosive", "t"],
+    \u0444: ["fricative", "f"],
+    \u0445: ["fricative", "h"],
+    \u0446: ["affricate", "ts"],
+    \u0447: ["affricate", "ch"],
+    \u0448: ["fricative", "sh"],
+    \u0449: ["fricative", "sh"]
+  };
+  var GREEK_V = { \u03B1: "a", \u03B5: "e", \u03B7: "e", \u03B9: "i", \u03BF: "o", \u03C5: "i", \u03C9: "o" };
+  var GREEK_C = {
+    \u03B2: ["fricative", "v"],
+    \u03B3: ["plosive", "g"],
+    \u03B4: ["fricative", "d"],
+    \u03B6: ["fricative", "z"],
+    \u03B8: ["fricative", "th"],
+    \u03BA: ["plosive", "k"],
+    \u03BB: ["liquid", "l"],
+    \u03BC: ["nasal", "m"],
+    \u03BD: ["nasal", "n"],
+    \u03BE: ["plosive", "ks"],
+    \u03C0: ["plosive", "p"],
+    \u03C1: ["liquid", "r"],
+    \u03C3: ["fricative", "s"],
+    \u03C2: ["fricative", "s"],
+    \u03C4: ["plosive", "t"],
+    \u03C6: ["fricative", "f"],
+    \u03C7: ["fricative", "h"],
+    \u03C8: ["plosive", "ps"]
+  };
+  var HANGUL_L = ["g", "k", "n", "d", "t", "r", "m", "b", "p", "s", "s", "", "j", "j", "ch", "k", "t", "p", "h"];
+  var HANGUL_V = ["a", "e", "a", "e", "o", "e", "o", "e", "o", "a", "e", "e", "o", "u", "o", "e", "i", "u", "eu", "i", "i"];
+  var HANGUL_T = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "p", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "h"];
+  var KANA = {
+    \u3042: "a",
+    \u3044: "i",
+    \u3046: "u",
+    \u3048: "e",
+    \u304A: "o",
+    \u304B: "ka",
+    \u304D: "ki",
+    \u304F: "ku",
+    \u3051: "ke",
+    \u3053: "ko",
+    \u3055: "sa",
+    \u3057: "shi",
+    \u3059: "su",
+    \u305B: "se",
+    \u305D: "so",
+    \u305F: "ta",
+    \u3061: "chi",
+    \u3064: "tsu",
+    \u3066: "te",
+    \u3068: "to",
+    \u306A: "na",
+    \u306B: "ni",
+    \u306C: "nu",
+    \u306D: "ne",
+    \u306E: "no",
+    \u306F: "ha",
+    \u3072: "hi",
+    \u3075: "fu",
+    \u3078: "he",
+    \u307B: "ho",
+    \u307E: "ma",
+    \u307F: "mi",
+    \u3080: "mu",
+    \u3081: "me",
+    \u3082: "mo",
+    \u3084: "ya",
+    \u3086: "yu",
+    \u3088: "yo",
+    \u3089: "ra",
+    \u308A: "ri",
+    \u308B: "ru",
+    \u308C: "re",
+    \u308D: "ro",
+    \u308F: "wa",
+    \u3092: "o",
+    \u3093: "n",
+    \u304C: "ga",
+    \u304E: "gi",
+    \u3050: "gu",
+    \u3052: "ge",
+    \u3054: "go",
+    \u3056: "za",
+    \u3058: "ji",
+    \u305A: "zu",
+    \u305C: "ze",
+    \u305E: "zo",
+    \u3060: "da",
+    \u3062: "ji",
+    \u3065: "zu",
+    \u3067: "de",
+    \u3069: "do",
+    \u3070: "ba",
+    \u3073: "bi",
+    \u3076: "bu",
+    \u3079: "be",
+    \u307C: "bo",
+    \u3071: "pa",
+    \u3074: "pi",
+    \u3077: "pu",
+    \u307A: "pe",
+    \u307D: "po"
+  };
+  var SMALL_KANA = { \u3083: "ya", \u3085: "yu", \u3087: "yo", \u3041: "a", \u3043: "i", \u3045: "u", \u3047: "e", \u3049: "o" };
+  function phone(kind, id, vowel = "") {
+    return vowel ? { kind, vowel } : { kind, id };
+  }
+  function scriptOf(code) {
+    if (code >= 12352 && code <= 12543) return "kana";
+    if (code >= 44032 && code <= 55203) return "hangul";
+    if (code >= 1024 && code <= 1327) return "cyrillic";
+    if (code >= 880 && code <= 1023) return "greek";
+    if (code >= 1536 && code <= 1791 || code >= 1872 && code <= 1919) return "arabic";
+    if (code >= 1424 && code <= 1535) return "hebrew";
+    if (code >= 19968 && code <= 40959) return "han";
+    return "latin";
+  }
+  function takeLatin(text2, index, phones) {
+    const slice = text2.slice(index, index + 4).toLowerCase();
+    if (slice.startsWith("c") && "ei".includes(slice[1] || "") || slice[0] === "g" && "ei".includes(slice[1] || "")) {
+      const soft = slice[0] === "c" ? "ch" : "j";
+      phones.push(phone("affricate", soft));
+      if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
+      return 1;
+    }
+    for (const [letters, sound] of DIGRAPH) {
+      if (slice.startsWith(letters)) {
+        phones.push(sound[0] === "vowel" ? phone("vowel", "", sound[1]) : phone(sound[0], sound[1]));
+        return letters.length;
+      }
+    }
+    const char = slice[0];
+    if (char === "y" && VOWEL[slice[1]]) {
+      phones.push(phone("glide", "j"));
+      return 1;
+    }
+    if (VOWEL[char]) {
+      phones.push(phone("vowel", "", VOWEL[char]));
+      return 1;
+    }
+    if (CONS[char]) {
+      phones.push(phone(CONS[char][0], CONS[char][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function kanaReading(char, next) {
+    const base = char >= "\u30A1" && char <= "\u30F3" ? String.fromCodePoint(char.codePointAt(0) - 96) : char;
+    const small = next >= "\u30A1" && next <= "\u30F3" ? String.fromCodePoint(next.codePointAt(0) - 96) : next;
+    if (SMALL_KANA[small] && KANA[base] && KANA[base].length > 1) {
+      return { reading: KANA[base][0] + SMALL_KANA[small], size: 2 };
+    }
+    if (KANA[base]) return { reading: KANA[base], size: 1 };
+    if (base === "\u3063" || char === "\u30C3") return { reading: "", size: 1 };
+    return { reading: "a", size: 1 };
+  }
+  function addReading(reading, phones) {
+    let index = 0;
+    while (index < reading.length) {
+      const eaten = takeLatin(reading, index, phones);
+      index += Math.max(1, eaten);
+    }
+  }
+  var ARABIC_V = { "\u064E": "a", "\u064F": "u", "\u0650": "i", "\u064B": "a", "\u064C": "u", "\u064D": "i" };
+  var ARABIC_C = {
+    \u0628: "b",
+    \u062A: "t",
+    \u062B: "th",
+    \u062C: "j",
+    \u062D: "h",
+    \u062E: "h",
+    \u062F: "d",
+    \u0630: "z",
+    \u0631: "r",
+    \u0632: "z",
+    \u0633: "s",
+    \u0634: "sh",
+    \u0635: "s",
+    \u0636: "d",
+    \u0637: "t",
+    \u0638: "z",
+    \u0639: "a",
+    \u063A: "g",
+    \u0641: "f",
+    \u0642: "k",
+    \u0643: "k",
+    \u0644: "l",
+    \u0645: "m",
+    \u0646: "n",
+    \u0647: "h",
+    \u0648: "w",
+    \u064A: "j",
+    \u0621: "a",
+    \u0629: "h",
+    \u0649: "a",
+    \u0627: "a"
+  };
+  var HEBREW_V = { "\u05B7": "a", "\u05B8": "a", "\u05B4": "i", "\u05B5": "e", "\u05B6": "e", "\u05B9": "o", "\u05BB": "u", "\u05B0": "e" };
+  var HEBREW_C = {
+    \u05D0: "a",
+    \u05D1: "b",
+    \u05D2: "g",
+    \u05D3: "d",
+    \u05D4: "h",
+    \u05D6: "z",
+    \u05D7: "h",
+    \u05D8: "t",
+    \u05DB: "k",
+    \u05DA: "k",
+    \u05DC: "l",
+    \u05DE: "m",
+    \u05DD: "m",
+    \u05E0: "n",
+    \u05DF: "n",
+    \u05E1: "s",
+    \u05E2: "a",
+    \u05E4: "p",
+    \u05E3: "p",
+    \u05E6: "ts",
+    \u05E5: "ts",
+    \u05E7: "k",
+    \u05E8: "r",
+    \u05E9: "sh",
+    \u05EA: "t",
+    \u05D5: "o",
+    \u05D9: "i"
+  };
+  function takeAbjad(text2, index, phones, letters, vowels) {
+    const char = text2[index];
+    const mark = vowels[text2[index + 1]] || "";
+    const sound = letters[char];
+    if (!sound) return 1;
+    if ("aeiouy".includes(sound)) phones.push(phone("vowel", "", mark || sound));
+    else {
+      addReading(sound, phones);
+      phones.push(phone("vowel", "", mark || (sound === "w" ? "u" : sound === "j" ? "i" : "a")));
+    }
+    return mark ? 2 : 1;
+  }
+  function pronounce(text2) {
+    const raw = String(text2 || "").normalize("NFC");
+    const phones = [];
+    let index = 0;
+    while (index < raw.length) {
+      const code = raw.codePointAt(index);
+      const char = String.fromCodePoint(code);
+      const step = char.length;
+      const script = scriptOf(code);
+      if (script === "hangul") {
+        const slot = code - 44032;
+        const lead = HANGUL_L[Math.floor(slot / 588)] || "";
+        const vowel = HANGUL_V[Math.floor(slot % 588 / 28)] || "a";
+        const tail = HANGUL_T[slot % 28] || "";
+        if (lead) addReading(lead, phones);
+        phones.push(phone("vowel", "", vowel));
+        if (tail) addReading(tail, phones);
+        index += step;
+        continue;
+      }
+      if (script === "kana") {
+        const next = raw[index + step] || "";
+        const { reading, size } = kanaReading(char, next);
+        if (reading) addReading(reading, phones);
+        index += size === 2 ? step + next.length : step;
+        continue;
+      }
+      if (script === "cyrillic") {
+        const lower = char.toLowerCase();
+        if (CYR[lower]) phones.push(phone("vowel", "", CYR[lower]));
+        else if (CYR_C[lower]) phones.push(phone(CYR_C[lower][0], CYR_C[lower][1]));
+        index += step;
+        continue;
+      }
+      if (script === "greek") {
+        const lower = char.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+        if (GREEK_V[lower]) phones.push(phone("vowel", "", GREEK_V[lower]));
+        else if (GREEK_C[lower]) phones.push(phone(GREEK_C[lower][0], GREEK_C[lower][1]));
+        index += step;
+        continue;
+      }
+      if (script === "arabic") {
+        index += takeAbjad(raw, index, phones, ARABIC_C, ARABIC_V);
+        continue;
+      }
+      if (script === "hebrew") {
+        index += takeAbjad(raw, index, phones, HEBREW_C, HEBREW_V);
+        continue;
+      }
+      if (script === "han") {
+        phones.push(phone("vowel", "", "a"));
+        index += step;
+        continue;
+      }
+      if (/\p{L}/u.test(char)) index += takeLatin(raw, index, phones);
+      else index += step;
+    }
+    if (!phones.some((item) => item.kind === "vowel")) phones.push(phone("vowel", "", "a"));
+    return phones;
+  }
+
   // src/voice.js
+  var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1.04, 1.06, 1.02], rate: 5.2, cents: 22, portamento: 0.09, breath: 0.05, brightness: 1500, chorus: 7 },
-    solo: { label: "Solo", shift: [1.08, 1.12, 1.05], rate: 5.5, cents: 28, portamento: 0.12, breath: 0.045, brightness: 1700, chorus: 5 },
-    soprano: { label: "Soprano", shift: [1.16, 1.2, 1.08], rate: 5.4, cents: 18, portamento: 0.07, breath: 0.04, brightness: 1900, chorus: 0 },
-    alto: { label: "Alto", shift: [0.94, 0.96, 0.95], rate: 4.9, cents: 16, portamento: 0.07, breath: 0.045, brightness: 1300, chorus: 0 },
-    tenor: { label: "T\xE9nor", shift: [0.8, 0.84, 0.82], rate: 4.8, cents: 18, portamento: 0.08, breath: 0.045, brightness: 1100, chorus: 0 },
-    bass: { label: "Basse", shift: [0.66, 0.72, 0.74], rate: 4.3, cents: 14, portamento: 0.09, breath: 0.055, brightness: 850, chorus: 0 }
+    melody: { label: "M\xE9lodie", shift: [1.02, 1.04, 1.02], rate: 5.1, cents: 26, portamento: 0.08, spread: 0, low: 57, high: 81 },
+    solo: { label: "Solo", shift: [1.06, 1.1, 1.04], rate: 5.4, cents: 34, portamento: 0.11, spread: 6, low: 60, high: 84 },
+    soprano: { label: "Soprano", shift: [1.12, 1.16, 1.08], rate: 5.3, cents: 22, portamento: 0.07, spread: -7, low: 64, high: 81 },
+    alto: { label: "Alto", shift: [0.96, 0.98, 0.96], rate: 5, cents: 18, portamento: 0.07, spread: 5, low: 53, high: 74 },
+    tenor: { label: "T\xE9nor", shift: [0.82, 0.86, 0.84], rate: 4.8, cents: 20, portamento: 0.08, spread: -5, low: 48, high: 69 },
+    bass: { label: "Basse", shift: [0.7, 0.76, 0.74], rate: 4.4, cents: 16, portamento: 0.09, spread: 4, low: 40, high: 60 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -260,57 +688,9 @@
     eu: [[420, 7, 0.85], [1450, 8, 0.5], [2400, 6, 0.22], [3300, 5, 0.1]],
     an: [[620, 6, 1], [1050, 7, 0.45], [2500, 6, 0.2], [3400, 5, 0.08]],
     on: [[500, 6, 1], [920, 7, 0.4], [2400, 6, 0.18], [3300, 5, 0.08]],
-    in: [[380, 7, 0.75], [1650, 8, 0.55], [2600, 6, 0.22], [3400, 5, 0.1]]
+    in: [[380, 7, 0.75], [1650, 8, 0.55], [2600, 6, 0.22], [3400, 5, 0.1]],
+    y: [[300, 8, 0.7], [1750, 9, 0.55], [2300, 7, 0.22], [3300, 6, 0.1]]
   };
-  var VOWEL = /(ou|on|om|an|am|en|em|ain|ein|yn|un|um|in|im|eu|œu|œ|oi|ai|ei|au|eau|[aàâeéèêëiïîoôuùûüy])/i;
-  var VOWEL_NAME = {
-    a: "a",
-    \u00E0: "a",
-    \u00E2: "a",
-    e: "e",
-    \u00E9: "e",
-    \u00E8: "e",
-    \u00EA: "e",
-    \u00EB: "e",
-    ai: "e",
-    ei: "e",
-    i: "i",
-    \u00EF: "i",
-    \u00EE: "i",
-    y: "i",
-    o: "o",
-    \u00F4: "o",
-    au: "o",
-    eau: "o",
-    ou: "ou",
-    u: "u",
-    \u00F9: "u",
-    \u00FB: "u",
-    \u00FC: "u",
-    eu: "eu",
-    \u0153: "eu",
-    \u0153u: "eu",
-    an: "an",
-    am: "an",
-    en: "an",
-    em: "an",
-    on: "on",
-    om: "on",
-    in: "in",
-    im: "in",
-    ain: "in",
-    ein: "in",
-    yn: "in",
-    un: "in",
-    um: "in",
-    oi: "a"
-  };
-  function vowelOf(lyric) {
-    const text2 = String(lyric || "").normalize("NFC").toLowerCase();
-    const found = text2.match(VOWEL);
-    if (!found) return "a";
-    return VOWEL_NAME[found[1]] || "a";
-  }
   function formantsOf(vowel, singer) {
     const rows = FORMANTS[vowel] || FORMANTS.a;
     return rows.map(([hz, q, amount], index) => [
@@ -318,14 +698,6 @@
       q,
       amount
     ]);
-  }
-  function consonantOf(lyric) {
-    const word = String(lyric || "").normalize("NFC").toLowerCase();
-    if (/^\s*(ch|sh)/.test(word)) return "fricative";
-    const letter = word.trim().charAt(0);
-    if ("sfp".includes(letter)) return "fricative";
-    if ("tkbdg".includes(letter)) return "plosive";
-    return null;
   }
   function singerIdFor(stave = {}, voice = 1) {
     if (stave.part === "women") return voice === 2 ? "alto" : "soprano";
@@ -342,6 +714,47 @@
     if (SINGERS[stave.instrument]) return stave.instrument;
     if (stave.instrument === "voice") return "melody";
     return null;
+  }
+  function placePitch(freq, singerId) {
+    const singer = SINGERS[singerId] || SINGERS.melody;
+    let midi = Math.round(69 + 12 * Math.log2(Math.max(1, freq) / 440));
+    while (midi > singer.high) midi -= 12;
+    while (midi < singer.low) midi += 12;
+    return 440 * 2 ** ((midi - 69) / 12);
+  }
+  function explicitSingers(score2) {
+    const chosen = (score2?.singers || []).filter((id) => SINGERS[id]);
+    if (chosen.length) return SINGER_ORDER.filter((id) => chosen.includes(id));
+    if (SINGERS[score2?.playbackInstrument]) return [score2.playbackInstrument];
+    return [];
+  }
+  function pitchedStaves(score2) {
+    return (score2?.staves || []).filter((stave) => stave.clef !== "percussion" && stave.instrument !== "percussion");
+  }
+  function voiceCarrier(stave = {}) {
+    return Boolean(singerIdFor(stave) || stave.instrument === "voice");
+  }
+  function activeSingers(score2, stave = {}, event = {}) {
+    if (stave.clef === "percussion" || stave.instrument === "percussion") return [];
+    const chosen = explicitSingers(score2);
+    if (chosen.length) {
+      const carriers = pitchedStaves(score2).some(voiceCarrier);
+      if (!carriers || voiceCarrier(stave) || event.lyric) return chosen;
+      return [];
+    }
+    const playback = score2?.playbackInstrument || "";
+    if (playback && !SINGERS[playback]) return [];
+    const natural = singerIdFor(stave, event.voice || 1);
+    if (natural) return [natural];
+    if (event.lyric) return ["melody"];
+    return [];
+  }
+  function playedInstrument(score2, stave = {}) {
+    if (stave.clef === "percussion" || stave.instrument === "percussion") return "percussion";
+    const playback = score2?.playbackInstrument || "";
+    if (playback && !SINGERS[playback]) return playback;
+    if (voiceCarrier(stave)) return null;
+    return stave.instrument || score2?.instrument || "piano";
   }
 
   // src/theory.js
@@ -2591,119 +3004,139 @@ ${xref}
   function timbreOf(instrument) {
     return TIMBRES[instrument] || TIMBRES.piano;
   }
-  function sungVoice(chosen, stave, event, playback) {
-    if (playback && SINGERS[playback]) return playback;
-    const natural = singerIdFor(stave, event.voice || 1);
-    if (!natural) return SINGERS[chosen] ? chosen : null;
-    if (playback && !SINGERS[playback]) return null;
-    return natural;
+  function glottalWave(ctx) {
+    if (ctx.__lutrinVoice) return ctx.__lutrinVoice;
+    const size = 64;
+    const real = new Float32Array(size);
+    const imag = new Float32Array(size);
+    for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / 8) / n;
+    ctx.__lutrinVoice = ctx.createPeriodicWave(real, imag);
+    return ctx.__lutrinVoice;
   }
-  function burst(ctx, dest, when, peak, kind) {
-    const length = Math.max(1, Math.floor(ctx.sampleRate * (kind === "plosive" ? 0.03 : 0.05)));
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let index = 0; index < length; index += 1) data[index] = (Math.random() * 2 - 1) * (1 - index / length);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = kind === "plosive" ? 1400 : 4200;
-    filter.Q.value = kind === "plosive" ? 0.8 : 1.4;
-    const gain = ctx.createGain();
-    env(gain, when, peak * (kind === "plosive" ? 0.35 : 0.18), 4e-3, 0.4, kind === "plosive" ? 0.03 : 0.05);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(dest);
-    source.start(when);
-    source.stop(when + 0.08);
+  function phonePlan(phones, duration) {
+    const lead = [];
+    const vowels = [];
+    const tail = [];
+    let seen = false;
+    for (const item of phones) {
+      if (item.kind === "vowel") {
+        seen = true;
+        vowels.push(item);
+      } else if (!seen) lead.push(item);
+      else tail.push(item);
+    }
+    if (!vowels.length) vowels.push({ kind: "vowel", vowel: "a" });
+    const consonants = lead.length + tail.length;
+    const consTime = Math.min(Math.max(0, duration - 0.08), consonants * 0.06);
+    const each = consonants ? consTime / consonants : 0;
+    const vowelTime = Math.max(0.06, duration - consTime);
+    const weights = vowels.map((_, index) => index === vowels.length - 1 ? 2.2 : 1);
+    const total = weights.reduce((sum, item) => sum + item, 0);
+    const plan = [];
+    let at = 0;
+    const push = (phone2, dur) => {
+      const size = Math.max(0.025, dur);
+      plan.push({ phone: phone2, at, dur: size });
+      at += size;
+    };
+    lead.forEach((phone2) => push(phone2, each || 0.04));
+    vowels.forEach((phone2, index) => push(phone2, vowelTime * weights[index] / total));
+    tail.forEach((phone2) => push(phone2, each || 0.04));
+    return plan;
+  }
+  function voicedPhone(phone2) {
+    return phone2.kind === "vowel" || phone2.kind === "nasal" || phone2.kind === "liquid" || phone2.kind === "glide";
   }
   function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
     const singer = SINGERS[singerId] || SINGERS.melody;
+    const target = Math.max(40, placePitch(freq, singerId));
     const master = ctx.createGain();
     master.connect(dest);
-    const consonant = consonantOf(lyric);
-    const onset = consonant ? 0.028 : 0;
-    env(master, when + onset, peak * 0.72, 0.045, 0.94, Math.max(0.08, duration - onset));
+    env(master, when, peak * 1.2, 0.03, 0.97, duration);
     const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    const glide = Math.min(slurred ? singer.portamento : 0.045, Math.max(0.03, duration * 0.3));
-    const start = fromFreq > 40 && Math.abs(Math.log2(fromFreq / freq)) < 0.7 ? fromFreq : freq * 2 ** -0.04;
-    osc.frequency.setValueAtTime(Math.max(40, start), when);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
+    osc.setPeriodicWave(glottalWave(ctx));
+    const glide = Math.min(0.14, Math.max(0.04, slurred ? singer.portamento : 0.05));
+    const from = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.035;
+    osc.frequency.setValueAtTime(Math.max(40, from), when);
+    osc.frequency.exponentialRampToValueAtTime(target, when + glide);
+    osc.detune.setValueAtTime(singer.spread || 0, when);
     const lfo = ctx.createOscillator();
     const depth = ctx.createGain();
     lfo.frequency.value = singer.rate;
     depth.gain.setValueAtTime(0, when);
-    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.28, duration * 0.45));
+    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.22, duration * 0.4));
     lfo.connect(depth);
     depth.connect(osc.detune);
-    const body = ctx.createBiquadFilter();
-    body.type = "lowpass";
-    body.frequency.value = singer.brightness;
-    body.Q.value = 0.6;
-    osc.connect(body);
     const fundamental = ctx.createOscillator();
     fundamental.type = "sine";
-    fundamental.frequency.setValueAtTime(Math.max(40, start), when);
-    fundamental.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
+    fundamental.frequency.setValueAtTime(Math.max(40, from), when);
+    fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
     depth.connect(fundamental.detune);
     const fundamentalGain = ctx.createGain();
-    fundamentalGain.gain.value = 0.22;
+    fundamentalGain.gain.value = 0.16;
     fundamental.connect(fundamentalGain);
     fundamentalGain.connect(master);
-    for (const [hz, q, amount] of formantsOf(vowelOf(lyric), singer)) {
+    const throat = ctx.createGain();
+    osc.connect(throat);
+    const ring = ctx.createBiquadFilter();
+    ring.type = "bandpass";
+    ring.frequency.value = Math.max(1800, Math.min(3600, 2800 * (singer.shift[2] || 1)));
+    ring.Q.value = 5;
+    const ringGain = ctx.createGain();
+    ringGain.gain.value = 0.14;
+    throat.connect(ring);
+    ring.connect(ringGain);
+    ringGain.connect(master);
+    const filters = [0, 1, 2].map(() => {
       const band = ctx.createBiquadFilter();
       band.type = "bandpass";
-      band.frequency.value = hz;
-      band.Q.value = q;
+      band.Q.value = 3.2;
       const gain = ctx.createGain();
-      gain.gain.value = amount * 0.55;
-      body.connect(band);
+      throat.connect(band);
       band.connect(gain);
       gain.connect(master);
+      return { band, gain };
+    });
+    const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
+    const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
+    const noise2 = ctx.createBufferSource();
+    noise2.buffer = noiseBuffer;
+    noise2.loop = true;
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = "bandpass";
+    noiseFilter.Q.value = 0.8;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(1e-4, when);
+    noise2.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(master);
+    throat.gain.setValueAtTime(1e-4, when);
+    for (const step of phonePlan(pronounce(lyric), duration)) {
+      const start = when + step.at;
+      const formants = formantsOf(step.phone.vowel || (step.phone.kind === "nasal" ? "an" : "a"), singer);
+      const voice = voicedPhone(step.phone);
+      throat.gain.setValueAtTime(voice ? 0.9 : 1e-4, start);
+      filters.forEach((filter, index) => {
+        const row = formants[index] || formants[0];
+        filter.band.frequency.setValueAtTime(Math.max(90, row[0]), start);
+        filter.gain.gain.setValueAtTime(Math.max(0.05, row[2]), start);
+      });
+      const noisy = !voice;
+      const color = step.phone.id === "s" || step.phone.id === "sh" || step.phone.id === "ch" ? 4200 : 1600;
+      noiseFilter.frequency.setValueAtTime(color, start);
+      noiseGain.gain.setValueAtTime(noisy ? 0.34 : 0.015, start);
     }
-    if (singer.chorus) {
-      const twin = ctx.createOscillator();
-      twin.type = "sawtooth";
-      twin.frequency.setValueAtTime(Math.max(40, start), when);
-      twin.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
-      twin.detune.value = singer.chorus;
-      const twinGain = ctx.createGain();
-      twinGain.gain.value = 0.18;
-      twin.connect(body);
-      twin.connect(twinGain);
-      twinGain.connect(master);
-      twin.start(when);
-      twin.stop(when + duration + 0.12);
-    }
-    breath(ctx, master, when, duration, peak, singer.breath);
-    if (consonant) burst(ctx, dest, when, peak, consonant);
-    const stop = when + duration + 0.16;
+    const stop = when + duration + 0.12;
     lfo.start(when);
     lfo.stop(stop);
     osc.start(when);
     osc.stop(stop);
     fundamental.start(when);
     fundamental.stop(stop);
-  }
-  function breath(ctx, dest, when, duration, peak, amount) {
-    const length = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let index = 0; index < length; index += 1) data[index] = Math.random() * 2 - 1;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "highpass";
-    filter.frequency.value = 900;
-    const gain = ctx.createGain();
-    env(gain, when, peak * amount, 0.06, 0.7, duration);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(dest);
-    source.start(when);
-    source.stop(when + duration + 0.05);
+    noise2.start(when);
+    noise2.stop(stop);
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
     const master = ctx.createGain();
@@ -2853,9 +3286,10 @@ ${xref}
         const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
         const peak = velocity * gate.gain;
         const length = seconds * gate.gate * fermata + join;
-        const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || {};
-        const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument || stave.instrument });
-        const singer = sungVoice(instrument, stave, item.event, this.score.playbackInstrument);
+        const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
+        const instrument = playedInstrument(this.score, stave);
+        const singers = activeSingers(this.score, stave, item.event);
+        const share = peak / Math.sqrt(Math.max(1, singers.length));
         item.event.pitches.forEach((pitch, pitchIndex) => {
           const midi = midiOf(pitch, this.score.keySignature);
           const freq = frequencyOf(midi);
@@ -2863,8 +3297,9 @@ ${xref}
             noise(context, this.master, when, length, peak, 180 + midi * 8);
             return;
           }
-          if (singer) {
-            const key = `${item.staveId}:${item.event.voice || 1}:${pitchIndex}`;
+          if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+          singers.forEach((singer) => {
+            const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
             const remembered = memory.get(key);
             const linked = remembered && start - remembered.end < 0.09;
             sing(
@@ -2873,16 +3308,14 @@ ${xref}
               freq,
               when,
               length,
-              peak * (pitchIndex === 0 ? 1 : 0.72),
+              share * (pitchIndex === 0 ? 1 : 0.7),
               singer,
               pitchIndex === 0 ? item.event.lyric : "",
               linked ? remembered.freq : 0,
-              Boolean(linked && (remembered.slur || item.event.tie))
+              Boolean(linked && remembered.slur)
             );
-            memory.set(key, { freq, end: start + length, slur: item.event.slur || item.event.tie });
-            return;
-          }
-          scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+            memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
+          });
         });
       }
       if (!this.score.metronome) return;
@@ -32447,6 +32880,7 @@ ${xref}
   var arrangerEl = document.querySelector("#arranger");
   var tempoEl = document.querySelector("#tempo");
   var instrumentEl = document.querySelector("#instrument");
+  var choirEl = document.querySelector("#choir");
   var metronomeEl = document.querySelector("#metronome");
   var loopEl = document.querySelector("#loop");
   var volumeEl = document.querySelector("#volume");
@@ -32538,7 +32972,28 @@ ${xref}
   instrumentEl.addEventListener("change", () => {
     if (!allows("instruments")) return;
     score.playbackInstrument = instrumentEl.value;
+    if (SINGERS[score.playbackInstrument]) {
+      score.singers = [score.playbackInstrument];
+      score.playbackInstrument = "";
+      instrumentEl.value = "";
+    }
     player.stop(false);
+    paintSingers();
+    remember();
+  });
+  choirEl.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-singer]");
+    if (!button || !score || !allows("instruments")) return;
+    const chosen = new Set(score.singers || []);
+    if (button.dataset.singer === "all") {
+      if (chosen.size === SINGER_ORDER.length) chosen.clear();
+      else SINGER_ORDER.forEach((id) => chosen.add(id));
+    } else if (chosen.has(button.dataset.singer)) chosen.delete(button.dataset.singer);
+    else chosen.add(button.dataset.singer);
+    score.singers = SINGER_ORDER.filter((id) => chosen.has(id));
+    if (SINGERS[score.playbackInstrument]) score.playbackInstrument = "";
+    player.stop(false);
+    paintSingers();
     remember();
   });
   metronomeEl.addEventListener("click", () => {
@@ -32745,8 +33200,13 @@ ${xref}
     setControl(composerEl, score.composer || "");
     setControl(arrangerEl, score.arranger || "");
     setControl(tempoEl, String(score.tempo));
+    if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
+      score.singers = [score.playbackInstrument];
+      score.playbackInstrument = "";
+    }
     const playback = score.playbackInstrument || "";
     instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+    paintSingers();
     lyricEl.hidden = !score.showLyrics;
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
@@ -33554,6 +34014,13 @@ ${xref}
     remember();
     draw();
   }
+  function paintSingers() {
+    const chosen = new Set(score?.singers || []);
+    choirEl.querySelectorAll("[data-singer]").forEach((button) => {
+      const on = button.dataset.singer === "all" ? chosen.size === SINGER_ORDER.length : chosen.has(button.dataset.singer);
+      button.setAttribute("aria-pressed", String(on));
+    });
+  }
   function fillInstruments() {
     instrumentEl.replaceChildren();
     const auto = document.createElement("option");
@@ -33561,6 +34028,7 @@ ${xref}
     auto.textContent = "Chaque port\xE9e";
     instrumentEl.append(auto);
     for (const [id, label] of INSTRUMENT_GROUPS) {
+      if (id === "singers") continue;
       const group = document.createElement("optgroup");
       group.label = label;
       for (const item of INSTRUMENTS.filter((instrument) => instrument.group === id)) {

@@ -27,6 +27,15 @@
     <button type="button" id="stop" data-module="ecouter" title="Stop">■</button>
     <input id="tempo" data-module="ecouter" type="number" min="36" max="240" step="1" aria-label="Tempo" title="Tempo">
     <select id="instrument" data-module="instruments" aria-label="Instrument"></select>
+    <div id="choir" class="choir" data-module="instruments" role="group" aria-label="Chanteurs">
+      <button type="button" data-singer="all">Tous</button>
+      <button type="button" data-singer="melody">Mélodie</button>
+      <button type="button" data-singer="solo">Solo</button>
+      <button type="button" data-singer="soprano">Soprano</button>
+      <button type="button" data-singer="alto">Alto</button>
+      <button type="button" data-singer="tenor">Ténor</button>
+      <button type="button" data-singer="bass">Basse</button>
+    </div>
     <button type="button" id="metronome" data-module="ecouter" title="Métronome">♩=</button>
     <button type="button" id="loop" data-module="ecouter" title="Boucle">↺</button>
     <input id="volume" data-module="ecouter" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume" title="Volume">
@@ -156,6 +165,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=21"></script>
+  <script src="dist/app.js?v=22"></script>
 </body>
 </html>

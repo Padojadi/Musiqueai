@@ -1,12 +1,16 @@
 /** Chanteurs : une voyelle du texte devient des formants, une tessiture devient une voix. */
 
+export { pronounce, vowelOf } from "./pronounce.js";
+
+export const SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
+
 export const SINGERS = {
-  melody: { label: "Mélodie", shift: [1.04, 1.06, 1.02], rate: 5.2, cents: 22, portamento: 0.09, breath: 0.05, brightness: 1500, chorus: 7 },
-  solo: { label: "Solo", shift: [1.08, 1.12, 1.05], rate: 5.5, cents: 28, portamento: 0.12, breath: 0.045, brightness: 1700, chorus: 5 },
-  soprano: { label: "Soprano", shift: [1.16, 1.2, 1.08], rate: 5.4, cents: 18, portamento: 0.07, breath: 0.04, brightness: 1900, chorus: 0 },
-  alto: { label: "Alto", shift: [0.94, 0.96, 0.95], rate: 4.9, cents: 16, portamento: 0.07, breath: 0.045, brightness: 1300, chorus: 0 },
-  tenor: { label: "Ténor", shift: [0.8, 0.84, 0.82], rate: 4.8, cents: 18, portamento: 0.08, breath: 0.045, brightness: 1100, chorus: 0 },
-  bass: { label: "Basse", shift: [0.66, 0.72, 0.74], rate: 4.3, cents: 14, portamento: 0.09, breath: 0.055, brightness: 850, chorus: 0 },
+  melody: { label: "Mélodie", shift: [1.02, 1.04, 1.02], rate: 5.1, cents: 26, portamento: 0.08, spread: 0, low: 57, high: 81 },
+  solo: { label: "Solo", shift: [1.06, 1.1, 1.04], rate: 5.4, cents: 34, portamento: 0.11, spread: 6, low: 60, high: 84 },
+  soprano: { label: "Soprano", shift: [1.12, 1.16, 1.08], rate: 5.3, cents: 22, portamento: 0.07, spread: -7, low: 64, high: 81 },
+  alto: { label: "Alto", shift: [0.96, 0.98, 0.96], rate: 5, cents: 18, portamento: 0.07, spread: 5, low: 53, high: 74 },
+  tenor: { label: "Ténor", shift: [0.82, 0.86, 0.84], rate: 4.8, cents: 20, portamento: 0.08, spread: -5, low: 48, high: 69 },
+  bass: { label: "Basse", shift: [0.7, 0.76, 0.74], rate: 4.4, cents: 16, portamento: 0.09, spread: 4, low: 40, high: 60 },
 };
 
 const FORMANTS = {
@@ -20,30 +24,8 @@ const FORMANTS = {
   an: [[620, 6, 1], [1050, 7, 0.45], [2500, 6, 0.2], [3400, 5, 0.08]],
   on: [[500, 6, 1], [920, 7, 0.4], [2400, 6, 0.18], [3300, 5, 0.08]],
   in: [[380, 7, 0.75], [1650, 8, 0.55], [2600, 6, 0.22], [3400, 5, 0.1]],
+  y: [[300, 8, 0.7], [1750, 9, 0.55], [2300, 7, 0.22], [3300, 6, 0.1]],
 };
-
-const VOWEL = /(ou|on|om|an|am|en|em|ain|ein|yn|un|um|in|im|eu|œu|œ|oi|ai|ei|au|eau|[aàâeéèêëiïîoôuùûüy])/i;
-
-const VOWEL_NAME = {
-  a: "a", à: "a", â: "a",
-  e: "e", é: "e", è: "e", ê: "e", ë: "e", ai: "e", ei: "e",
-  i: "i", ï: "i", î: "i", y: "i",
-  o: "o", ô: "o", au: "o", eau: "o",
-  ou: "ou",
-  u: "u", ù: "u", û: "u", ü: "u",
-  eu: "eu", œ: "eu", œu: "eu",
-  an: "an", am: "an", en: "an", em: "an",
-  on: "on", om: "on",
-  in: "in", im: "in", ain: "in", ein: "in", yn: "in", un: "in", um: "in",
-  oi: "a",
-};
-
-export function vowelOf(lyric) {
-  const text = String(lyric || "").normalize("NFC").toLowerCase();
-  const found = text.match(VOWEL);
-  if (!found) return "a";
-  return VOWEL_NAME[found[1]] || "a";
-}
 
 export function formantsOf(vowel, singer) {
   const rows = FORMANTS[vowel] || FORMANTS.a;
@@ -79,4 +61,53 @@ export function singerIdFor(stave = {}, voice = 1) {
   if (SINGERS[stave.instrument]) return stave.instrument;
   if (stave.instrument === "voice") return "melody";
   return null;
+}
+
+export function placePitch(freq, singerId) {
+  const singer = SINGERS[singerId] || SINGERS.melody;
+  let midi = Math.round(69 + 12 * Math.log2(Math.max(1, freq) / 440));
+  while (midi > singer.high) midi -= 12;
+  while (midi < singer.low) midi += 12;
+  return 440 * 2 ** ((midi - 69) / 12);
+}
+
+function explicitSingers(score) {
+  const chosen = (score?.singers || []).filter((id) => SINGERS[id]);
+  if (chosen.length) return SINGER_ORDER.filter((id) => chosen.includes(id));
+  if (SINGERS[score?.playbackInstrument]) return [score.playbackInstrument];
+  return [];
+}
+
+function pitchedStaves(score) {
+  return (score?.staves || []).filter((stave) => stave.clef !== "percussion" && stave.instrument !== "percussion");
+}
+
+export function voiceCarrier(stave = {}) {
+  return Boolean(singerIdFor(stave) || stave.instrument === "voice");
+}
+
+/** Chanteurs qui disent cette note. Un choix multiple les fait chanter ensemble. */
+export function activeSingers(score, stave = {}, event = {}) {
+  if (stave.clef === "percussion" || stave.instrument === "percussion") return [];
+  const chosen = explicitSingers(score);
+  if (chosen.length) {
+    const carriers = pitchedStaves(score).some(voiceCarrier);
+    if (!carriers || voiceCarrier(stave) || event.lyric) return chosen;
+    return [];
+  }
+  const playback = score?.playbackInstrument || "";
+  if (playback && !SINGERS[playback]) return [];
+  const natural = singerIdFor(stave, event.voice || 1);
+  if (natural) return [natural];
+  if (event.lyric) return ["melody"];
+  return [];
+}
+
+/** Instrument joué en plus des chanteurs. Une portée vocale ne se double pas d'un piano. */
+export function playedInstrument(score, stave = {}) {
+  if (stave.clef === "percussion" || stave.instrument === "percussion") return "percussion";
+  const playback = score?.playbackInstrument || "";
+  if (playback && !SINGERS[playback]) return playback;
+  if (voiceCarrier(stave)) return null;
+  return stave.instrument || score?.instrument || "piano";
 }
