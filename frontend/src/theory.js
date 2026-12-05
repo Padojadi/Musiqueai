@@ -265,6 +265,26 @@ export function vexKey(pitch) {
   return `${pitch.step}${acc}/${pitch.octave}`;
 }
 
+/** Octave qui rapproche le plus la nouvelle note de la note précédente. */
+export function closestPitch(step, accidental, anchor, keySignature = "C") {
+  const mark = accidental || null;
+  const octave = anchor?.octave || 4;
+  if (!anchor?.step) return { step, octave, accidental: mark };
+  let best = null;
+  let bestDistance = Infinity;
+  for (let candidateOctave = 1; candidateOctave <= 7; candidateOctave += 1) {
+    const candidate = { step, octave: candidateOctave, accidental: mark };
+    const distance = Math.abs(midiOf(candidate, keySignature) - midiOf(anchor, keySignature));
+    const gap = Math.abs(candidateOctave - anchor.octave);
+    const bestGap = best ? Math.abs(best.octave - anchor.octave) : Infinity;
+    if (distance < bestDistance || (distance === bestDistance && gap < bestGap)) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 export function stepPitch(pitch, delta) {
   let index = STEPS.indexOf(pitch.step);
   let octave = pitch.octave;

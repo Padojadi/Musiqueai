@@ -279,6 +279,24 @@
     const acc = pitch.accidental || "";
     return `${pitch.step}${acc}/${pitch.octave}`;
   }
+  function closestPitch(step, accidental, anchor, keySignature = "C") {
+    const mark = accidental || null;
+    const octave = anchor?.octave || 4;
+    if (!anchor?.step) return { step, octave, accidental: mark };
+    let best = null;
+    let bestDistance = Infinity;
+    for (let candidateOctave = 1; candidateOctave <= 7; candidateOctave += 1) {
+      const candidate = { step, octave: candidateOctave, accidental: mark };
+      const distance = Math.abs(midiOf(candidate, keySignature) - midiOf(anchor, keySignature));
+      const gap = Math.abs(candidateOctave - anchor.octave);
+      const bestGap = best ? Math.abs(best.octave - anchor.octave) : Infinity;
+      if (distance < bestDistance || distance === bestDistance && gap < bestGap) {
+        bestDistance = distance;
+        best = candidate;
+      }
+    }
+    return best;
+  }
   function stepPitch(pitch, delta) {
     let index = STEPS.indexOf(pitch.step);
     let octave = pitch.octave;
@@ -31198,7 +31216,7 @@ ${xref}
   var chordMode = false;
   var tuplet = null;
   var hearing = null;
-  var entry = { duration: "q", dots: 0, accidental: null, octave: 4, dynamic: "mf" };
+  var entry = { duration: "q", dots: 0, accidental: null, step: null, octave: 4, pending: false, dynamic: "mf" };
   fillInstruments();
   fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "\u{1D11E}", bass: "\u{1D122}", alto: "\u{1D121}", tenor: "\u{1D121}", percussion: "\u2669" }[item.id] || item.label]));
   fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
@@ -31558,7 +31576,7 @@ ${xref}
       draw();
       return;
     }
-    if (cmd === "pitch") return write({ pitch: { step: value, octave: entry.octave, accidental: entry.accidental } });
+    if (cmd === "pitch") return write({ pitch: nextPitch(value) });
     if (cmd === "articulation") return toggleMark("articulations", value);
     if (cmd === "ornament") return toggleField("ornament", value);
     if (cmd === "hairpin") return toggleField("hairpin", value);
@@ -31682,6 +31700,7 @@ ${xref}
     cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
     selectedId = null;
     selection = null;
+    entry.pending = false;
     draw();
     showCaret();
   }
@@ -31726,10 +31745,12 @@ ${xref}
     const letter = event.key.toLowerCase();
     if ("abcdefg".includes(letter) && letter.length === 1) {
       event.preventDefault();
-      write({
-        pitch: { step: letter, octave: entry.octave, accidental: entry.accidental },
-        chord: event.shiftKey
-      });
+      write({ pitch: nextPitch(letter), chord: event.shiftKey });
+      return;
+    }
+    if (event.key === ".") {
+      event.preventDefault();
+      toggleDot();
       return;
     }
     const digits = { 1: "w", 2: "h", 3: "q", 4: "8", 5: "16", 6: "32", 7: "64", 8: "128" };
@@ -31847,9 +31868,24 @@ ${xref}
     }
     const inserted = insertEvent(score, targetStave, measure, at, note);
     placeCaretAfter(inserted);
+    entry.pending = false;
     remember();
     draw();
     showCaret();
+  }
+  function previousPitch() {
+    if (entry.pending && entry.step) {
+      return { step: entry.step, octave: entry.octave, accidental: entry.accidental };
+    }
+    const notes = staveNotes(score, staveId);
+    for (let index = noteIndexBefore(notes, cursor); index >= 0; index -= 1) {
+      const event = notes[index].event;
+      if (!event.rest && event.pitches.length) return event.pitches[0];
+    }
+    return null;
+  }
+  function nextPitch(step) {
+    return closestPitch(step, entry.accidental, previousPitch(), score.keySignature);
   }
   function setDuration(duration) {
     entry.duration = duration;
@@ -31866,6 +31902,22 @@ ${xref}
       follow(id);
       remember();
     }
+    draw();
+  }
+  function toggleDot() {
+    const place = selected();
+    if (!place) {
+      entry.dots = entry.dots ? 0 : 1;
+      draw();
+      return;
+    }
+    const id = place.event.id;
+    commit();
+    place.event.dots = place.event.dots ? 0 : 1;
+    entry.dots = place.event.dots;
+    reflowFrom(score, place.staveId, place.measureIndex);
+    follow(id);
+    remember();
     draw();
   }
   function applyAccidental(value) {
@@ -32130,7 +32182,12 @@ ${xref}
     const chosen = range.length ? range : place ? [place] : [];
     const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
     if (!chosen.length) {
-      entry.octave = clamp(entry.octave + Math.sign(delta), 1, 7);
+      const base = previousPitch() || { step: entry.step || "c", octave: entry.octave, accidental: null };
+      const next = stepPitch(base, delta);
+      entry.step = next.step;
+      entry.octave = next.octave;
+      entry.accidental = null;
+      entry.pending = true;
       draw();
       return;
     }
@@ -32163,6 +32220,7 @@ ${xref}
     }
     selection = null;
     selectedId = null;
+    entry.pending = false;
     const next = stepCursor(score, staveId, cursor, direction);
     if (next.extend) {
       commit();
@@ -32183,6 +32241,7 @@ ${xref}
     cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
     selectedId = eventId;
     selection = null;
+    entry.pending = false;
   }
   function placeCaretAfter(eventId) {
     const place = findLocation(score, eventId);

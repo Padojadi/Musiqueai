@@ -9,6 +9,7 @@ import {
   midiOf,
   noteLine,
   pitchFromNoteLine,
+  closestPitch,
   signatureMap,
   stepPitch,
 } from "./theory.js";
@@ -51,6 +52,13 @@ test("l'écoute propose le piano, l'orgue, les vents et les cordes", () => {
   assert.equal(heardInstrument(score, { instrument: "voice", clef: "treble" }), "flute");
   assert.equal(heardInstrument(score, { instrument: "percussion", clef: "percussion" }), "percussion");
   assert.equal(heardInstrument({ instrument: "violin" }, { clef: "treble" }), "violin");
+});
+
+test("la note suivante reste à la hauteur de la précédente", () => {
+  assert.deepEqual(closestPitch("c", null, { step: "c", octave: 5 }), { step: "c", octave: 5, accidental: null });
+  assert.deepEqual(closestPitch("d", null, { step: "c", octave: 4 }), { step: "d", octave: 4, accidental: null });
+  assert.deepEqual(closestPitch("c", null, { step: "b", octave: 4 }), { step: "c", octave: 5, accidental: null });
+  assert.deepEqual(closestPitch("e", null, null), { step: "e", octave: 4, accidental: null });
 });
 
 test("un pas diatonique et un clic sur la portée retrouvent la même note", () => {
