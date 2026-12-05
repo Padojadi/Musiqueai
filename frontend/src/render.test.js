@@ -179,6 +179,26 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(Math.abs(stackedLyrics[0] - (stackedStaff[4] + stackedStaff[5]) / 2) < 1);
   assert.ok(Math.abs((stackedLyrics[1] - stackedStaff[9]) - (stackedStaff[5] - stackedStaff[4]) / 2) < 1);
 
+  const verses = createScore();
+  verses.showLyrics = true;
+  verses.measures = verses.measures.slice(0, 2);
+  addStave(verses, "bass");
+  insertEvent(verses, verses.staves[0].id, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+    lyric: "Au",
+    verses: ["Dans"],
+  }));
+  renderScore(host, verses, { width: 900 });
+  const verseStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const verseLines = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  assert.equal(verseStaff.length, 10);
+  assert.ok(verseLines.length >= 3);
+  assert.ok(Math.abs(verseLines[0] - (verseStaff[4] + verseStaff[5]) / 2) < 1);
+  assert.ok(verseLines[1] > verseLines[0]);
+  assert.ok(verseLines[1] < verseStaff[5]);
+  assert.deepEqual([...host.querySelectorAll("[data-lyric]")].map((node) => node.textContent), ["Au", "Dans"]);
+
   const headed = createScore();
   headed.title = "Chant du soir";
   headed.composer = "Martin";

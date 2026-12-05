@@ -75,6 +75,10 @@
     </div>
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
+      <button type="button" data-cmd="copy-lyrics" title="Copier les paroles de cette voix">Copier les paroles</button>
+      <button type="button" data-cmd="paste-lyrics" data-value="line" title="Coller ces paroles sur une autre ligne de la même voix">Autre ligne</button>
+      <button type="button" data-cmd="paste-lyrics" data-value="voices" title="Coller ces paroles sur les autres voix">Autres voix</button>
+      <select id="lyric-line" aria-label="Ligne de paroles" title="Ligne de paroles"></select>
       <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
     </div>
@@ -187,6 +191,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=33"></script>
+  <script src="dist/app.js?v=34"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@ import {
   buildTimeline,
   capturePassage,
   cloneEvents,
+  copyLyricLine,
   createExample,
   createScore,
   deleteEvent,
@@ -24,6 +25,9 @@ import {
   pastePassage,
   makeEvent,
   neighborNote,
+  nextLyricLine,
+  pasteLyricLine,
+  readLyric,
   setMeter,
   shiftEvent,
   shiftPitch,
@@ -366,6 +370,43 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   const together = buildTimeline(gathered).items.filter((item) => item.staveId === combined.women);
   assert.equal(together[0].start, together[1].start);
   assert.equal(gathered.staves.some((stave) => stave.part === "alto" || stave.part === "tenor"), false);
+});
+
+test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
+  const score = createScore();
+  const upper = score.staves[0].id;
+  addStave(score, "bass");
+  const lower = score.staves[1].id;
+  ["Au", "clair"].forEach((text, index) => {
+    insertEvent(score, upper, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 5 }],
+      duration: "q",
+      lyric: text,
+    }));
+    insertEvent(score, lower, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 3 }],
+      duration: "q",
+    }));
+  });
+  const copied = copyLyricLine(score, upper, 1, 1);
+  assert.deepEqual(copied.map((item) => item.text), ["Au", "clair"]);
+  pasteLyricLine(score, upper, 1, 2, copied);
+  const notes = score.measures[0].events[upper];
+  assert.equal(readLyric(notes[0], 1), "Au");
+  assert.equal(readLyric(notes[0], 2), "Au");
+  assert.equal(readLyric(notes[1], 2), "clair");
+  const clone = cloneEvents([notes[0]])[0];
+  clone.verses[0] = "autre";
+  assert.equal(notes[0].verses[0], "Au");
+  pasteLyricLine(score, lower, 1, 1, copied);
+  assert.equal(score.measures[0].events[lower][0].lyric, "Au");
+  assert.equal(score.measures[0].events[lower][1].lyric, "clair");
+  const shorter = createScore();
+  insertEvent(shorter, shorter.staves[0].id, 0, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q" }));
+  assert.equal(pasteLyricLine(shorter, shorter.staves[0].id, 1, 1, copied), 1);
+  assert.equal(shorter.measures[0].events[shorter.staves[0].id][0].lyric, "Au");
+  assert.match(exportMusicXml(score), /<lyric number="2"><text>Au<\/text><\/lyric>/);
+  assert.equal(nextLyricLine(score, upper, 1), 3);
 });
 
 test("des mesures s'insèrent à l'endroit demandé", () => {

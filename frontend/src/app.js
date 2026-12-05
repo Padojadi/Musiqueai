@@ -15,6 +15,11 @@ import {
   combineVoices,
   cloneEvents,
   cloneScore,
+  copyLyricLine,
+  nextLyricLine,
+  pasteLyricLine,
+  readLyric,
+  writeLyric,
   createExample,
   createScore,
   exportJson,
@@ -87,6 +92,7 @@ const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
 const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
+const lyricLineEl = document.querySelector("#lyric-line");
 const lyricFontEl = document.querySelector("#lyric-font");
 const lyricStyleEl = document.querySelector("#lyric-style");
 const lyricFamilyEl = document.querySelector("#lyric-family");
@@ -258,7 +264,24 @@ dynamicEl.addEventListener("change", () => {
 });
 lyricEl.addEventListener("input", () => {
   if (!ensureLyricNote()) return;
-  patchSelected("lyric", lyricEl.value);
+  const place = selected();
+  if (!place) return;
+  writeLyric(place.event, activeLyricLine(), lyricEl.value);
+  remember();
+  draw();
+});
+lyricLineEl.addEventListener("change", () => {
+  if (!score) return;
+  if (lyricLineEl.value === "new") score.lyricLine = nextLyricLine(score, staveId, currentVoice());
+  else score.lyricLine = Math.max(1, Number(lyricLineEl.value) || 1);
+  score.showLyrics = true;
+  remember();
+  draw();
+  if (ensureLyricNote()) {
+    lyricEl.value = readLyric(selected().event, activeLyricLine());
+    lyricEl.focus();
+    lyricEl.select();
+  }
 });
 lyricEl.addEventListener("keydown", (event) => {
   if (!score?.showLyrics) return;
@@ -450,7 +473,8 @@ function syncForm() {
   }
   staveEl.value = staveId;
   const place = selected();
-  setControl(lyricEl, place?.event.lyric || "");
+  setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
+  paintLyricLines();
   setControl(chordEl, place?.event.chord || "");
 }
 
@@ -726,6 +750,11 @@ function writingMenu() {
       ],
     },
     { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+    ...(allows("paroles") ? [
+      { label: "Copier les paroles", run: () => copyLyrics() },
+      { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
+      { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") },
+    ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
     { label: "Copier", run: () => copySelection() },
@@ -890,6 +919,8 @@ function onClick(event) {
   }
   if (cmd === "all-staves") return selectAllStaves();
   if (cmd === "copy") return copySelection();
+  if (cmd === "copy-lyrics") return copyLyrics();
+  if (cmd === "paste-lyrics") return pasteLyrics(value);
   if (cmd === "paste") return pasteSelection();
   if (cmd === "delete") return removeSelected();
   if (cmd === "undo") return undo();
@@ -942,6 +973,16 @@ function onScore(event) {
   }
   const svg = scoreEl.querySelector("svg");
   if (!svg || !score) return;
+  const syllable = event.target?.closest?.("[data-lyric-row]");
+  if (syllable) {
+    score.lyricLine = Number(syllable.getAttribute("data-lyric-row")) || 1;
+    score.showLyrics = true;
+    follow(syllable.getAttribute("data-note-id"));
+    draw();
+    lyricEl.focus();
+    lyricEl.select();
+    return;
+  }
   const rect = svg.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
@@ -1387,7 +1428,7 @@ function stepLyric(direction) {
   if (!next) return;
   follow(next.event.id);
   draw();
-  lyricEl.value = next.event.lyric || "";
+  lyricEl.value = readLyric(next.event, activeLyricLine());
   lyricEl.focus();
   lyricEl.select();
 }
@@ -1406,7 +1447,7 @@ function extendLyric() {
     return;
   }
   commit();
-  next.event.lyric = text;
+  writeLyric(next.event, activeLyricLine(), text);
   follow(next.event.id);
   remember();
   draw();
@@ -1495,6 +1536,113 @@ function selectionIds() {
   return new Set(notes.map((note) => note.event.id));
 }
 
+function activeLyricLine() {
+  return Math.max(1, Number(score?.lyricLine) || 1);
+}
+
+function currentVoice() {
+  return selected()?.event.voice || 1;
+}
+
+function paintLyricLines() {
+  if (!lyricLineEl || !score) return;
+  const voice = currentVoice();
+  const used = Math.max(activeLyricLine(), nextLyricLine(score, staveId, voice) - 1, 1);
+  const selectedValue = String(activeLyricLine());
+  lyricLineEl.replaceChildren();
+  for (let line = 1; line <= used; line += 1) {
+    const option = document.createElement("option");
+    option.value = String(line);
+    option.textContent = `Ligne ${line}`;
+    lyricLineEl.append(option);
+  }
+  const fresh = document.createElement("option");
+  fresh.value = "new";
+  fresh.textContent = "Nouvelle ligne";
+  lyricLineEl.append(fresh);
+  lyricLineEl.value = selectedValue;
+}
+
+function lyricIndexes() {
+  const notes = voiceEventsOf();
+  const chosen = selectedNotes().filter((note) => (note.event.voice || 1) === currentVoice() && !note.event.rest);
+  if (chosen.length < 2 && !selection) return null;
+  if (!chosen.length) return null;
+  const ids = new Set(chosen.map((note) => note.event.id));
+  const indexes = new Set();
+  notes.forEach((event, index) => {
+    if (ids.has(event.id)) indexes.add(index);
+  });
+  return indexes.size ? indexes : null;
+}
+
+function voiceEventsOf(id = staveId, voice = currentVoice()) {
+  const notes = [];
+  score.measures.forEach((measure) => {
+    (measure.events[id] || []).forEach((event) => {
+      if (!event.rest && (event.voice || 1) === voice) notes.push(event);
+    });
+  });
+  return notes;
+}
+
+function copyLyrics() {
+  if (!score || !allows("paroles")) return;
+  const syllables = copyLyricLine(score, staveId, currentVoice(), activeLyricLine(), lyricIndexes());
+  if (!syllables.some((item) => item.text)) {
+    statusEl.textContent = "Aucune parole à copier sur cette ligne.";
+    return;
+  }
+  clipboard = { kind: "lyrics", voice: currentVoice(), line: activeLyricLine(), syllables };
+  const count = syllables.filter((item) => item.text).length;
+  statusEl.textContent = count > 1 ? `${count} paroles copiées.` : "Parole copiée.";
+}
+
+function pasteLyrics(target) {
+  if (!score || !allows("paroles")) return;
+  if (clipboard?.kind !== "lyrics") {
+    statusEl.textContent = "Copiez d'abord les paroles.";
+    return;
+  }
+  const voice = clipboard.voice || 1;
+  if (target === "voices") {
+    const others = score.staves.filter((stave) => stave.id !== staveId);
+    if (!others.length) {
+      statusEl.textContent = "Ajoutez une autre voix pour y coller les paroles.";
+      return;
+    }
+    commit();
+    score.showLyrics = true;
+    let written = 0;
+    for (const stave of others) {
+      const destination = voiceEventsOf(stave.id, voice).length ? voice : 1;
+      written += pasteLyricLine(score, stave.id, destination, clipboard.line, clipboard.syllables);
+    }
+    remember();
+    draw();
+    statusEl.textContent = !written
+      ? "Ces voix n'ont pas encore de notes pour les paroles."
+      : others.length > 1
+        ? `Paroles collées sur ${others.length} autres voix.`
+        : "Paroles collées sur l'autre voix.";
+    return;
+  }
+  commit();
+  score.showLyrics = true;
+  const line = target === "line" ? nextLyricLine(score, staveId, voice) : activeLyricLine();
+  const written = pasteLyricLine(score, staveId, voice, line, clipboard.syllables);
+  score.lyricLine = line;
+  remember();
+  draw();
+  if (!written) {
+    statusEl.textContent = "Écrivez d'abord les notes, puis collez les paroles.";
+    return;
+  }
+  statusEl.textContent = target === "line"
+    ? `Paroles collées sur la ligne ${line} de cette voix.`
+    : `Paroles collées sur la ligne ${line}.`;
+}
+
 function copySelection() {
   if (selection?.allStaves) {
     const span = measureSpan();
@@ -1533,6 +1681,10 @@ function pasteSelection() {
     statusEl.textContent = placed.count > 1
       ? `${placed.count} mesures collées sur toutes les portées.`
       : "Mesure collée sur toutes les portées.";
+    return;
+  }
+  if (clipboard.kind === "lyrics") {
+    pasteLyrics("here");
     return;
   }
   const events = clipboard.kind === "notes" ? clipboard.events : [];
