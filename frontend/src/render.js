@@ -77,7 +77,7 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-function buildNote(event, clef, selectedIds) {
+function buildNote(event, clef, selectedIds, pitchFocus) {
   const note = new StaveNote({
     keys: event.rest ? ["b/4"] : event.pitches.map(vexKey),
     duration: event.rest ? `${event.duration}r` : event.duration,
@@ -112,7 +112,16 @@ function buildNote(event, clef, selectedIds) {
       0,
     );
   }
-  if (selectedIds.has(event.id)) {
+  const focus = pitchFocus && pitchFocus.id === event.id && event.pitches.length > 1
+    ? pitchFocus.index
+    : null;
+  if (Number.isInteger(focus)) {
+    try {
+      note.setKeyStyle(focus, { fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
+    } catch {
+      /* la tête n'est pas encore prête */
+    }
+  } else if (selectedIds.has(event.id)) {
     note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
   }
   note.setAttribute("id", event.id);
@@ -355,7 +364,7 @@ export function renderScore(container, score, options = {}) {
         const layers = layersOf(events);
         for (const layer of layers) {
           const tickables = layer.events.length
-            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds))
+            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus))
             : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
           layer.events.forEach((event, index) => {
             notes.set(event.id, tickables[index]);
@@ -391,6 +400,7 @@ export function renderScore(container, score, options = {}) {
         if (item.event) {
           el.setAttribute("data-note-id", item.event.id);
           drawnById.set(item.event.id, el);
+          markPitchHeads(el, item.event, options.pitchFocus);
         }
       });
 
@@ -630,6 +640,23 @@ function connectSystem(context, columns) {
     }
     start = end + 1;
   }
+}
+
+function markPitchHeads(element, event, pitchFocus) {
+  const heads = [...element.querySelectorAll(".vf-notehead")].map((head, order) => ({
+    head,
+    order,
+    y: svgBox(head)?.y ?? 0,
+  }));
+  heads.sort((a, b) => b.y - a.y || a.order - b.order);
+  const focus = pitchFocus && pitchFocus.id === event.id ? pitchFocus.index : null;
+  heads.forEach((item, pitchIndex) => {
+    item.head.setAttribute("data-pitch-index", String(pitchIndex));
+    if (focus !== pitchIndex) return;
+    item.head.setAttribute("data-pitch-selected", "1");
+    item.head.setAttribute("fill", "#8c2f2a");
+    item.head.setAttribute("stroke", "#8c2f2a");
+  });
 }
 
 function svgBox(element) {
