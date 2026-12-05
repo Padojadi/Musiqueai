@@ -2703,12 +2703,26 @@
   }
   async function inflate(bytes) {
     if (typeof DecompressionStream !== "function") return null;
-    try {
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
-      return new Uint8Array(await new Response(stream).arrayBuffer());
-    } catch {
-      return null;
+    for (const format of ["deflate-raw", "deflate", "gzip"]) {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      } catch {
+      }
     }
+    return null;
+  }
+  function xmlFrom(bytes) {
+    const raw = latin1(bytes);
+    const pattern = /<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/g;
+    let match = null;
+    let found = pattern.exec(raw);
+    while (found) {
+      match = found;
+      found = pattern.exec(raw);
+    }
+    if (!match) return null;
+    return new TextDecoder("utf-8").decode(bytes.subarray(match.index, match.index + match[0].length));
   }
   function latin1(bytes) {
     const chars = new Array(bytes.length);
@@ -2722,16 +2736,25 @@
   }
   async function importPdf(bytes) {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const plain = xmlFrom(data);
+    if (plain) {
+      try {
+        return importMusicXml(plain);
+      } catch {
+      }
+    }
     const raw = latin1(data);
-    const plain = raw.match(/<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/);
-    if (plain) return importMusicXml(plain[0]);
     const streams = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
     for (const stream of streams) {
-      const inflated = await inflate(bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, "")));
-      if (!inflated) continue;
-      const text2 = new TextDecoder("latin1").decode(inflated);
-      const found = text2.match(/<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/);
-      if (found) return importMusicXml(found[0]);
+      const dict = raw.slice(Math.max(0, stream.index - 500), stream.index);
+      if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
+      const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
+      if (payload.length > 4e6) continue;
+      const stored = xmlFrom(payload);
+      if (stored) return importMusicXml(stored);
+      const inflated = await inflate(payload);
+      const found = inflated && xmlFrom(inflated);
+      if (found) return importMusicXml(found);
     }
     return null;
   }
@@ -3011,6 +3034,13 @@ startxref
 ${xref}
 %%EOF`);
     return concat(chunks);
+  }
+  function attachScore(pdf, xml) {
+    if (!xml) return pdf;
+    return concat([pdf, text(`
+%LUTRIN
+${xml}
+`)]);
   }
   function loadImage(url) {
     return new Promise((resolve, reject) => {
@@ -33317,6 +33347,7 @@ ${xref}
   var lyricPreviewEl = document.querySelector("#lyric-preview");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
+  var pdfFileEl = document.querySelector("#pdf-file");
   var menuEl = document.querySelector("#menu");
   var score = null;
   var staveId = null;
@@ -33525,18 +33556,8 @@ ${xref}
     }
   });
   chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
-  fileEl.addEventListener("change", async () => {
-    const file = fileEl.files?.[0];
-    fileEl.value = "";
-    if (!file) return;
-    try {
-      const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
-      openScore(data);
-      statusEl.textContent = "Partition import\xE9e. Les voix chantent le texte, les instruments jouent leur partie.";
-    } catch (error) {
-      statusEl.textContent = error?.message === "pdf" ? "Ce PDF ne contient que l'image. Importez le MusicXML ou le MIDI pour l'entendre." : "Fichier illisible.";
-    }
-  });
+  fileEl.addEventListener("change", () => receiveFile(fileEl, false));
+  pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
   songsEl.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-score-id]");
     if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -33612,6 +33633,7 @@ ${xref}
   function boot() {
     const scores = loadLibrary();
     openScore(scores[0] || createScore());
+    takeInbox();
   }
   function snapshotSession() {
     if (!score) return;
@@ -33998,6 +34020,7 @@ ${xref}
         ]
       },
       { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+      ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
       { label: "Toutes les port\xE9es", run: () => selectAllStaves() },
       { label: "Copier", run: () => copySelection() },
       { label: "Coller", run: () => pasteSelection() },
@@ -34042,10 +34065,19 @@ ${xref}
   }
   function onClick(event) {
     const button = event.target.closest("[data-cmd]");
-    if (!button || !score) return;
+    if (!button) return;
     const gate = button.closest("[data-module]");
     if (gate && !gate.dataset.module.split(/\s+/).some((module) => allows(module))) return;
     const { cmd, value } = button.dataset;
+    if (cmd === "import") {
+      fileEl.click();
+      return;
+    }
+    if (cmd === "import-pdf") {
+      pdfFileEl.click();
+      return;
+    }
+    if (!score) return;
     if (cmd === "duration") return setDuration(value);
     if (cmd === "dot") return cycleDots();
     if (cmd === "rest") return write({ rest: true });
@@ -34163,7 +34195,6 @@ ${xref}
       return;
     }
     if (cmd === "export") return download(value);
-    if (cmd === "import") fileEl.click();
   }
   function pitchIndexAt(x, y, target) {
     const direct = target?.closest?.(".vf-notehead");
@@ -35158,6 +35189,51 @@ ${xref}
   function saveLibrary(scores) {
     localStorage.setItem(LIBRARY, JSON.stringify(scores));
   }
+  async function receiveFile(input, pdf) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || !allows("importer")) return;
+    statusEl.textContent = pdf ? "Lecture du PDF\u2026" : "Import\u2026";
+    try {
+      const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+      openScore(data);
+      statusEl.textContent = "Partition import\xE9e. Modifiez-la, puis \xE9coutez-la avec Jouer.";
+    } catch (error) {
+      statusEl.textContent = error?.message === "pdf" ? "Ce PDF ne contient que l'image. Il ne peut pas \xEAtre modifi\xE9 ni jou\xE9. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML." : "Fichier illisible.";
+    }
+  }
+  async function takeInbox() {
+    if (!allows("importer") || !globalThis.indexedDB) return;
+    let record;
+    try {
+      record = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("lutrin-inbox", 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains("files")) request.result.createObjectStore("files");
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const store = request.result.transaction("files", "readwrite").objectStore("files");
+          const get = store.get("pdf");
+          get.onerror = () => reject(get.error);
+          get.onsuccess = () => {
+            if (get.result) store.delete("pdf");
+            resolve(get.result);
+          };
+        };
+      });
+    } catch {
+      return;
+    }
+    if (!record?.bytes) return;
+    try {
+      const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
+      openScore(data);
+      statusEl.textContent = "Partition import\xE9e. Modifiez-la, puis \xE9coutez-la avec Jouer.";
+    } catch (error) {
+      statusEl.textContent = error?.message === "pdf" ? "Ce PDF ne contient que l'image. Il ne peut pas \xEAtre modifi\xE9 ni jou\xE9. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML." : "Fichier illisible.";
+    }
+  }
   function saveFile(data, type, name) {
     const blob = new Blob([data], { type });
     const link2 = document.createElement("a");
@@ -35177,7 +35253,8 @@ ${xref}
       const svg = scoreEl.querySelector("svg");
       if (!svg) return;
       try {
-        saveFile(await renderScorePdf(svg), "application/pdf", `${base}.pdf`);
+        saveFile(attachScore(await renderScorePdf(svg), exportMusicXml(score)), "application/pdf", `${base}.pdf`);
+        statusEl.textContent = "PDF enregistr\xE9. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
       } catch {
         statusEl.textContent = "PDF impossible";
       }

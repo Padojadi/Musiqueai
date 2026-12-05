@@ -65,6 +65,11 @@ export function buildPdf(images) {
   return concat(chunks);
 }
 
+export function attachScore(pdf, xml) {
+  if (!xml) return pdf;
+  return concat([pdf, text(`\n%LUTRIN\n${xml}\n`)]);
+}
+
 function loadImage(url) {
   return new Promise((resolve, reject) => {
     const image = new Image();
