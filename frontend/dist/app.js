@@ -172,7 +172,6 @@
   ];
   var STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
-  var CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };
   function measureUnits(timeSignature) {
     const [count, denom] = String(timeSignature).split("/").map(Number);
     if (!count || !denom || !Number.isFinite(count) || !Number.isFinite(denom)) {
@@ -226,19 +225,6 @@
       octave += 1;
     }
     while (index < 0) {
-      index += 7;
-      octave -= 1;
-    }
-    octave = Math.min(7, Math.max(1, octave));
-    return { step: STEPS[index], octave, accidental: null };
-  }
-  function pitchFromNoteLine(line, clef) {
-    const shift = CLEF_SHIFT[clef] ?? 0;
-    const diatonic = Math.round((line - shift) * 2);
-    let value = diatonic + 28;
-    let octave = Math.floor(value / 7);
-    let index = value % 7;
-    if (index < 0) {
       index += 7;
       octave -= 1;
     }
@@ -31415,31 +31401,23 @@ ${xref}
     if (!svg || !score) return;
     const rect = svg.getBoundingClientRect();
     const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    const hit = hitAt(hits, x, y);
+    const hit = hitAt(hits, x, event.clientY - rect.top);
     if (!hit) return;
+    scoreEl.focus();
     if (hit.kind === "note") {
       staveId = hit.staveId;
-      if (event.shiftKey) {
-        const staveHit = hits.find((item) => item.kind === "stave" && item.staveId === hit.staveId && item.measureIndex === hit.measureIndex);
-        const place = findLocation(score, hit.id);
-        if (staveHit && place && !place.event.rest) {
-          commit();
-          togglePitch(place.event, clickedPitch(staveHit, y), score.keySignature);
-          selectedId = hit.id;
-          remember();
-          draw();
-          return;
-        }
-      }
       selection = null;
       follow(hit.id);
       draw();
       return;
     }
-    const pitch = clickedPitch(hit, y);
     const index = hit.slots.findIndex((slot) => slot.x > x);
-    write({ pitch, measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index, stave: hit.staveId });
+    staveId = hit.staveId;
+    cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
+    selectedId = null;
+    selection = null;
+    draw();
+    showCaret();
   }
   function onKey(event) {
     if (!score) return;
@@ -31839,16 +31817,18 @@ ${xref}
     drag = null;
   }
   function nudge(delta) {
+    const range = selectedNotes();
     const place = selected();
-    if (!place || place.event.rest) {
+    const chosen = range.length ? range : place ? [place] : [];
+    const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
+    if (!chosen.length) {
       entry.octave = clamp(entry.octave + Math.sign(delta), 1, 7);
       draw();
       return;
     }
-    const id = selectedId;
+    if (!targets.length) return;
     commit();
-    shiftEvent(score, id, delta);
-    follow(id);
+    for (const note of targets) shiftEvent(score, note.event.id, delta);
     remember();
     draw();
   }
@@ -31918,12 +31898,6 @@ ${xref}
     let last = "mf";
     for (const event of events) if (event.dynamic) last = event.dynamic;
     return last === entry.dynamic ? null : entry.dynamic;
-  }
-  function clickedPitch(hit, y) {
-    const pitch = pitchFromNoteLine(5 - hit.lineForY(y), hit.clef);
-    pitch.accidental = entry.accidental;
-    entry.octave = pitch.octave;
-    return pitch;
   }
   function commit() {
     past.push(cloneScore(score));
