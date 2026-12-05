@@ -12,7 +12,20 @@ test("le texte chanté choisit sa voyelle", () => {
   assert.equal(vowelOf("fleur"), "eu");
   assert.equal(vowelOf(""), "a");
   const chant = pronounce("chant").map((item) => item.id || item.vowel);
-  assert.ok(chant.includes("sh") && chant.includes("a") && chant.includes("n"));
+  assert.ok(chant.includes("sh") && chant.includes("an"));
+});
+
+test("le refrain français prononce les nasales, le r et soleil", () => {
+  const marks = (text) => pronounce(text).map((item) => item.id || item.vowel).join(" ");
+  assert.match(marks("matin"), /in/);
+  assert.match(marks("enfant"), /an/);
+  assert.match(marks("main"), /in/);
+  assert.match(marks("Dans"), /an/);
+  assert.match(marks("soleil"), /j/);
+  const joined = pronounce("rejoint");
+  assert.ok(joined.some((item) => item.kind === "uvular" && item.id === "r"));
+  assert.match(marks("rejoint"), /in/);
+  assert.match(marks("Royaume"), /r/);
 });
 
 test("les chanteurs lisent plusieurs écritures", () => {
