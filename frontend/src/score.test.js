@@ -6,11 +6,13 @@ import {
   addStave,
   combineVoices,
   buildTimeline,
+  capturePassage,
   cloneEvents,
   createExample,
   createScore,
   deleteEvent,
   deleteEvents,
+  deleteMeasures,
   exportAbc,
   exportJson,
   exportMusicXml,
@@ -18,6 +20,7 @@ import {
   insertMeasures,
   insertEvents,
   insertionAfter,
+  pastePassage,
   makeEvent,
   neighborNote,
   setMeter,
@@ -235,6 +238,45 @@ test("un ensemble de notes se copie, se colle et s'efface", () => {
   const whole = cloneEvents(tuplet);
   assert.equal(whole[0].tupletGroup, whole[2].tupletGroup);
   assert.notEqual(whole[0].tupletGroup, "trio");
+});
+
+test("un passage se copie sur toutes les portées et se recolle plus loin", () => {
+  const score = createScore();
+  const upper = score.staves[0].id;
+  const lower = addStave(score, "bass");
+  const write = (staveId, measureIndex, step, octave) => insertEvent(score, staveId, measureIndex, 0, makeEvent({
+    pitches: [{ step, octave, accidental: null }],
+    duration: "q",
+    lyric: `${step}${measureIndex}`,
+  }));
+  write(upper, 0, "c", 5);
+  write(upper, 1, "d", 5);
+  write(lower, 0, "e", 3);
+  write(lower, 1, "f", 3);
+  score.measures[0].startRepeat = true;
+  score.measures[1].endRepeat = true;
+  score.measures[1].volta = 1;
+  const before = score.measures.length;
+  const passage = capturePassage(score, 0, 1);
+  const placed = pastePassage(score, 4, passage);
+  assert.equal(placed.at, 4);
+  assert.equal(placed.count, 2);
+  assert.equal(score.measures.length, before + 2);
+  assert.equal(score.measures[0].events[upper][0].pitches[0].step, "c");
+  assert.equal(score.measures[4].events[upper][0].pitches[0].step, "c");
+  assert.equal(score.measures[5].events[upper][0].lyric, "d1");
+  assert.equal(score.measures[4].events[lower][0].pitches[0].step, "e");
+  assert.equal(score.measures[5].events[lower][0].pitches[0].step, "f");
+  assert.equal(score.measures[4].startRepeat, true);
+  assert.equal(score.measures[5].endRepeat, true);
+  assert.equal(score.measures[5].volta, 1);
+  assert.notEqual(score.measures[4].events[upper][0].id, score.measures[0].events[upper][0].id);
+  const again = pastePassage(score, 4, passage);
+  assert.equal(again.at, 4);
+  assert.notEqual(score.measures[4].events[upper][0].id, score.measures[6].events[upper][0].id);
+  deleteMeasures(score, 4, 5);
+  assert.equal(score.measures[4].events[upper][0].pitches[0].step, "c");
+  assert.equal(score.measures.length, before + 2);
 });
 
 test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur portée", () => {
