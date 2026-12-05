@@ -1,5 +1,6 @@
 import { buildTimeline } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, heardInstrument, midiOf } from "./theory.js";
+import { SINGERS, consonantOf, formantsOf, singerIdFor, vowelOf } from "./voice.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -79,6 +80,124 @@ const TIMBRES = {
 
 function timbreOf(instrument) {
   return TIMBRES[instrument] || TIMBRES.piano;
+}
+
+function sungVoice(chosen, stave, event, playback) {
+  if (playback && SINGERS[playback]) return playback;
+  const natural = singerIdFor(stave, event.voice || 1);
+  if (!natural) return SINGERS[chosen] ? chosen : null;
+  if (playback && !SINGERS[playback]) return null;
+  return natural;
+}
+
+function burst(ctx, dest, when, peak, kind) {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * (kind === "plosive" ? 0.03 : 0.05)));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let index = 0; index < length; index += 1) data[index] = (Math.random() * 2 - 1) * (1 - index / length);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = kind === "plosive" ? 1400 : 4200;
+  filter.Q.value = kind === "plosive" ? 0.8 : 1.4;
+  const gain = ctx.createGain();
+  env(gain, when, peak * (kind === "plosive" ? 0.35 : 0.18), 0.004, 0.4, kind === "plosive" ? 0.03 : 0.05);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(dest);
+  source.start(when);
+  source.stop(when + 0.08);
+}
+
+function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
+  const singer = SINGERS[singerId] || SINGERS.melody;
+  const master = ctx.createGain();
+  master.connect(dest);
+  const consonant = consonantOf(lyric);
+  const onset = consonant ? 0.028 : 0;
+  env(master, when + onset, peak * 0.72, 0.045, 0.94, Math.max(0.08, duration - onset));
+  const osc = ctx.createOscillator();
+  osc.type = "sawtooth";
+  const glide = Math.min(slurred ? singer.portamento : 0.045, Math.max(0.03, duration * 0.3));
+  const start = fromFreq > 40 && Math.abs(Math.log2(fromFreq / freq)) < 0.7 ? fromFreq : freq * 2 ** (-0.04);
+  osc.frequency.setValueAtTime(Math.max(40, start), when);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
+  const lfo = ctx.createOscillator();
+  const depth = ctx.createGain();
+  lfo.frequency.value = singer.rate;
+  depth.gain.setValueAtTime(0, when);
+  depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.28, duration * 0.45));
+  lfo.connect(depth);
+  depth.connect(osc.detune);
+  const body = ctx.createBiquadFilter();
+  body.type = "lowpass";
+  body.frequency.value = singer.brightness;
+  body.Q.value = 0.6;
+  osc.connect(body);
+  const fundamental = ctx.createOscillator();
+  fundamental.type = "sine";
+  fundamental.frequency.setValueAtTime(Math.max(40, start), when);
+  fundamental.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
+  depth.connect(fundamental.detune);
+  const fundamentalGain = ctx.createGain();
+  fundamentalGain.gain.value = 0.22;
+  fundamental.connect(fundamentalGain);
+  fundamentalGain.connect(master);
+  for (const [hz, q, amount] of formantsOf(vowelOf(lyric), singer)) {
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = hz;
+    band.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = amount * 0.55;
+    body.connect(band);
+    band.connect(gain);
+    gain.connect(master);
+  }
+  if (singer.chorus) {
+    const twin = ctx.createOscillator();
+    twin.type = "sawtooth";
+    twin.frequency.setValueAtTime(Math.max(40, start), when);
+    twin.frequency.exponentialRampToValueAtTime(Math.max(40, freq), when + glide);
+    twin.detune.value = singer.chorus;
+    const twinGain = ctx.createGain();
+    twinGain.gain.value = 0.18;
+    twin.connect(body);
+    twin.connect(twinGain);
+    twinGain.connect(master);
+    twin.start(when);
+    twin.stop(when + duration + 0.12);
+  }
+  breath(ctx, master, when, duration, peak, singer.breath);
+  if (consonant) burst(ctx, dest, when, peak, consonant);
+  const stop = when + duration + 0.16;
+  lfo.start(when);
+  lfo.stop(stop);
+  osc.start(when);
+  osc.stop(stop);
+  fundamental.start(when);
+  fundamental.stop(stop);
+}
+
+function breath(ctx, dest, when, duration, peak, amount) {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let index = 0; index < length; index += 1) data[index] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "highpass";
+  filter.frequency.value = 900;
+  const gain = ctx.createGain();
+  env(gain, when, peak * amount, 0.06, 0.7, duration);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(dest);
+  source.start(when);
+  source.stop(when + duration + 0.05);
 }
 
 function tone(ctx, dest, freq, when, duration, peak, instrument) {
@@ -220,6 +339,7 @@ export class Performance {
   schedule(fromSeconds) {
     const { context } = this;
     const plan = soundPlan(this.score, this.timeline);
+    const memory = new Map();
     for (const item of plan) {
       if (item.skip || item.event.rest) continue;
       const start = item.start * this.unit;
@@ -232,14 +352,38 @@ export class Performance {
       const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
       const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
       const peak = velocity * gate.gain;
-      for (const pitch of item.event.pitches) {
+      const length = seconds * gate.gate * fermata + join;
+      const stave = this.score.staves.find((entry) => entry.id === item.staveId) || {};
+      const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument || stave.instrument });
+      const singer = sungVoice(instrument, stave, item.event, this.score.playbackInstrument);
+      item.event.pitches.forEach((pitch, pitchIndex) => {
         const midi = midiOf(pitch, this.score.keySignature);
         const freq = frequencyOf(midi);
-        const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument });
-        const length = seconds * gate.gate * fermata + join;
-        if (instrument === "percussion") noise(context, this.master, when, length, peak, 180 + midi * 8);
-        else scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
-      }
+        if (instrument === "percussion") {
+          noise(context, this.master, when, length, peak, 180 + midi * 8);
+          return;
+        }
+        if (singer) {
+          const key = `${item.staveId}:${item.event.voice || 1}:${pitchIndex}`;
+          const remembered = memory.get(key);
+          const linked = remembered && start - remembered.end < 0.09;
+          sing(
+            context,
+            this.master,
+            freq,
+            when,
+            length,
+            peak * (pitchIndex === 0 ? 1 : 0.72),
+            singer,
+            pitchIndex === 0 ? item.event.lyric : "",
+            linked ? remembered.freq : 0,
+            Boolean(linked && (remembered.slur || item.event.tie)),
+          );
+          memory.set(key, { freq, end: start + length, slur: item.event.slur || item.event.tie });
+          return;
+        }
+        scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+      });
     }
     if (!this.score.metronome) return;
     const beat = this.timeline.beat * this.unit;

@@ -110,13 +110,14 @@
         <button type="button" data-cmd="export" data-module="exporter" data-value="xml" title="MusicXML">XML</button>
         <button type="button" data-cmd="export" data-module="exporter" data-value="pdf" title="PDF">PDF</button>
         <button type="button" data-cmd="export" data-module="exporter" data-value="midi" title="MIDI">MIDI</button>
-        <button type="button" data-cmd="import" data-module="importer" title="Importer">↥</button>
-        <input id="file" type="file" accept="application/json,.json" hidden>
+        <button type="button" data-cmd="import" data-module="importer" title="Importer JSON, MusicXML, MIDI ou PDF">↥</button>
+        <input id="file" type="file" accept=".json,.xml,.musicxml,.mid,.midi,.pdf,application/json,application/xml,audio/midi,application/pdf" hidden>
       </div>
     </div>
   </details>
 
   <div id="score" class="score" tabindex="0" aria-label="Portée"></div>
+  <div id="menu" class="menu" hidden role="menu"></div>
   <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
   <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
@@ -155,6 +156,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=20"></script>
+  <script src="dist/app.js?v=21"></script>
 </body>
 </html>

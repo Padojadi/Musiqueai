@@ -15,6 +15,7 @@ import {
   exportJson,
   exportMusicXml,
   insertEvent,
+  insertMeasures,
   insertEvents,
   insertionAfter,
   makeEvent,
@@ -249,12 +250,12 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   assert.deepEqual(piano.map((stave) => stave.clef), ["treble", "bass"]);
   assert.equal(piano[0].group, "accompaniment");
   assert.equal(score.staves.find((stave) => stave.part === "tenor").clef, "bass");
-  assert.equal(score.staves.find((stave) => stave.part === "soprano").instrument, "voice");
+  assert.equal(score.staves.find((stave) => stave.part === "soprano").instrument, "soprano");
   assert.ok(score.measures.every((measure) => measure.events[piano[1].id]));
   const soprano = score.staves.find((stave) => stave.part === "soprano");
   insertEvent(score, soprano.id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q" }));
   const item = buildTimeline(score).items.find((entry) => entry.staveId === soprano.id);
-  assert.equal(item.instrument, "voice");
+  assert.equal(item.instrument, "soprano");
   addPart(score, "violin");
   assert.equal(score.staves.filter((stave) => stave.part === "violin").at(-1).name, "Violon 2");
 
@@ -274,5 +275,15 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   assert.equal(gathered.staves.find((stave) => stave.id === combined.men).name, "Voix d'hommes");
   const women = gathered.measures[0].events[combined.women];
   assert.deepEqual(women.map((event) => event.voice), [1, 2]);
+  const together = buildTimeline(gathered).items.filter((item) => item.staveId === combined.women);
+  assert.equal(together[0].start, together[1].start);
   assert.equal(gathered.staves.some((stave) => stave.part === "alto" || stave.part === "tenor"), false);
+});
+
+test("des mesures s'insèrent à l'endroit demandé", () => {
+  const score = createScore();
+  const before = score.measures.length;
+  insertMeasures(score, 2, 3);
+  assert.equal(score.measures.length, before + 3);
+  assert.ok(score.staves.every((stave) => score.measures[2].events[stave.id]));
 });
