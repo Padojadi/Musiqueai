@@ -4,7 +4,7 @@ import { exportMidi } from "./midi.js";
 import { renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
 import { transcribe } from "./sing.js";
-import { hitAt, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addMeasure,
   addPart,
@@ -81,6 +81,12 @@ const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
 const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
+const lyricFontEl = document.querySelector("#lyric-font");
+const lyricStyleEl = document.querySelector("#lyric-style");
+const lyricFamilyEl = document.querySelector("#lyric-family");
+const lyricSizeEl = document.querySelector("#lyric-size");
+const lyricSizeValueEl = document.querySelector("#lyric-size-value");
+const lyricPreviewEl = document.querySelector("#lyric-preview");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const menuEl = document.querySelector("#menu");
@@ -140,6 +146,11 @@ document.addEventListener("click", (event) => {
   if (menuEl.hidden || menuEl.contains(event.target)) return;
   closeMenu();
 });
+document.addEventListener("click", (event) => {
+  if (lyricStyleEl.hidden) return;
+  if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
+  closeLyricStyle();
+});
 document.addEventListener("pointermove", onPointerMove);
 document.addEventListener("pointerup", onPointerUp);
 document.addEventListener("keydown", onKey);
@@ -178,6 +189,32 @@ choirEl.addEventListener("click", (event) => {
   player.stop(false);
   paintSingers();
   remember();
+});
+fillLyricStyle();
+lyricFamilyEl.addEventListener("change", () => {
+  if (!score || !allows("paroles")) return;
+  ensureLyricStyle().font = lyricFamilyEl.value;
+  remember();
+  draw();
+  paintLyricStyle();
+});
+lyricSizeEl.addEventListener("input", () => {
+  if (!score || !allows("paroles")) return;
+  ensureLyricStyle().size = Number(lyricSizeEl.value);
+  remember();
+  draw();
+  paintLyricStyle();
+});
+lyricStyleEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-lyric-style], [data-lyric-highlight], [data-lyric-color]");
+  if (!button || !score || !allows("paroles")) return;
+  const style = ensureLyricStyle();
+  if (button.dataset.lyricStyle) style[button.dataset.lyricStyle] = !style[button.dataset.lyricStyle];
+  if ("lyricHighlight" in button.dataset) style.highlight = button.dataset.lyricHighlight;
+  if ("lyricColor" in button.dataset) style.color = button.dataset.lyricColor;
+  remember();
+  draw();
+  paintLyricStyle();
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
 loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
@@ -247,7 +284,10 @@ songsEl.addEventListener("click", (event) => {
   const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
   if (next) openScore(next);
 });
-window.addEventListener("resize", () => { if (score) draw(); });
+window.addEventListener("resize", () => {
+  if (score) draw();
+  if (!lyricStyleEl.hidden) placeLyricStyle();
+});
 
 startAccess().then((session) => { if (session) boot(); });
 
@@ -382,6 +422,7 @@ function syncForm() {
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
   paintSingers();
   lyricEl.hidden = !score.showLyrics;
+  paintLyricStyle();
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
   paintSongs();
@@ -756,6 +797,11 @@ function onClick(event) {
     }
     return;
   }
+  if (cmd === "lyric-style") {
+    if (lyricStyleEl.hidden) openLyricStyle();
+    else closeLyricStyle();
+    return;
+  }
   if (cmd === "combine") {
     commit();
     const result = combineVoices(score, staveId);
@@ -1122,6 +1168,98 @@ function toggleVolta(value) {
   measure.volta = measure.volta === value ? null : value;
   remember();
   draw();
+}
+
+function ensureLyricStyle() {
+  const look = lyricLook(score);
+  score.lyricStyle = {
+    font: look.font,
+    size: look.size,
+    bold: look.bold,
+    italic: look.italic,
+    underline: look.underline,
+    highlight: look.highlight,
+    color: look.color,
+  };
+  return score.lyricStyle;
+}
+
+function fillLyricStyle() {
+  lyricFamilyEl.replaceChildren();
+  for (const font of LYRIC_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    option.style.fontFamily = font.family;
+    lyricFamilyEl.append(option);
+  }
+  const swatch = (parent, items, key, empty) => {
+    parent.replaceChildren();
+    for (const item of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset[key] = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id || "#fffaf2";
+      if (!item.id && empty) button.textContent = "∅";
+      parent.append(button);
+    }
+  };
+  swatch(document.querySelector("#lyric-highlight"), LYRIC_HIGHLIGHTS, "lyricHighlight", true);
+  swatch(document.querySelector("#lyric-color"), LYRIC_COLORS, "lyricColor", false);
+}
+
+function openLyricStyle() {
+  if (!score || !allows("paroles")) return;
+  lyricStyleEl.hidden = false;
+  lyricFontEl.setAttribute("aria-expanded", "true");
+  paintLyricStyle();
+  placeLyricStyle();
+}
+
+function closeLyricStyle() {
+  lyricStyleEl.hidden = true;
+  lyricFontEl.setAttribute("aria-expanded", "false");
+}
+
+function placeLyricStyle() {
+  const rect = lyricFontEl.getBoundingClientRect();
+  const width = lyricStyleEl.offsetWidth || 300;
+  const height = lyricStyleEl.offsetHeight || 280;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  lyricStyleEl.style.left = `${left}px`;
+  lyricStyleEl.style.top = `${top}px`;
+}
+
+function paintLyricStyle() {
+  const look = lyricLook(score);
+  lyricFamilyEl.value = look.font;
+  lyricSizeEl.value = String(look.size);
+  lyricSizeValueEl.textContent = String(look.size);
+  lyricStyleEl.querySelector("[data-lyric-style='bold']").setAttribute("aria-pressed", String(look.bold));
+  lyricStyleEl.querySelector("[data-lyric-style='italic']").setAttribute("aria-pressed", String(look.italic));
+  lyricStyleEl.querySelector("[data-lyric-style='underline']").setAttribute("aria-pressed", String(look.underline));
+  lyricStyleEl.querySelectorAll("[data-lyric-highlight]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.lyricHighlight === look.highlight));
+  });
+  lyricStyleEl.querySelectorAll("[data-lyric-color]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.lyricColor === look.color));
+  });
+  lyricPreviewEl.textContent = score?.measures ? "Au clair de la lune" : "Au clair de la lune";
+  lyricPreviewEl.style.fontFamily = look.family;
+  lyricPreviewEl.style.fontSize = `${Math.min(look.size, 32)}px`;
+  lyricPreviewEl.style.fontWeight = look.bold ? "700" : "400";
+  lyricPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  lyricPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+  lyricPreviewEl.style.color = look.color;
+  lyricPreviewEl.style.background = look.highlight || "var(--paper)";
+  lyricEl.style.fontFamily = look.family;
+  lyricEl.style.fontWeight = look.bold ? "700" : "400";
+  lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
+  lyricEl.style.color = look.color;
 }
 
 function paintSingers() {

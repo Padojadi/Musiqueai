@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%238c2f2a'/%3E%3Cpath d='M8 22V10h2.2v7.2c.6-.5 1.4-.8 2.3-.8 2.2 0 3.5 1.4 3.5 3.4S14.7 23 12.5 23 9 21.6 9 19.6V12H8zm12.2-8.2V22h2.2v-4.4c.5-.4 1.2-.7 2-.7 1.8 0 2.8 1.1 2.8 2.8V22H29v-4.8c0-2.3-1.4-3.6-3.4-3.6-1.2 0-2.2.5-2.8 1.4V13.8h-2.6z' fill='%23fffaf2'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,560&family=Outfit:wght@420;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -73,6 +73,7 @@
     </div>
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
+      <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
     </div>
     <div class="group" data-module="ecrire">
@@ -127,6 +128,24 @@
 
   <div id="score" class="score" tabindex="0" aria-label="Portée"></div>
   <div id="menu" class="menu" hidden role="menu"></div>
+  <div id="lyric-style" class="lyric-style" hidden>
+    <p class="lyric-style-title">Police des paroles</p>
+    <label>Police <select id="lyric-family" aria-label="Police des paroles"></select></label>
+    <label>Taille
+      <input id="lyric-size" type="range" min="16" max="40" step="1" value="22" aria-label="Taille des paroles">
+      <span id="lyric-size-value">22</span>
+    </label>
+    <div class="lyric-toggles" role="group" aria-label="Graisse et style">
+      <button type="button" data-lyric-style="bold">Gras</button>
+      <button type="button" data-lyric-style="italic">Italique</button>
+      <button type="button" data-lyric-style="underline">Souligné</button>
+    </div>
+    <p>Surlignage</p>
+    <div id="lyric-highlight" class="swatches" role="group" aria-label="Surlignage"></div>
+    <p>Surbrillance</p>
+    <div id="lyric-color" class="swatches" role="group" aria-label="Surbrillance"></div>
+    <p id="lyric-preview">Au clair de la lune</p>
+  </div>
   <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
   <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
@@ -165,6 +184,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=23"></script>
+  <script src="dist/app.js?v=24"></script>
 </body>
 </html>
