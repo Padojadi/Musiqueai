@@ -244,6 +244,22 @@ export function noteIndexBefore(notes, caret) {
   return found;
 }
 
+/** Note suivante ou précédente. `selectedIndex` vaut -1 quand seule la barre d'insertion est posée. */
+export function neighborNote(notes, cursor, selectedIndex, direction) {
+  if (!notes.length) return -1;
+  if (selectedIndex >= 0) {
+    const next = selectedIndex + direction;
+    return next >= 0 && next < notes.length ? next : -1;
+  }
+  if (direction > 0) {
+    return notes.findIndex((note) => (
+      note.measureIndex > cursor.measureIndex
+      || (note.measureIndex === cursor.measureIndex && note.eventIndex >= cursor.eventIndex)
+    ));
+  }
+  return noteIndexBefore(notes, cursor);
+}
+
 export function cloneEvents(events) {
   const groups = new Map();
   return events.map((event) => {

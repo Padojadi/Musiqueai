@@ -23,6 +23,7 @@ import {
   isScore,
   makeEvent,
   reflowFrom,
+  neighborNote,
   noteIndexBefore,
   removeStave,
   setMeter,
@@ -910,6 +911,22 @@ function moveCursor(direction, extend = false) {
     extendSelection(direction);
     draw();
     scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return;
+  }
+  const notes = staveNotes(score, staveId);
+  let current = -1;
+  if (selection && selection.staveId === staveId) {
+    current = direction > 0
+      ? Math.max(selection.anchorIndex, selection.focusIndex)
+      : Math.min(selection.anchorIndex, selection.focusIndex);
+  } else if (selectedId) {
+    current = notes.findIndex((note) => note.event.id === selectedId);
+  }
+  const nextIndex = neighborNote(notes, cursor, current, direction);
+  if (nextIndex >= 0) {
+    follow(notes[nextIndex].event.id);
+    draw();
+    showCaret();
     return;
   }
   selection = null;

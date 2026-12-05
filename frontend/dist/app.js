@@ -442,6 +442,17 @@
     });
     return found;
   }
+  function neighborNote(notes, cursor2, selectedIndex, direction) {
+    if (!notes.length) return -1;
+    if (selectedIndex >= 0) {
+      const next = selectedIndex + direction;
+      return next >= 0 && next < notes.length ? next : -1;
+    }
+    if (direction > 0) {
+      return notes.findIndex((note) => note.measureIndex > cursor2.measureIndex || note.measureIndex === cursor2.measureIndex && note.eventIndex >= cursor2.eventIndex);
+    }
+    return noteIndexBefore(notes, cursor2);
+  }
   function cloneEvents(events) {
     const groups = /* @__PURE__ */ new Map();
     return events.map((event) => {
@@ -31837,6 +31848,20 @@ ${xref}
       extendSelection(direction);
       draw();
       scoreEl.querySelector("[data-caret]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
+    const notes = staveNotes(score, staveId);
+    let current = -1;
+    if (selection && selection.staveId === staveId) {
+      current = direction > 0 ? Math.max(selection.anchorIndex, selection.focusIndex) : Math.min(selection.anchorIndex, selection.focusIndex);
+    } else if (selectedId) {
+      current = notes.findIndex((note) => note.event.id === selectedId);
+    }
+    const nextIndex = neighborNote(notes, cursor, current, direction);
+    if (nextIndex >= 0) {
+      follow(notes[nextIndex].event.id);
+      draw();
+      showCaret();
       return;
     }
     selection = null;
