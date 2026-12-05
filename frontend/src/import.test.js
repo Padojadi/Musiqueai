@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { deflateSync } from "node:zlib";
+import { importDocument, importMusicXml, importPdf } from "./import.js";
+import { exportMidi } from "./midi.js";
+import { createScore, exportMusicXml, insertEvent, makeEvent } from "./score.js";
+import { midiOf } from "./theory.js";
+
+function sungScore() {
+  const score = createScore();
+  score.title = "Chant du soir";
+  score.composer = "Martin";
+  score.arranger = "Durand";
+  score.keySignature = "G";
+  score.tempo = 88;
+  const stave = score.staves[0].id;
+  insertEvent(score, stave, 0, 0, makeEvent({
+    pitches: [{ step: "f", octave: 4 }],
+    duration: "q",
+    lyric: "la",
+  }));
+  return score;
+}
+
+test("une partition MusicXML revient avec son titre, sa note et son texte", async () => {
+  const score = sungScore();
+  const imported = await importDocument("chant.musicxml", new TextEncoder().encode(exportMusicXml(score)));
+  assert.equal(imported.title, "Chant du soir");
+  assert.equal(imported.composer, "Martin");
+  assert.equal(imported.arranger, "Durand");
+  assert.equal(imported.keySignature, "G");
+  assert.equal(imported.tempo, 88);
+  const note = imported.measures[0].events[imported.staves[0].id][0];
+  assert.equal(note.lyric, "la");
+  assert.equal(note.pitches[0].step, "f");
+  assert.equal(midiOf(note.pitches[0], imported.keySignature), 66);
+  assert.equal(imported.staves[0].instrument, "melody");
+  assert.equal(imported.showLyrics, true);
+});
+
+test("un fichier MIDI revient avec la hauteur et le texte", async () => {
+  const score = sungScore();
+  const imported = await importDocument("chant.mid", exportMidi(score));
+  assert.equal(imported.title, "Chant du soir");
+  assert.equal(imported.tempo, 88);
+  const note = imported.measures.flatMap((measure) => measure.events[imported.staves[0].id] || []).find((event) => !event.rest);
+  assert.ok(note);
+  assert.equal(note.lyric, "la");
+  assert.equal(midiOf(note.pitches[0], imported.keySignature), midiOf(score.measures[0].events[score.staves[0].id][0].pitches[0], "G"));
+});
+
+test("un PDF qui contient le MusicXML se chante, une image seule non", async () => {
+  const xml = exportMusicXml(sungScore());
+  const plain = new TextEncoder().encode(`%PDF-1.4\n${xml}\n%%EOF`);
+  const fromPlain = await importPdf(plain);
+  assert.equal(fromPlain.title, "Chant du soir");
+  const packed = deflateSync(Buffer.from(xml));
+  const stream = Buffer.concat([
+    Buffer.from("%PDF-1.4\n1 0 obj\n<< /Length "),
+    Buffer.from(String(packed.length)),
+    Buffer.from(" >>\nstream\n"),
+    packed,
+    Buffer.from("\nendstream\nendobj\n%%EOF"),
+  ]);
+  const fromStream = await importPdf(stream);
+  assert.equal(fromStream.measures[0].events[fromStream.staves[0].id][0].lyric, "la");
+  await assert.rejects(() => importDocument("image.pdf", new TextEncoder().encode("%PDF-1.4\nimage")), (error) => error.message === "pdf");
+});
+
+test("deux portées MusicXML restent deux portées", () => {
+  const xml = `<?xml version="1.0"?>
+<score-partwise version="3.1">
+  <work><work-title>Duo</work-title></work>
+  <part-list>
+    <score-part id="P1"><part-name>Soprano</part-name></score-part>
+    <score-part id="P2"><part-name>Piano</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions><key><fifths>0</fifths><mode>major</mode></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><lyric><text>do</text></lyric></note>
+    </measure>
+  </part>
+  <part id="P2">
+    <measure number="1">
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>`;
+  const score = importMusicXml(xml);
+  assert.equal(score.staves[0].instrument, "soprano");
+  assert.equal(score.staves[1].instrument, "piano");
+  assert.equal(score.measures[0].events[score.staves[0].id][0].lyric, "do");
+  assert.equal(score.measures[0].events[score.staves[1].id][0].pitches[0].octave, 3);
+});

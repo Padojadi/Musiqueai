@@ -136,6 +136,10 @@ export function exportMidi(score) {
       const velocity = Math.max(1, Math.min(127, Math.round(((DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0)) * 110)));
       const start = Math.round(item.start * UNIT);
       const end = start + soundingUnits(item.event, item.soundEnd - item.start) * UNIT;
+      if (item.event.lyric) {
+        const lyric = textBytes(item.event.lyric);
+        events.push({ tick: start, order: 2, bytes: [0xff, 0x05, ...varLen(lyric.length), ...lyric] });
+      }
       for (const pitch of item.event.pitches) {
         const note = Math.max(0, Math.min(127, midiOf(pitch, score.keySignature)));
         events.push({ tick: start, order: 3, bytes: [0x90 | channel, note, velocity] });

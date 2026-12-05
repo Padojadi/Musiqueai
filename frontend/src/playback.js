@@ -1,5 +1,6 @@
 import { buildTimeline } from "./score.js";
-import { DYNAMIC_VELOCITY, frequencyOf, heardInstrument, midiOf } from "./theory.js";
+import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
+import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce } from "./voice.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -79,6 +80,144 @@ const TIMBRES = {
 
 function timbreOf(instrument) {
   return TIMBRES[instrument] || TIMBRES.piano;
+}
+
+function glottalWave(ctx) {
+  if (ctx.__lutrinVoice) return ctx.__lutrinVoice;
+  const size = 64;
+  const real = new Float32Array(size);
+  const imag = new Float32Array(size);
+  for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / 8) / n;
+  ctx.__lutrinVoice = ctx.createPeriodicWave(real, imag);
+  return ctx.__lutrinVoice;
+}
+
+function phonePlan(phones, duration) {
+  const lead = [];
+  const vowels = [];
+  const tail = [];
+  let seen = false;
+  for (const item of phones) {
+    if (item.kind === "vowel") {
+      seen = true;
+      vowels.push(item);
+    } else if (!seen) lead.push(item);
+    else tail.push(item);
+  }
+  if (!vowels.length) vowels.push({ kind: "vowel", vowel: "a" });
+  const consonants = lead.length + tail.length;
+  const consTime = Math.min(Math.max(0, duration - 0.08), consonants * 0.06);
+  const each = consonants ? consTime / consonants : 0;
+  const vowelTime = Math.max(0.06, duration - consTime);
+  const weights = vowels.map((_, index) => (index === vowels.length - 1 ? 2.2 : 1));
+  const total = weights.reduce((sum, item) => sum + item, 0);
+  const plan = [];
+  let at = 0;
+  const push = (phone, dur) => {
+    const size = Math.max(0.025, dur);
+    plan.push({ phone, at, dur: size });
+    at += size;
+  };
+  lead.forEach((phone) => push(phone, each || 0.04));
+  vowels.forEach((phone, index) => push(phone, vowelTime * weights[index] / total));
+  tail.forEach((phone) => push(phone, each || 0.04));
+  return plan;
+}
+
+function voicedPhone(phone) {
+  return phone.kind === "vowel" || phone.kind === "nasal" || phone.kind === "liquid" || phone.kind === "glide";
+}
+
+export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
+  const singer = SINGERS[singerId] || SINGERS.melody;
+  const target = Math.max(40, placePitch(freq, singerId));
+  const master = ctx.createGain();
+  master.connect(dest);
+  env(master, when, peak * 1.2, 0.03, 0.97, duration);
+  const osc = ctx.createOscillator();
+  osc.setPeriodicWave(glottalWave(ctx));
+  const glide = Math.min(0.14, Math.max(0.04, slurred ? singer.portamento : 0.05));
+  const from = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** (-0.035);
+  osc.frequency.setValueAtTime(Math.max(40, from), when);
+  osc.frequency.exponentialRampToValueAtTime(target, when + glide);
+  osc.detune.setValueAtTime(singer.spread || 0, when);
+  const lfo = ctx.createOscillator();
+  const depth = ctx.createGain();
+  lfo.frequency.value = singer.rate;
+  depth.gain.setValueAtTime(0, when);
+  depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.22, duration * 0.4));
+  lfo.connect(depth);
+  depth.connect(osc.detune);
+  const fundamental = ctx.createOscillator();
+  fundamental.type = "sine";
+  fundamental.frequency.setValueAtTime(Math.max(40, from), when);
+  fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
+  depth.connect(fundamental.detune);
+  const fundamentalGain = ctx.createGain();
+  fundamentalGain.gain.value = 0.16;
+  fundamental.connect(fundamentalGain);
+  fundamentalGain.connect(master);
+  const throat = ctx.createGain();
+  osc.connect(throat);
+  const ring = ctx.createBiquadFilter();
+  ring.type = "bandpass";
+  ring.frequency.value = Math.max(1800, Math.min(3600, 2800 * (singer.shift[2] || 1)));
+  ring.Q.value = 5;
+  const ringGain = ctx.createGain();
+  ringGain.gain.value = 0.14;
+  throat.connect(ring);
+  ring.connect(ringGain);
+  ringGain.connect(master);
+  const filters = [0, 1, 2].map(() => {
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.Q.value = 3.2;
+    const gain = ctx.createGain();
+    throat.connect(band);
+    band.connect(gain);
+    gain.connect(master);
+    return { band, gain };
+  });
+  const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
+  const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const noiseFilter = ctx.createBiquadFilter();
+  noiseFilter.type = "bandpass";
+  noiseFilter.Q.value = 0.8;
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.setValueAtTime(0.0001, when);
+  noise.connect(noiseFilter);
+  noiseFilter.connect(noiseGain);
+  noiseGain.connect(master);
+  throat.gain.setValueAtTime(0.0001, when);
+  for (const step of phonePlan(pronounce(lyric), duration)) {
+    const start = when + step.at;
+    const formants = formantsOf(step.phone.vowel || (step.phone.kind === "nasal" ? "an" : "a"), singer);
+    const voice = voicedPhone(step.phone);
+    throat.gain.setValueAtTime(voice ? 0.9 : 0.0001, start);
+    filters.forEach((filter, index) => {
+      const row = formants[index] || formants[0];
+      filter.band.frequency.setValueAtTime(Math.max(90, row[0]), start);
+      filter.gain.gain.setValueAtTime(Math.max(0.05, row[2]), start);
+    });
+    const noisy = !voice;
+    const color = step.phone.id === "s" || step.phone.id === "sh" || step.phone.id === "ch" ? 4200 : 1600;
+    noiseFilter.frequency.setValueAtTime(color, start);
+    noiseGain.gain.setValueAtTime(noisy ? 0.34 : 0.015, start);
+  }
+  const stop = when + duration + 0.12;
+  lfo.start(when);
+  lfo.stop(stop);
+  osc.start(when);
+  osc.stop(stop);
+  fundamental.start(when);
+  fundamental.stop(stop);
+  noise.start(when);
+  noise.stop(stop);
 }
 
 function tone(ctx, dest, freq, when, duration, peak, instrument) {
@@ -220,6 +359,7 @@ export class Performance {
   schedule(fromSeconds) {
     const { context } = this;
     const plan = soundPlan(this.score, this.timeline);
+    const memory = new Map();
     for (const item of plan) {
       if (item.skip || item.event.rest) continue;
       const start = item.start * this.unit;
@@ -232,14 +372,38 @@ export class Performance {
       const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
       const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
       const peak = velocity * gate.gain;
-      for (const pitch of item.event.pitches) {
+      const length = seconds * gate.gate * fermata + join;
+      const stave = this.score.staves.find((entry) => entry.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
+      const instrument = playedInstrument(this.score, stave);
+      const singers = activeSingers(this.score, stave, item.event);
+      const share = peak / Math.sqrt(Math.max(1, singers.length));
+      item.event.pitches.forEach((pitch, pitchIndex) => {
         const midi = midiOf(pitch, this.score.keySignature);
         const freq = frequencyOf(midi);
-        const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument });
-        const length = seconds * gate.gate * fermata + join;
-        if (instrument === "percussion") noise(context, this.master, when, length, peak, 180 + midi * 8);
-        else scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
-      }
+        if (instrument === "percussion") {
+          noise(context, this.master, when, length, peak, 180 + midi * 8);
+          return;
+        }
+        if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+        singers.forEach((singer) => {
+          const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
+          const remembered = memory.get(key);
+          const linked = remembered && start - remembered.end < 0.09;
+          sing(
+            context,
+            this.master,
+            freq,
+            when,
+            length,
+            share * (pitchIndex === 0 ? 1 : 0.7),
+            singer,
+            pitchIndex === 0 ? item.event.lyric : "",
+            linked ? remembered.freq : 0,
+            Boolean(linked && remembered.slur),
+          );
+          memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
+        });
+      });
     }
     if (!this.score.metronome) return;
     const beat = this.timeline.beat * this.unit;

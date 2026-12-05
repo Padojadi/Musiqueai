@@ -1,4 +1,5 @@
 import { allows, startAccess } from "./access.js";
+import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
 import { renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
@@ -7,6 +8,7 @@ import { hitAt, renderScore } from "./render.js";
 import {
   addMeasure,
   addPart,
+  insertMeasures,
   addStave,
   combineVoices,
   cloneEvents,
@@ -37,6 +39,7 @@ import {
   togglePitch,
   uid,
 } from "./score.js";
+import { SINGER_ORDER, SINGERS } from "./voice.js";
 import {
   ARTICULATIONS,
   CLEFS,
@@ -68,6 +71,7 @@ const composerEl = document.querySelector("#composer");
 const arrangerEl = document.querySelector("#arranger");
 const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
+const choirEl = document.querySelector("#choir");
 const metronomeEl = document.querySelector("#metronome");
 const loopEl = document.querySelector("#loop");
 const volumeEl = document.querySelector("#volume");
@@ -79,6 +83,7 @@ const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
+const menuEl = document.querySelector("#menu");
 
 let score = null;
 let staveId = null;
@@ -88,6 +93,7 @@ let selection = null;
 let clipboard = [];
 let suppressScoreClick = false;
 let hits = [];
+let menuMeasure = 0;
 let past = [];
 let future = [];
 const sessions = new Map();
@@ -129,6 +135,11 @@ document.body.addEventListener("click", onClick);
 pianoEl.addEventListener("click", onPiano);
 scoreEl.addEventListener("click", onScore);
 scoreEl.addEventListener("pointerdown", onPointerDown);
+scoreEl.addEventListener("contextmenu", onContextMenu);
+document.addEventListener("click", (event) => {
+  if (menuEl.hidden || menuEl.contains(event.target)) return;
+  closeMenu();
+});
 document.addEventListener("pointermove", onPointerMove);
 document.addEventListener("pointerup", onPointerUp);
 document.addEventListener("keydown", onKey);
@@ -144,7 +155,28 @@ tempoEl.addEventListener("change", () => {
 instrumentEl.addEventListener("change", () => {
   if (!allows("instruments")) return;
   score.playbackInstrument = instrumentEl.value;
+  if (SINGERS[score.playbackInstrument]) {
+    score.singers = [score.playbackInstrument];
+    score.playbackInstrument = "";
+    instrumentEl.value = "";
+  }
   player.stop(false);
+  paintSingers();
+  remember();
+});
+choirEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-singer]");
+  if (!button || !score || !allows("instruments")) return;
+  const chosen = new Set(score.singers || []);
+  if (button.dataset.singer === "all") {
+    if (chosen.size === SINGER_ORDER.length) chosen.clear();
+    else SINGER_ORDER.forEach((id) => chosen.add(id));
+  } else if (chosen.has(button.dataset.singer)) chosen.delete(button.dataset.singer);
+  else chosen.add(button.dataset.singer);
+  score.singers = SINGER_ORDER.filter((id) => chosen.has(id));
+  if (SINGERS[score.playbackInstrument]) score.playbackInstrument = "";
+  player.stop(false);
+  paintSingers();
   remember();
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
@@ -200,11 +232,13 @@ fileEl.addEventListener("change", async () => {
   fileEl.value = "";
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (!isScore(data)) throw new Error("fichier");
+    const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
     openScore(data);
-  } catch {
-    statusEl.textContent = "Fichier illisible.";
+    statusEl.textContent = "Partition importée. Les voix chantent le texte, les instruments jouent leur partie.";
+  } catch (error) {
+    statusEl.textContent = error?.message === "pdf"
+      ? "Ce PDF ne contient que l'image. Importez le MusicXML ou le MIDI pour l'entendre."
+      : "Fichier illisible.";
   }
 });
 songsEl.addEventListener("click", (event) => {
@@ -340,8 +374,13 @@ function syncForm() {
   setControl(composerEl, score.composer || "");
   setControl(arrangerEl, score.arranger || "");
   setControl(tempoEl, String(score.tempo));
+  if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
+    score.singers = [score.playbackInstrument];
+    score.playbackInstrument = "";
+  }
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+  paintSingers();
   lyricEl.hidden = !score.showLyrics;
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
@@ -463,6 +502,213 @@ function writeSung(notes) {
   remember();
   draw();
   showCaret();
+}
+
+function closeMenu() {
+  menuEl.hidden = true;
+  menuEl.replaceChildren();
+}
+
+function openMenu(x, y, items) {
+  menuEl.replaceChildren();
+  const build = (parent, list) => {
+    for (const item of list) {
+      if (item.items) {
+        const wrap = document.createElement("div");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = item.label;
+        const mark = document.createElement("span");
+        mark.textContent = "›";
+        button.append(mark);
+        const sub = document.createElement("div");
+        sub.className = "submenu";
+        build(sub, item.items);
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          wrap.classList.toggle("open");
+        });
+        wrap.append(button, sub);
+        parent.append(wrap);
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = item.label;
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeMenu();
+        item.run();
+      });
+      parent.append(button);
+    }
+  };
+  build(menuEl, items);
+  menuEl.hidden = false;
+  const width = 280;
+  const height = Math.min(440, 36 * 12);
+  menuEl.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
+  menuEl.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
+}
+
+function rewriteDuration(duration) {
+  entry.duration = duration;
+  const notes = selectedNotes();
+  const places = notes.length ? notes : (selected() ? [selected()] : []);
+  if (!places.length) {
+    draw();
+    return;
+  }
+  commit();
+  for (const place of places) place.event.duration = duration;
+  reflowFrom(score, staveId, Math.min(...places.map((place) => place.measureIndex)));
+  remember();
+  draw();
+  statusEl.textContent = "Rythme modifié.";
+}
+
+function tieNotes(untie = false) {
+  const notes = selectedNotes().filter((note) => !note.event.rest);
+  const chosen = notes.length ? notes : (selected() && !selected().event.rest ? [selected()] : []);
+  if (!chosen.length) {
+    statusEl.textContent = "Sélectionnez les notes à lier.";
+    return;
+  }
+  commit();
+  if (untie) chosen.forEach((note) => { note.event.tie = false; });
+  else if (chosen.length === 1) chosen[0].event.tie = true;
+  else chosen.slice(0, -1).forEach((note) => { note.event.tie = true; });
+  remember();
+  draw();
+  statusEl.textContent = untie ? "Liaisons retirées." : "Notes liées.";
+}
+
+function writingMenu() {
+  const measureAt = menuMeasure;
+  return [
+    {
+      label: "Mesures",
+      items: [
+        { label: "Insérer une mesure ici", run: () => insertHere(1) },
+        { label: "Insérer 2 mesures ici", run: () => insertHere(2) },
+        { label: "Insérer 4 mesures ici", run: () => insertHere(4) },
+        { label: "Insérer 8 mesures ici", run: () => insertHere(8) },
+        { label: "Ajouter une mesure à la fin", run: () => { commit(); addMeasure(score); remember(); draw(); statusEl.textContent = "Mesure ajoutée."; } },
+        { label: "Supprimer cette mesure", run: () => { commit(); deleteMeasure(score, measureAt); selectedId = null; remember(); draw(); statusEl.textContent = "Mesure supprimée."; } },
+      ],
+    },
+    { label: "Lier les notes", run: () => tieNotes(false) },
+    { label: "Délier", run: () => tieNotes(true) },
+    { label: "Coulé", run: () => toggleField("slur", true) },
+    {
+      label: "Rythme",
+      items: [
+        ...DURATIONS.map((item) => ({ label: item.label, run: () => rewriteDuration(item.id) })),
+        { label: "Pointer", run: () => toggleDot() },
+        { label: "Silence", run: () => write({ rest: true }) },
+      ],
+    },
+    {
+      label: "Tempo",
+      items: [72, 84, 96, 108, 120, 132, 144].map((tempo) => ({
+        label: `${tempo}`,
+        run: () => { commit(); score.tempo = tempo; remember(); draw(); statusEl.textContent = `Tempo ${tempo}.`; },
+      })),
+    },
+    {
+      label: "Armure",
+      items: KEYS.map(([id, label]) => ({
+        label,
+        run: () => { commit(); score.keySignature = id; remember(); draw(); statusEl.textContent = label; },
+      })),
+    },
+    {
+      label: "Chiffrage",
+      items: METERS.map((meter) => ({
+        label: meter,
+        run: () => { commit(); setMeter(score, meter); remember(); draw(); statusEl.textContent = meter; },
+      })),
+    },
+    {
+      label: "Clé",
+      items: CLEFS.map((clef) => ({
+        label: clef.label,
+        run: () => {
+          const stave = currentStave();
+          if (!stave) return;
+          commit();
+          stave.clef = clef.id;
+          remember();
+          draw();
+          statusEl.textContent = `Clé de ${clef.label}.`;
+        },
+      })),
+    },
+    {
+      label: "Nuance",
+      items: DYNAMICS.map((dynamic) => ({
+        label: dynamic,
+        run: () => {
+          entry.dynamic = dynamic;
+          const place = selected();
+          if (!place) { draw(); return; }
+          commit();
+          place.event.dynamic = dynamic;
+          remember();
+          draw();
+        },
+      })),
+    },
+    {
+      label: "Signes",
+      items: [
+        ...ARTICULATIONS.map((item) => ({ label: item.label, run: () => toggleMark("articulations", item.id) })),
+        ...ORNAMENTS.map((item) => ({ label: item.label, run: () => toggleField("ornament", item.id) })),
+      ],
+    },
+    { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+    { label: "Copier", run: () => copySelection() },
+    { label: "Coller", run: () => pasteSelection() },
+    { label: "Effacer", run: () => removeSelected() },
+    { label: "Annuler", run: () => undo() },
+    { label: "Rétablir", run: () => redo() },
+  ];
+}
+
+function insertHere(count) {
+  commit();
+  const at = insertMeasures(score, menuMeasure, count);
+  cursor = { measureIndex: at, eventIndex: 0 };
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  statusEl.textContent = count > 1 ? `${count} mesures insérées.` : "Mesure insérée.";
+}
+
+function onContextMenu(event) {
+  if (!score || !allows("ecrire")) return;
+  event.preventDefault();
+  const svg = scoreEl.querySelector("svg");
+  menuMeasure = cursor.measureIndex;
+  if (svg) {
+    const rect = svg.getBoundingClientRect();
+    const hit = hitAt(hits, event.clientX - rect.left, event.clientY - rect.top);
+    if (hit?.kind === "note") {
+      follow(hit.id);
+      menuMeasure = hit.measureIndex;
+      draw();
+    } else if (hit) {
+      staveId = hit.staveId;
+      menuMeasure = hit.measureIndex;
+      const index = hit.slots.findIndex((slot) => slot.x > event.clientX - rect.left);
+      cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
+      selectedId = null;
+      selection = null;
+      draw();
+    }
+  }
+  openMenu(event.clientX, event.clientY, writingMenu());
 }
 
 function onClick(event) {
@@ -622,6 +868,13 @@ function onScore(event) {
 
 function onKey(event) {
   if (!score) return;
+  if (!menuEl.hidden) {
+    closeMenu();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      return;
+    }
+  }
   if (event.target.matches("input, select, textarea")) return;
   if (!allows("ecrire")) {
     if (score.showLyrics && allows("paroles") && (event.key === " " || event.key === "ArrowRight" || event.key === "-")) {
@@ -871,6 +1124,14 @@ function toggleVolta(value) {
   draw();
 }
 
+function paintSingers() {
+  const chosen = new Set(score?.singers || []);
+  choirEl.querySelectorAll("[data-singer]").forEach((button) => {
+    const on = button.dataset.singer === "all" ? chosen.size === SINGER_ORDER.length : chosen.has(button.dataset.singer);
+    button.setAttribute("aria-pressed", String(on));
+  });
+}
+
 function fillInstruments() {
   instrumentEl.replaceChildren();
   const auto = document.createElement("option");
@@ -878,6 +1139,7 @@ function fillInstruments() {
   auto.textContent = "Chaque portée";
   instrumentEl.append(auto);
   for (const [id, label] of INSTRUMENT_GROUPS) {
+    if (id === "singers") continue;
     const group = document.createElement("optgroup");
     group.label = label;
     for (const item of INSTRUMENTS.filter((instrument) => instrument.group === id)) {

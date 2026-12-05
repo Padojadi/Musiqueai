@@ -1,5 +1,7 @@
 /** Rythme, hauteurs et armures, en unités entières (noire = 96). */
 
+import { SINGERS } from "./voice.js";
+
 export const QUARTER = 96;
 
 export const DURATION_UNITS = {
@@ -103,6 +105,7 @@ export const ORNAMENTS = [
 ];
 
 export const INSTRUMENTS = [
+  ...Object.entries(SINGERS).map(([id, singer]) => ({ id, label: singer.label, group: "singers", program: 53, timbre: id })),
   { id: "voice", label: "Voix", group: "voice", program: 53, timbre: "voice" },
   { id: "piano", label: "Piano acoustique", group: "piano", program: 0, timbre: "piano" },
   { id: "piano-upright", label: "Piano droit", group: "piano", program: 0, timbre: "piano" },
@@ -160,6 +163,7 @@ export const INSTRUMENTS = [
 ];
 
 export const INSTRUMENT_GROUPS = [
+  ["singers", "Chanteurs"],
   ["voice", "Voix"],
   ["piano", "Piano"],
   ["organ", "Orgue"],
@@ -184,13 +188,13 @@ export const PART_GROUPS = [
 ];
 
 export const PARTS = [
-  { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "voice", rank: 20 },
-  { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "voice", rank: 30 },
-  { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "voice", rank: 22 },
-  { id: "tenor", group: "choir", label: "Ténor", short: "T", clef: "bass", instrument: "voice", rank: 40 },
-  { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "voice", rank: 50 },
-  { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "voice", rank: 48 },
-  { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "voice", rank: 10 },
+  { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "soprano", rank: 20 },
+  { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "alto", rank: 30 },
+  { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "soprano", rank: 22 },
+  { id: "tenor", group: "choir", label: "Ténor", short: "T", clef: "bass", instrument: "tenor", rank: 40 },
+  { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "bass", rank: 50 },
+  { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "tenor", rank: 48 },
+  { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "solo", rank: 10 },
   { id: "flute", group: "orchestra", label: "Flûte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
   { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
   { id: "clarinet", group: "orchestra", label: "Clarinette", short: "Cl", clef: "treble", instrument: "flute", rank: 62 },

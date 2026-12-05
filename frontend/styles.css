@@ -154,6 +154,38 @@ dialog li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; paddi
 dialog li span { flex: 1 1 160px; }
 .form-error { min-height: 1.2em; margin: 8px 0; color: var(--wax); }
 .status { min-height: 1.2em; margin: 0 22px 16px; color: var(--muted); }
+.choir { display: flex; flex-wrap: wrap; gap: 4px; }
+.choir button {
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.menu {
+  position: fixed;
+  z-index: 30;
+  width: 260px;
+  max-height: min(70vh, 480px);
+  overflow: auto;
+  padding: 6px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(34, 28, 22, 0.16);
+}
+.menu button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  border-radius: 8px;
+  min-height: 34px;
+}
+.menu .submenu { display: none; margin: 0 0 4px 10px; }
+.menu .open > .submenu { display: block; }
 
 @media (max-width: 720px) {
   .bar, .toolbar, .score { padding-left: 14px; padding-right: 14px; }

@@ -48,6 +48,9 @@ test("l'écoute propose le piano, l'orgue, les vents et les cordes", () => {
   assert.ok(INSTRUMENTS.some((item) => item.id === "harpsichord"));
   assert.ok(INSTRUMENTS.some((item) => item.id === "clarinet"));
   assert.ok(INSTRUMENTS.some((item) => item.id === "cello"));
+  for (const singer of ["melody", "solo", "soprano", "alto", "tenor", "bass"]) {
+    assert.ok(INSTRUMENTS.some((item) => item.id === singer && item.group === "singers"));
+  }
   const score = { instrument: "piano", playbackInstrument: "flute" };
   assert.equal(heardInstrument(score, { instrument: "voice", clef: "treble" }), "flute");
   assert.equal(heardInstrument(score, { instrument: "percussion", clef: "percussion" }), "percussion");

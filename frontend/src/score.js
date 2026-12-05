@@ -61,7 +61,7 @@ export function createScore() {
     instrument: "piano",
     metronome: false,
     loop: false,
-    staves: [{ id: staveId, clef: "treble", name: "Mélodie" }],
+    staves: [{ id: staveId, clef: "treble", name: "Mélodie", instrument: "melody", part: "melody" }],
     measures: [],
   };
   for (let i = 0; i < 16; i += 1) score.measures.push(blankMeasure(score));
@@ -466,6 +466,14 @@ export function addMeasure(score) {
   score.measures.push(blankMeasure(score));
 }
 
+export function insertMeasures(score, index, count = 1) {
+  const at = Math.max(0, Math.min(index, score.measures.length));
+  const blanks = [];
+  for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score));
+  score.measures.splice(at, 0, ...blanks);
+  return at;
+}
+
 export function deleteMeasure(score, measureIndex) {
   if (score.measures.length < 2) return;
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
@@ -523,10 +531,12 @@ export function buildTimeline(score) {
     for (const stave of score.staves) {
       const events = measure.events[stave.id] || [];
       const complete = completeTupletGroups(events);
-      let local = start;
+      let upper = start;
+      let lower = start;
       let dynamic = items.length ? null : "mf";
       for (const event of events) {
         const duration = eventUnits(event, Boolean(event.tupletGroup && complete.has(event.tupletGroup)));
+        const second = event.voice === 2;
         items.push({
           event,
           staveId: stave.id,
@@ -534,10 +544,11 @@ export function buildTimeline(score) {
           instrument: stave.instrument || score.instrument,
           measureIndex: visit.measureIndex,
           pass: visit.pass,
-          start: local,
+          start: second ? lower : upper,
           duration,
         });
-        local += duration;
+        if (second) lower += duration;
+        else upper += duration;
         if (event.dynamic) dynamic = event.dynamic;
       }
       void dynamic;
