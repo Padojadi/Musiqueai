@@ -359,15 +359,17 @@ function samePitch(left, right) {
     && (left.accidental || null) === (right.accidental || null);
 }
 
+function placePitch(event, pitch, keySignature) {
+  event.pitches.push(pitch);
+  event.pitches = sortPitches(event.pitches, keySignature);
+  return event.pitches.indexOf(pitch);
+}
+
 /** Ajoute une hauteur sur la même voix. Si elle y est déjà, la suivante, du même côté. */
 export function addChordPitch(event, pitch, keySignature) {
-  if (!event || event.rest || !event.pitches?.length) return event;
+  if (!event || event.rest || !event.pitches?.length) return null;
   const wanted = { step: pitch.step, octave: pitch.octave, accidental: pitch.accidental || null };
-  if (!event.pitches.some((item) => samePitch(item, wanted))) {
-    event.pitches.push(wanted);
-    event.pitches = sortPitches(event.pitches, keySignature);
-    return event;
-  }
+  if (!event.pitches.some((item) => samePitch(item, wanted))) return placePitch(event, wanted, keySignature);
   const midis = event.pitches.map((item) => midiOf(item, keySignature));
   const top = event.pitches[midis.indexOf(Math.max(...midis))];
   const bottom = event.pitches[midis.indexOf(Math.min(...midis))];
@@ -377,12 +379,23 @@ export function addChordPitch(event, pitch, keySignature) {
     cursor = stepPitch(cursor, upward ? 1 : -1);
     const next = { step: cursor.step, octave: cursor.octave, accidental: null };
     if (!event.pitches.some((item) => item.step === next.step && item.octave === next.octave)) {
-      event.pitches.push(next);
-      event.pitches = sortPitches(event.pitches, keySignature);
-      return event;
+      return placePitch(event, next, keySignature);
     }
   }
-  return event;
+  return null;
+}
+
+/** Monte ou descend une seule hauteur de l'accord, et dit où elle se trouve ensuite. */
+export function shiftPitch(event, index, delta, keySignature) {
+  const pitch = event.pitches[index];
+  if (!pitch) return null;
+  const next = stepPitch(pitch, delta);
+  pitch.step = next.step;
+  pitch.octave = next.octave;
+  pitch.accidental = next.accidental;
+  event.pitches = sortPitches(event.pitches, keySignature);
+  const moved = event.pitches.indexOf(pitch);
+  return moved >= 0 ? moved : null;
 }
 
 export function shiftEvent(score, eventId, delta) {

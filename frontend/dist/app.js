@@ -1574,14 +1574,15 @@
   function samePitch(left, right) {
     return left.step === right.step && left.octave === right.octave && (left.accidental || null) === (right.accidental || null);
   }
+  function placePitch2(event, pitch, keySignature) {
+    event.pitches.push(pitch);
+    event.pitches = sortPitches(event.pitches, keySignature);
+    return event.pitches.indexOf(pitch);
+  }
   function addChordPitch(event, pitch, keySignature) {
-    if (!event || event.rest || !event.pitches?.length) return event;
+    if (!event || event.rest || !event.pitches?.length) return null;
     const wanted = { step: pitch.step, octave: pitch.octave, accidental: pitch.accidental || null };
-    if (!event.pitches.some((item) => samePitch(item, wanted))) {
-      event.pitches.push(wanted);
-      event.pitches = sortPitches(event.pitches, keySignature);
-      return event;
-    }
+    if (!event.pitches.some((item) => samePitch(item, wanted))) return placePitch2(event, wanted, keySignature);
     const midis = event.pitches.map((item) => midiOf(item, keySignature));
     const top = event.pitches[midis.indexOf(Math.max(...midis))];
     const bottom = event.pitches[midis.indexOf(Math.min(...midis))];
@@ -1591,12 +1592,21 @@
       cursor2 = stepPitch(cursor2, upward ? 1 : -1);
       const next = { step: cursor2.step, octave: cursor2.octave, accidental: null };
       if (!event.pitches.some((item) => item.step === next.step && item.octave === next.octave)) {
-        event.pitches.push(next);
-        event.pitches = sortPitches(event.pitches, keySignature);
-        return event;
+        return placePitch2(event, next, keySignature);
       }
     }
-    return event;
+    return null;
+  }
+  function shiftPitch(event, index, delta, keySignature) {
+    const pitch = event.pitches[index];
+    if (!pitch) return null;
+    const next = stepPitch(pitch, delta);
+    pitch.step = next.step;
+    pitch.octave = next.octave;
+    pitch.accidental = next.accidental;
+    event.pitches = sortPitches(event.pitches, keySignature);
+    const moved = event.pitches.indexOf(pitch);
+    return moved >= 0 ? moved : null;
   }
   function shiftEvent(score2, eventId, delta) {
     const place = findLocation(score2, eventId);
@@ -32574,7 +32584,7 @@ ${xref}
     if (next !== value) return Volta.type.END;
     return Volta.type.MID;
   }
-  function buildNote(event, clef, selectedIds) {
+  function buildNote(event, clef, selectedIds, pitchFocus2) {
     const note = new StaveNote({
       keys: event.rest ? ["b/4"] : event.pitches.map(vexKey),
       duration: event.rest ? `${event.duration}r` : event.duration,
@@ -32605,7 +32615,13 @@ ${xref}
         0
       );
     }
-    if (selectedIds.has(event.id)) {
+    const focus = pitchFocus2 && pitchFocus2.id === event.id && event.pitches.length > 1 ? pitchFocus2.index : null;
+    if (Number.isInteger(focus)) {
+      try {
+        note.setKeyStyle(focus, { fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
+      } catch {
+      }
+    } else if (selectedIds.has(event.id)) {
       note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
     }
     note.setAttribute("id", event.id);
@@ -32822,7 +32838,7 @@ ${xref}
           const events = measure.events[column.model.id] || [];
           const layers = layersOf(events);
           for (const layer of layers) {
-            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds)) : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
+            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
             layer.events.forEach((event, index) => {
               notes.set(event.id, tickables[index]);
             });
@@ -32857,6 +32873,7 @@ ${xref}
           if (item.event) {
             el.setAttribute("data-note-id", item.event.id);
             drawnById.set(item.event.id, el);
+            markPitchHeads(el, item.event, options.pitchFocus);
           }
         });
         for (const group of groups) {
@@ -33087,6 +33104,22 @@ ${xref}
       start = end + 1;
     }
   }
+  function markPitchHeads(element, event, pitchFocus2) {
+    const heads = [...element.querySelectorAll(".vf-notehead")].map((head, order) => ({
+      head,
+      order,
+      y: svgBox(head)?.y ?? 0
+    }));
+    heads.sort((a, b) => b.y - a.y || a.order - b.order);
+    const focus = pitchFocus2 && pitchFocus2.id === event.id ? pitchFocus2.index : null;
+    heads.forEach((item, pitchIndex) => {
+      item.head.setAttribute("data-pitch-index", String(pitchIndex));
+      if (focus !== pitchIndex) return;
+      item.head.setAttribute("data-pitch-selected", "1");
+      item.head.setAttribute("fill", "#8c2f2a");
+      item.head.setAttribute("stroke", "#8c2f2a");
+    });
+  }
   function svgBox(element) {
     if (!element || typeof element.getBBox !== "function") return null;
     try {
@@ -33143,6 +33176,7 @@ ${xref}
   var score = null;
   var staveId = null;
   var selectedId = null;
+  var selectedPitch = null;
   var cursor = { measureIndex: 0, eventIndex: 0 };
   var selection = null;
   var clipboard = null;
@@ -33337,6 +33371,12 @@ ${xref}
     if (event.key === " " || event.key === "ArrowRight" || event.key === "Enter" || event.key === "Tab") {
       event.preventDefault();
       stepLyric(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const step = event.shiftKey ? 7 : 1;
+      nudge(event.key === "ArrowUp" ? step : -step);
     }
   });
   chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
@@ -33433,6 +33473,7 @@ ${xref}
     sessions.set(score.id, {
       staveId,
       selectedId,
+      selectedPitch,
       cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
       selection: selection ? { ...selection } : null,
       past,
@@ -33454,6 +33495,7 @@ ${xref}
     if (staveOk) {
       staveId = saved.staveId;
       selectedId = saved.selectedId;
+      selectedPitch = Number.isInteger(saved.selectedPitch) ? saved.selectedPitch : null;
       cursor = { ...saved.cursor };
       selection = saved.selection ? { ...saved.selection } : null;
       past = saved.past;
@@ -33461,6 +33503,7 @@ ${xref}
     } else {
       staveId = score.staves[0].id;
       selectedId = null;
+      selectedPitch = null;
       cursor = { measureIndex: 0, eventIndex: 0 };
       selection = null;
       past = [];
@@ -33526,7 +33569,8 @@ ${xref}
         selectedIds,
         cursor: { ...cursor, staveId },
         width: scoreEl.clientWidth,
-        passage: measureSpan()
+        passage: measureSpan(),
+        pitchFocus: pitchFocus()
       });
     } catch (error) {
       statusEl.textContent = "Port\xE9e illisible.";
@@ -33976,6 +34020,16 @@ ${xref}
     if (cmd === "export") return download(value);
     if (cmd === "import") fileEl.click();
   }
+  function pitchIndexAt(x, y, target) {
+    const direct = target?.closest?.(".vf-notehead");
+    if (direct?.hasAttribute("data-pitch-index")) return Number(direct.getAttribute("data-pitch-index"));
+    const scope = target?.closest?.("[data-note-id]") || document;
+    const head = [...scope.querySelectorAll(".vf-notehead")].find((item) => {
+      const box = item.getBoundingClientRect();
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    });
+    return head?.hasAttribute("data-pitch-index") ? Number(head.getAttribute("data-pitch-index")) : null;
+  }
   function addNoteOnVoice(hit, y) {
     const place = findLocation(score, hit.id);
     if (!place || place.event.rest || !place.event.pitches.length || !hit.lineForY) {
@@ -33987,8 +34041,9 @@ ${xref}
     const pitch = pitchFromNoteLine(5 - hit.lineForY(y), clef);
     if (entry.accidental) pitch.accidental = entry.accidental;
     commit();
-    addChordPitch(place.event, pitch, score.keySignature);
+    const index = addChordPitch(place.event, pitch, score.keySignature);
     follow(place.event.id);
+    if (Number.isInteger(index) && index >= 0) selectedPitch = index;
     remember();
     draw();
     statusEl.textContent = "Note ajout\xE9e sur la m\xEAme voix.";
@@ -34010,6 +34065,7 @@ ${xref}
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     const marked = event.target?.closest?.("[data-note-id]");
+    const pitchIndex = pitchIndexAt(event.clientX, event.clientY, event.target);
     const markedHit = marked ? hits.find((item) => item.kind === "note" && item.id === marked.getAttribute("data-note-id")) : null;
     const hit = markedHit || hitAt(hits, x, y);
     if (!hit) return;
@@ -34023,8 +34079,10 @@ ${xref}
         return;
       }
       follow(hit.id);
+      if (Number.isInteger(pitchIndex)) selectedPitch = pitchIndex;
       draw();
-      if (score.showLyrics) lyricEl.focus();
+      if (score.showLyrics && !Number.isInteger(pitchIndex)) lyricEl.focus();
+      else scoreEl.focus();
       return;
     }
     const index = hit.slots.findIndex((slot) => slot.x > x);
@@ -34780,6 +34838,17 @@ ${xref}
       return;
     }
     if (!targets.length) return;
+    if (!range.length && place && Number.isInteger(selectedPitch) && place.event.pitches[selectedPitch]) {
+      commit();
+      selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
+      remember();
+      draw();
+      const pitch = Number.isInteger(selectedPitch) ? place.event.pitches[selectedPitch] : null;
+      const name = SOLFEGE.find(([step]) => step === pitch?.step)?.[1];
+      statusEl.textContent = name ? `${name} d\xE9plac\xE9e.` : "Note d\xE9plac\xE9e.";
+      return;
+    }
+    selectedPitch = null;
     commit();
     for (const note of targets) shiftEvent(score, note.event.id, delta);
     remember();
@@ -34837,6 +34906,7 @@ ${xref}
     staveId = place.staveId;
     cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
     selectedId = eventId;
+    selectedPitch = null;
     selection = null;
     entry.pending = false;
   }
@@ -34847,6 +34917,7 @@ ${xref}
     const next = insertionAfter(score, staveId, eventId);
     if (next) cursor = { measureIndex: next.measureIndex, eventIndex: next.eventIndex };
     selectedId = null;
+    selectedPitch = null;
     selection = null;
   }
   function showCaret() {
@@ -34857,7 +34928,20 @@ ${xref}
     cursor.measureIndex = Math.max(0, Math.min(cursor.measureIndex, score.measures.length - 1));
     const list = score.measures[cursor.measureIndex].events[staveId] || [];
     cursor.eventIndex = Math.max(0, Math.min(cursor.eventIndex, list.length));
-    if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+    if (selectedId && !findLocation(score, selectedId)) {
+      selectedId = null;
+      selectedPitch = null;
+    }
+    if (Number.isInteger(selectedPitch)) {
+      const place = selected();
+      if (!place || !place.event.pitches[selectedPitch]) selectedPitch = null;
+    }
+  }
+  function pitchFocus() {
+    if (!Number.isInteger(selectedPitch) || !selectedId) return null;
+    const place = selected();
+    if (!place || place.event.pitches.length < 2 || !place.event.pitches[selectedPitch]) return null;
+    return { id: selectedId, index: selectedPitch };
   }
   function currentStave() {
     return score?.staves.find((item) => item.id === staveId) || score?.staves[0] || null;
@@ -34901,7 +34985,10 @@ ${xref}
       selection.anchorMeasure = Math.max(0, Math.min(selection.anchorMeasure, last));
       selection.focusMeasure = Math.max(0, Math.min(selection.focusMeasure, last));
     }
-    if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+    if (selectedId && !findLocation(score, selectedId)) {
+      selectedId = null;
+      selectedPitch = null;
+    }
     clampCursor();
     remember();
     draw();

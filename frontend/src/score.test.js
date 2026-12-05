@@ -26,6 +26,7 @@ import {
   neighborNote,
   setMeter,
   shiftEvent,
+  shiftPitch,
   staveNotes,
   stepCursor,
   togglePitch,
@@ -264,6 +265,25 @@ test("un double clic ajoute une note sur la même voix", () => {
   addChordPitch(chord, { step: "c", octave: 4, accidental: null }, "C");
   assert.equal(chord.pitches[0].step, "b");
   assert.equal(chord.pitches[0].octave, 3);
+});
+
+test("une note de l'accord monte seule", () => {
+  const event = makeEvent({
+    pitches: [
+      { step: "e", octave: 4, accidental: null },
+      { step: "c", octave: 4, accidental: null },
+      { step: "g", octave: 4, accidental: null },
+    ],
+  });
+  event.pitches = event.pitches.slice().sort((a, b) => a.step.charCodeAt(0) - b.step.charCodeAt(0));
+  const index = shiftPitch(event, 2, 1, "C");
+  assert.equal(event.pitches[0].step, "c");
+  assert.equal(event.pitches[1].step, "e");
+  assert.equal(event.pitches[index].step, "a");
+  assert.equal(event.pitches[index].octave, 4);
+  const back = shiftPitch(event, index, -1, "C");
+  assert.equal(event.pitches[back].step, "g");
+  assert.deepEqual(event.pitches.map((pitch) => pitch.step), ["c", "e", "g"]);
 });
 
 test("un passage se copie sur toutes les portées et se recolle plus loin", () => {
