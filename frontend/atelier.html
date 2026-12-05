@@ -25,6 +25,49 @@
       link.textContent = "Écrire une partition";
       bar.prepend(link);
     }
+    if (!document.getElementById("import-pdf")) {
+      var input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".pdf,application/pdf";
+      input.hidden = true;
+      var button = document.createElement("button");
+      button.id = "import-pdf";
+      button.type = "button";
+      button.className = "btn";
+      button.textContent = "Importer un PDF";
+      button.title = "Importer une partition PDF pour la modifier et l'écouter";
+      button.addEventListener("click", function () { input.click(); });
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        input.value = "";
+        if (!file) return;
+        file.arrayBuffer().then(function (buffer) {
+          return new Promise(function (resolve, reject) {
+            var request = indexedDB.open("lutrin-inbox", 1);
+            request.onupgradeneeded = function () {
+              if (!request.result.objectStoreNames.contains("files")) request.result.createObjectStore("files");
+            };
+            request.onerror = function () { reject(request.error); };
+            request.onsuccess = function () {
+              var tx = request.result.transaction("files", "readwrite");
+              tx.objectStore("files").put({ name: file.name, bytes: buffer }, "pdf");
+              tx.oncomplete = function () { resolve(); };
+              tx.onerror = function () { reject(tx.error); };
+            };
+          });
+        }).then(function () {
+          location.href = "/ecrire/";
+        });
+      });
+      document.getElementById("write-score").after(button);
+      document.body.append(input);
+      fetch("/api/me", { credentials: "same-origin" }).then(function (res) {
+        return res.ok ? res.json() : null;
+      }).then(function (body) {
+        var modules = body && body.user && body.user.modules;
+        if (modules && modules.indexOf("importer") < 0) button.hidden = true;
+      }).catch(function () {});
+    }
     if (!document.getElementById("logout")) {
       var out = document.createElement("button");
       out.id = "logout";

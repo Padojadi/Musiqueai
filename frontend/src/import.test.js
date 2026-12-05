@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deflateSync } from "node:zlib";
+import { deflateRawSync, deflateSync } from "node:zlib";
 import { importDocument, importMusicXml, importPdf } from "./import.js";
+import { attachScore, buildPdf } from "./pdf.js";
 import { exportMidi } from "./midi.js";
 import { createScore, exportMusicXml, insertEvent, makeEvent } from "./score.js";
 import { midiOf } from "./theory.js";
@@ -65,6 +66,20 @@ test("un PDF qui contient le MusicXML se chante, une image seule non", async () 
   const fromStream = await importPdf(stream);
   assert.equal(fromStream.measures[0].events[fromStream.staves[0].id][0].lyric, "la");
   await assert.rejects(() => importDocument("image.pdf", new TextEncoder().encode("%PDF-1.4\nimage")), (error) => error.message === "pdf");
+  const raw = deflateRawSync(Buffer.from(xml));
+  const compressed = Buffer.concat([
+    Buffer.from("%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode /Length "),
+    Buffer.from(String(raw.length)),
+    Buffer.from(" >>\nstream\n"),
+    raw,
+    Buffer.from("\nendstream\nendobj\n%%EOF"),
+  ]);
+  const fromRaw = await importPdf(compressed);
+  assert.equal(fromRaw.title, "Chant du soir");
+  const wrapped = attachScore(buildPdf([{ width: 2, height: 1, jpeg: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]) }]), xml);
+  const fromLutrin = await importPdf(wrapped);
+  assert.equal(fromLutrin.title, "Chant du soir");
+  assert.equal(fromLutrin.measures[0].events[fromLutrin.staves[0].id][0].lyric, "la");
 });
 
 test("deux portées MusicXML restent deux portées", () => {

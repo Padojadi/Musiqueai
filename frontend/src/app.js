@@ -1,7 +1,7 @@
 import { allows, startAccess } from "./access.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
-import { renderScorePdf } from "./pdf.js";
+import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
@@ -95,6 +95,7 @@ const lyricSizeValueEl = document.querySelector("#lyric-size-value");
 const lyricPreviewEl = document.querySelector("#lyric-preview");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
+const pdfFileEl = document.querySelector("#pdf-file");
 const menuEl = document.querySelector("#menu");
 
 let score = null;
@@ -277,20 +278,8 @@ lyricEl.addEventListener("keydown", (event) => {
   }
 });
 chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
-fileEl.addEventListener("change", async () => {
-  const file = fileEl.files?.[0];
-  fileEl.value = "";
-  if (!file) return;
-  try {
-    const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
-    openScore(data);
-    statusEl.textContent = "Partition importée. Les voix chantent le texte, les instruments jouent leur partie.";
-  } catch (error) {
-    statusEl.textContent = error?.message === "pdf"
-      ? "Ce PDF ne contient que l'image. Importez le MusicXML ou le MIDI pour l'entendre."
-      : "Fichier illisible.";
-  }
-});
+fileEl.addEventListener("change", () => receiveFile(fileEl, false));
+pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
 songsEl.addEventListener("click", (event) => {
   const tab = event.target.closest("[data-score-id]");
   if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -372,6 +361,7 @@ function paintSongs() {
 function boot() {
   const scores = loadLibrary();
   openScore(scores[0] || createScore());
+  takeInbox();
 }
 
 function snapshotSession() {
@@ -735,6 +725,7 @@ function writingMenu() {
       ],
     },
     { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+    ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
     { label: "Copier", run: () => copySelection() },
     { label: "Coller", run: () => pasteSelection() },
@@ -782,10 +773,13 @@ function onContextMenu(event) {
 
 function onClick(event) {
   const button = event.target.closest("[data-cmd]");
-  if (!button || !score) return;
+  if (!button) return;
   const gate = button.closest("[data-module]");
   if (gate && !gate.dataset.module.split(/\s+/).some((module) => allows(module))) return;
   const { cmd, value } = button.dataset;
+  if (cmd === "import") { fileEl.click(); return; }
+  if (cmd === "import-pdf") { pdfFileEl.click(); return; }
+  if (!score) return;
   if (cmd === "duration") return setDuration(value);
   if (cmd === "dot") return cycleDots();
   if (cmd === "rest") return write({ rest: true });
@@ -901,7 +895,6 @@ function onClick(event) {
   if (cmd === "redo") return redo();
   if (cmd === "example") { openScore(createExample()); return; }
   if (cmd === "export") return download(value);
-  if (cmd === "import") fileEl.click();
 }
 
 function pitchIndexAt(x, y, target) {
@@ -1918,6 +1911,57 @@ function saveLibrary(scores) {
   localStorage.setItem(LIBRARY, JSON.stringify(scores));
 }
 
+async function receiveFile(input, pdf) {
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || !allows("importer")) return;
+  statusEl.textContent = pdf ? "Lecture du PDF…" : "Import…";
+  try {
+    const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+    openScore(data);
+    statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
+  } catch (error) {
+    statusEl.textContent = error?.message === "pdf"
+      ? "Ce PDF ne contient que l'image. Il ne peut pas être modifié ni joué. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML."
+      : "Fichier illisible.";
+  }
+}
+
+async function takeInbox() {
+  if (!allows("importer") || !globalThis.indexedDB) return;
+  let record;
+  try {
+    record = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("lutrin-inbox", 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains("files")) request.result.createObjectStore("files");
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const store = request.result.transaction("files", "readwrite").objectStore("files");
+        const get = store.get("pdf");
+        get.onerror = () => reject(get.error);
+        get.onsuccess = () => {
+          if (get.result) store.delete("pdf");
+          resolve(get.result);
+        };
+      };
+    });
+  } catch {
+    return;
+  }
+  if (!record?.bytes) return;
+  try {
+    const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
+    openScore(data);
+    statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
+  } catch (error) {
+    statusEl.textContent = error?.message === "pdf"
+      ? "Ce PDF ne contient que l'image. Il ne peut pas être modifié ni joué. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML."
+      : "Fichier illisible.";
+  }
+}
+
 function saveFile(data, type, name) {
   const blob = new Blob([data], { type });
   const link = document.createElement("a");
@@ -1938,7 +1982,8 @@ async function download(kind) {
     const svg = scoreEl.querySelector("svg");
     if (!svg) return;
     try {
-      saveFile(await renderScorePdf(svg), "application/pdf", `${base}.pdf`);
+      saveFile(attachScore(await renderScorePdf(svg), exportMusicXml(score)), "application/pdf", `${base}.pdf`);
+      statusEl.textContent = "PDF enregistré. Il pourra être réimporté, modifié et écouté.";
     } catch {
       statusEl.textContent = "PDF impossible";
     }

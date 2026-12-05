@@ -649,12 +649,28 @@ function measureCapacity(timeSignature) {
 
 async function inflate(bytes) {
   if (typeof DecompressionStream !== "function") return null;
-  try {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  } catch {
-    return null;
+  for (const format of ["deflate-raw", "deflate", "gzip"]) {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch {
+      /* le flux suivant peut être dans un autre format */
+    }
   }
+  return null;
+}
+
+function xmlFrom(bytes) {
+  const raw = latin1(bytes);
+  const pattern = /<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/g;
+  let match = null;
+  let found = pattern.exec(raw);
+  while (found) {
+    match = found;
+    found = pattern.exec(raw);
+  }
+  if (!match) return null;
+  return new TextDecoder("utf-8").decode(bytes.subarray(match.index, match.index + match[0].length));
 }
 
 function latin1(bytes) {
@@ -671,16 +687,26 @@ function bytesOf(text) {
 
 export async function importPdf(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const plain = xmlFrom(data);
+  if (plain) {
+    try {
+      return importMusicXml(plain);
+    } catch {
+      /* le texte lu dans l'image n'est pas la partition */
+    }
+  }
   const raw = latin1(data);
-  const plain = raw.match(/<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/);
-  if (plain) return importMusicXml(plain[0]);
   const streams = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
   for (const stream of streams) {
-    const inflated = await inflate(bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, "")));
-    if (!inflated) continue;
-    const text = new TextDecoder("latin1").decode(inflated);
-    const found = text.match(/<score-partwise[\s\S]*?<\/score-partwise>|<score-timewise[\s\S]*?<\/score-timewise>/);
-    if (found) return importMusicXml(found[0]);
+    const dict = raw.slice(Math.max(0, stream.index - 500), stream.index);
+    if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
+    const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
+    if (payload.length > 4_000_000) continue;
+    const stored = xmlFrom(payload);
+    if (stored) return importMusicXml(stored);
+    const inflated = await inflate(payload);
+    const found = inflated && xmlFrom(inflated);
+    if (found) return importMusicXml(found);
   }
   return null;
 }
