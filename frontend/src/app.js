@@ -2027,10 +2027,18 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-document.querySelector("#play").addEventListener("click", () => {
+document.querySelector("#play").addEventListener("click", async () => {
   if (!allows("ecouter") || !score) return;
-  if (player.state === "paused") player.resume();
-  else player.play(score, 0);
+  try {
+    if (player.state === "paused") await player.resume();
+    else await player.play(score, 0);
+  } catch {
+    statusEl.textContent = "Lecture impossible.";
+    return;
+  }
+  if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+  else if (player.state !== "playing") statusEl.textContent = "Aucune note à jouer.";
+  else statusEl.textContent = "Lecture…";
 });
 document.querySelector("#pause").addEventListener("click", () => { if (allows("ecouter")) player.pause(); });
 document.querySelector("#stop").addEventListener("click", () => { if (allows("ecouter")) player.stop(true); });
