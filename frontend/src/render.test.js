@@ -126,6 +126,38 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(host.querySelector("[data-lyric-line]"));
   assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
 
+  const paired = createScore();
+  paired.showLyrics = true;
+  paired.measures = paired.measures.slice(0, 2);
+  addStave(paired, "bass");
+  insertEvent(paired, paired.staves[0].id, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+    lyric: "la",
+  }));
+  renderScore(host, paired, { width: 900 });
+  const pairedStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const pairedLyrics = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  assert.equal(pairedStaff.length, 10);
+  assert.equal(pairedLyrics.length, 2);
+  assert.ok(Math.abs(pairedLyrics[0] - (pairedStaff[4] + pairedStaff[5]) / 2) < 1);
+  assert.ok(pairedLyrics[1] > pairedStaff[9]);
+
+  const stacked = createScore();
+  stacked.showLyrics = true;
+  stacked.measures = stacked.measures.slice(0, 5);
+  insertEvent(stacked, stacked.staves[0].id, 0, 0, makeEvent({
+    pitches: [{ step: "e", octave: 4, accidental: null }],
+    duration: "q",
+    lyric: "do",
+  }));
+  renderScore(host, stacked, { width: 900 });
+  const stackedStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const stackedLyrics = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  assert.equal(stackedStaff.length, 10);
+  assert.ok(Math.abs(stackedLyrics[0] - (stackedStaff[4] + stackedStaff[5]) / 2) < 1);
+  assert.ok(Math.abs((stackedLyrics[1] - stackedStaff[9]) - (stackedStaff[5] - stackedStaff[4]) / 2) < 1);
+
   const headed = createScore();
   headed.title = "Chant du soir";
   headed.composer = "Martin";

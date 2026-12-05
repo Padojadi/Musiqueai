@@ -237,12 +237,15 @@ export function renderScore(container, score, options = {}) {
 
   const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
-  const staveGap = score.showLyrics ? 148 : 112;
+  const sung = score.showLyrics || score.staves.some((stave) => (
+    score.measures.some((measure) => (measure.events[stave.id] || []).some((event) => event.lyric))
+  ));
+  const staveGap = sung ? 200 : 112;
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const systemHeight = 70 + score.staves.length * staveGap;
   const heading = 72;
-  const height = heading + 12 + lines * (systemHeight + (score.showLyrics ? 48 : 28));
+  const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -380,7 +383,7 @@ export function renderScore(container, score, options = {}) {
       const model = score.staves[staveIndex];
       const hasLyric = slice.some((item) => (item.events[model.id] || []).some((event) => event.lyric));
       if (score.showLyrics || hasLyric) {
-        const y = lyricYFor(system[staveIndex][0], model.id, slice, notes);
+        const y = lyricLineY(system, staveIndex, systemHeight, staveGap);
         drawLyricBaseline(context, system[staveIndex], y);
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y);
       }
@@ -425,18 +428,13 @@ function svgText(value, x, y, anchor, size) {
   return text;
 }
 
-function lyricYFor(stave, staveId, measures, notes) {
-  let y = stave.getYForLine(4) + 26;
-  for (const measure of measures) {
-    for (const event of measure.events[staveId] || []) {
-      if (event.rest) continue;
-      const note = notes.get(event.id);
-      const heads = note && typeof note.getYs === "function" ? note.getYs() : [];
-      const bottom = heads.length ? Math.max(...heads) : note?.getBoundingBox()?.y;
-      if (Number.isFinite(bottom)) y = Math.max(y, bottom + 36);
-    }
-  }
-  return y;
+function lyricLineY(system, staveIndex, systemHeight, staveGap) {
+  const stave = system[staveIndex][0];
+  const bottom = stave.getYForLine(stave.getNumLines() - 1);
+  const nextTop = staveIndex + 1 < system.length
+    ? system[staveIndex + 1][0].getYForLine(0)
+    : stave.getY() + (systemHeight + 28 - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
+  return (bottom + nextTop) / 2;
 }
 
 function drawLyricBaseline(context, staves, y) {
