@@ -89,4 +89,26 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(groupingBars.length, 2);
   const left = Math.min(...groupingBars.map((rect) => Number(rect.getAttribute("x"))));
   assert.ok(groupingBars.every((rect) => Math.abs(Number(rect.getAttribute("x")) - left) < 12));
+
+  const beamed = createScore();
+  beamed.measures = beamed.measures.slice(0, 2);
+  const melody = beamed.staves[0].id;
+  for (const [index, duration] of ["8", "8", "16", "16"].entries()) {
+    insertEvent(beamed, melody, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 4, accidental: null }],
+      duration,
+    }));
+  }
+  insertEvent(beamed, melody, 1, 0, makeEvent({
+    pitches: [{ step: "d", octave: 4, accidental: null }],
+    duration: "8",
+  }));
+  renderScore(host, beamed, { width: 900 });
+  const drawnNotes = [...host.querySelectorAll(".vf-stavenote")];
+  const flagged = drawnNotes.filter((note) => note.querySelectorAll("path").length > 2);
+  assert.equal(drawnNotes.length, 5);
+  assert.equal(flagged.length, 1);
+  const beam = host.querySelector(".vf-beam");
+  assert.ok(beam);
+  assert.ok(beam.querySelectorAll("path").length >= 2);
 });

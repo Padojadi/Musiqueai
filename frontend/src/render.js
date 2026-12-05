@@ -83,7 +83,7 @@ function buildNote(event, clef, selectedIds) {
   return note;
 }
 
-function drawBeams(context, tickables, events) {
+function createBeams(tickables, events) {
   let group = [];
   const beams = [];
   const flush = () => {
@@ -102,7 +102,7 @@ function drawBeams(context, tickables, events) {
     else flush();
   });
   flush();
-  for (const beam of beams) beam.setContext(context).draw();
+  return beams;
 }
 
 function drawTuplets(context, tickables, events) {
@@ -298,10 +298,11 @@ export function renderScore(container, score, options = {}) {
       }
       const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
       new Formatter().joinVoices(voices).format(voices, noteWidth);
+      for (const group of groups) group.beams = createBeams(group.tickables, group.events);
       voices.forEach((voice, index) => voice.draw(context, columns[index].stave));
 
       for (const group of groups) {
-        drawBeams(context, group.tickables, group.events);
+        for (const beam of group.beams) beam.setContext(context).draw();
         drawTuplets(context, group.tickables, group.events);
         const slots = [];
         group.events.forEach((event, index) => {
