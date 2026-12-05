@@ -3100,16 +3100,39 @@ ${xref}
     }
     return [...byStave.values()].flat();
   }
+  var scheduledAt = /* @__PURE__ */ new WeakMap();
+  function setAt(param, value, time) {
+    const numeric = Number.isFinite(value) ? value : 1e-4;
+    const previous = scheduledAt.get(param);
+    const at = previous === void 0 || time > previous ? time : previous + 5e-4;
+    scheduledAt.set(param, at);
+    param.setValueAtTime(numeric, at);
+  }
   function env(gain, when, peak, attack, hold, release) {
-    gain.gain.cancelScheduledValues(when);
-    gain.gain.setValueAtTime(1e-4, when);
-    const crest = Math.max(2e-4, peak);
-    const attackEnd = when + Math.min(Math.max(0.012, attack), Math.max(0.02, release * 0.28));
-    gain.gain.exponentialRampToValueAtTime(crest, attackEnd);
-    const body = Math.max(2e-4, peak * hold);
-    const releaseAt = when + Math.max(attackEnd - when + 0.02, release * 0.9);
-    if (releaseAt > attackEnd + 0.015) gain.gain.exponentialRampToValueAtTime(body, releaseAt);
-    gain.gain.exponentialRampToValueAtTime(1e-4, when + Math.max(release, attackEnd - when + 0.04));
+    const param = gain.gain;
+    const crest = Math.max(0.08, Number.isFinite(peak) ? Math.min(0.9, Math.abs(peak)) : 0.2);
+    const body = Math.max(0.05, crest * (Number.isFinite(hold) ? Math.min(1, Math.abs(hold)) : 0.6));
+    param.value = crest;
+    if (!Number.isFinite(when)) return;
+    const start = Math.max(0, when);
+    const span = Math.max(0.12, Number.isFinite(release) ? release : 0.2);
+    const attackEnd = start + Math.max(0.015, Math.min(0.08, Number(attack) || 0.02));
+    const releaseAt = Math.max(attackEnd + 0.03, start + span * 0.78);
+    const end = releaseAt + Math.max(0.05, span * 0.18);
+    try {
+      param.cancelScheduledValues(start);
+      param.setValueAtTime(crest, start);
+      param.linearRampToValueAtTime(body, releaseAt);
+      param.linearRampToValueAtTime(1e-3, end);
+      scheduledAt.set(param, end);
+    } catch {
+      param.value = crest;
+    }
+  }
+  function audibleFrequency(ctx, freq) {
+    if (!Number.isFinite(freq) || freq <= 0) return null;
+    const nyquist = (ctx.sampleRate || 44100) / 2;
+    return Math.min(Math.max(40, freq), Math.max(80, nyquist - 200));
   }
   var TIMBRES = {
     piano: { partials: [[1, 1], [2, 0.35], [3, 0.16], [4, 0.08], [6, 0.04]], attack: 0.012, hold: 0.25, type: "sine", filter: 4200 },
@@ -3188,15 +3211,16 @@ ${xref}
   }
   function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
     const singer = SINGERS[singerId] || SINGERS.melody;
-    const target = Math.max(40, placePitch(freq, singerId));
+    const target = audibleFrequency(ctx, placePitch(freq, singerId));
+    if (!target || !Number.isFinite(when)) return;
     const master = ctx.createGain();
     master.connect(dest);
     env(master, when, peak * 0.62, 0.045, 0.98, duration);
     const osc = ctx.createOscillator();
     osc.setPeriodicWave(glottalWave(ctx));
     const glide = Math.min(0.16, Math.max(0.05, slurred ? singer.portamento : 0.06));
-    const from = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.03;
-    osc.frequency.setValueAtTime(Math.max(40, from), when);
+    const from = audibleFrequency(ctx, fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.03) || target;
+    osc.frequency.setValueAtTime(from, when);
     osc.frequency.exponentialRampToValueAtTime(target, when + glide);
     osc.detune.setValueAtTime(singer.spread || 0, when);
     const lfo = ctx.createOscillator();
@@ -3208,11 +3232,11 @@ ${xref}
     depth.connect(osc.detune);
     const fundamental = ctx.createOscillator();
     fundamental.type = "sine";
-    fundamental.frequency.setValueAtTime(Math.max(40, from), when);
+    fundamental.frequency.setValueAtTime(from, when);
     fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
     depth.connect(fundamental.detune);
     const fundamentalGain = ctx.createGain();
-    fundamentalGain.gain.setValueAtTime(0.28, when);
+    setAt(fundamentalGain.gain, 0.28, when);
     fundamental.connect(fundamentalGain);
     fundamentalGain.connect(master);
     const body = ctx.createBiquadFilter();
@@ -3245,11 +3269,11 @@ ${xref}
     noiseFilter.type = "bandpass";
     noiseFilter.Q.value = 0.8;
     const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(1e-4, when);
+    setAt(noiseGain.gain, 1e-4, when);
     noise2.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
     noiseGain.connect(master);
-    throat.gain.setValueAtTime(0.7, when);
+    setAt(throat.gain, 0.7, when);
     for (const step of phonePlan(pronounce(lyric), duration)) {
       const start = when + step.at;
       const phone2 = step.phone;
@@ -3257,16 +3281,16 @@ ${xref}
       const formants = formantsOf(vowel, singer);
       const voice = voicedPhone(phone2);
       const rough = phone2.kind === "uvular" || phone2.id === "r";
-      throat.gain.setValueAtTime(voice ? 0.72 : 0.06, start);
-      fundamentalGain.gain.setValueAtTime(voice ? 0.28 : 0.03, start);
-      peaks.forEach((peak2, index) => {
+      setAt(throat.gain, voice ? 0.72 : 0.06, start);
+      setAt(fundamentalGain.gain, voice ? 0.28 : 0.03, start);
+      peaks.forEach((filter, index) => {
         const row = formants[index] || formants[0];
-        peak2.frequency.setValueAtTime(Math.max(90, row[0]), start);
-        peak2.gain.setValueAtTime(Math.max(1, row[2] * 6), start);
+        setAt(filter.frequency, Math.max(90, row[0]), start);
+        setAt(filter.gain, Math.max(1, row[2] * 6), start);
       });
       const color = rough ? 1500 : phone2.id === "s" || phone2.id === "sh" || phone2.id === "ch" ? 4800 : 1800;
-      noiseFilter.frequency.setValueAtTime(color, start);
-      noiseGain.gain.setValueAtTime(rough ? 0.2 : voice ? 0.025 : 0.28, start);
+      setAt(noiseFilter.frequency, color, start);
+      setAt(noiseGain.gain, rough ? 0.2 : voice ? 0.025 : 0.28, start);
     }
     const stop = when + duration + 0.12;
     lfo.start(when);
@@ -3279,14 +3303,18 @@ ${xref}
     noise2.stop(stop);
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
+    const root = audibleFrequency(ctx, freq);
+    if (!root || !Number.isFinite(when)) return;
     const master = ctx.createGain();
     master.connect(dest);
     const stop = when + duration + 0.25;
     const timbre = timbreOf(instrument);
     for (const [ratio, amount] of timbre.partials) {
+      const hz = audibleFrequency(ctx, root * ratio);
+      if (!hz) continue;
       const osc = ctx.createOscillator();
       osc.type = timbre.type;
-      osc.frequency.value = freq * ratio;
+      osc.frequency.value = hz;
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = timbre.filter;
@@ -3379,87 +3407,162 @@ ${xref}
       this.onstop = () => {
       };
     }
+    prepare() {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) {
+        this.blocked = true;
+        return;
+      }
+      if (!this.context || this.context.state === "closed") {
+        this.context = new Context();
+      }
+      if (!this.sink || this.sink.context !== this.context) {
+        this.sink = this.context.createGain();
+        this.sink.gain.value = 1;
+        this.speaker = openSpeaker(this.context, this.sink);
+        if (!this.speaker) this.sink.connect(this.context.destination);
+      }
+      if (this.context.state !== "running") this.context.resume();
+      if (this.speaker) {
+        const pending = this.speaker.play();
+        if (pending && typeof pending.catch === "function") {
+          pending.catch(() => {
+            try {
+              this.sink.connect(this.context.destination);
+            } catch {
+            }
+          });
+        }
+      }
+    }
     async play(score2, fromSeconds = 0) {
       this.stop(false);
+      const generation = this.generation;
+      this.blocked = false;
+      this.voiced = 0;
       this.score = score2;
-      this.timeline = buildTimeline(score2);
-      this.total = this.timeline.total * (60 / score2.tempo / 96);
-      if (this.total <= 0) return;
-      if (!this.context || this.context.state === "closed") {
-        this.context = new AudioContext();
-        this.master = this.context.createGain();
-        const compressor = this.context.createDynamicsCompressor();
-        this.master.connect(compressor);
-        compressor.connect(this.context.destination);
+      this.prepare();
+      if (!this.context) return;
+      const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
+      try {
+        this.timeline = buildTimeline(score2);
+      } catch {
+        this.timeline = null;
+        return;
       }
-      this.master.gain.value = this.volume ?? 0.9;
-      if (this.context.state === "suspended") await this.context.resume();
-      this.unit = 60 / score2.tempo / 96;
-      const now = this.context.currentTime + 0.06;
+      this.unit = 60 / tempo / 96;
+      this.total = this.timeline.total * this.unit;
+      if (!(this.total > 0) || !Number.isFinite(this.total)) return;
+      this.master = this.context.createGain();
+      this.master.connect(this.sink);
+      const level = Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
+      this.master.gain.value = level;
+      if (level <= 1e-3) {
+        this.blocked = false;
+        this.muted = true;
+        return;
+      }
+      this.muted = false;
+      if (this.generation !== generation) return;
+      const now = this.context.currentTime + 0.05;
       this.origin = now - fromSeconds;
       this.state = "playing";
       this.schedule(fromSeconds);
+      if (!this.voiced) {
+        this.stop(false);
+        return;
+      }
       this.tick();
       const remaining = Math.max(0, this.total - fromSeconds);
-      this.timer = window.setTimeout(() => {
-        if (this.score?.loop) {
-          this.play(this.score, 0);
-          return;
+      const delay = remaining * 1e3 + 80;
+      if (Number.isFinite(delay) && delay > 0 && delay < 2147483647) {
+        this.timer = window.setTimeout(() => {
+          if (this.score?.loop) {
+            this.play(this.score, 0);
+            return;
+          }
+          this.stop(true);
+        }, delay);
+      }
+      if (this.context.state !== "running") {
+        try {
+          await this.context.resume();
+        } catch {
         }
-        this.stop(true);
-      }, remaining * 1e3 + 40);
+      }
+      if (this.speaker) {
+        const pending = this.speaker.play();
+        if (pending && typeof pending.catch === "function") pending.catch(() => {
+        });
+      }
+      this.blocked = this.context.state !== "running" && this.speaker?.paused !== false;
     }
     schedule(fromSeconds) {
       const { context } = this;
-      const plan = soundPlan(this.score, this.timeline);
+      let plan;
+      try {
+        plan = soundPlan(this.score, this.timeline);
+      } catch {
+        plan = this.timeline.items.map((item) => ({ ...item, skip: false, soundEnd: item.start + item.duration }));
+      }
       const memory = /* @__PURE__ */ new Map();
       for (const item of plan) {
         if (item.skip || item.event.rest) continue;
-        const start = item.start * this.unit;
-        const end = item.soundEnd * this.unit;
-        if (end < fromSeconds) continue;
-        const when = this.origin + start;
-        const seconds = Math.max(0.05, end - start);
-        const gate = articulationGate(item.event);
-        const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
-        const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
-        const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
-        const peak = velocity * gate.gain;
-        const length = seconds * gate.gate * fermata + join;
-        const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
-        const instrument = playedInstrument(this.score, stave);
-        const singers = activeSingers(this.score, stave, item.event);
-        const share = peak / Math.sqrt(Math.max(1, singers.length));
-        item.event.pitches.forEach((pitch, pitchIndex) => {
-          const midi = midiOf(pitch, this.score.keySignature);
-          const freq = frequencyOf(midi);
-          if (instrument === "percussion") {
-            noise(context, this.master, when, length, peak, 180 + midi * 8);
-            return;
-          }
-          if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
-          singers.forEach((singer) => {
-            const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
-            const remembered = memory.get(key);
-            const linked = remembered && start - remembered.end < 0.09;
-            try {
-              sing(
-                context,
-                this.master,
-                freq,
-                when,
-                length,
-                share * (pitchIndex === 0 ? 1 : 0.7),
-                singer,
-                pitchIndex === 0 ? item.event.lyric : "",
-                linked ? remembered.freq : 0,
-                Boolean(linked && remembered.slur)
-              );
-            } catch {
+        try {
+          const start = item.start * this.unit;
+          const end = item.soundEnd * this.unit;
+          if (end < fromSeconds) continue;
+          const when = this.origin + start;
+          if (!Number.isFinite(when)) continue;
+          const seconds = Math.max(0.05, end - start);
+          const gate = articulationGate(item.event);
+          const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
+          const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+          const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
+          const peak = velocity * gate.gain;
+          const length = seconds * gate.gate * fermata + join;
+          const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
+          const instrument = playedInstrument(this.score, stave);
+          const singers = activeSingers(this.score, stave, item.event);
+          const share = peak / Math.sqrt(Math.max(1, singers.length));
+          (item.event.pitches || []).forEach((pitch, pitchIndex) => {
+            const freq = soundingFrequency(context, pitch, this.score.keySignature);
+            if (!freq) return;
+            this.voiced += 1;
+            if (instrument === "percussion") {
+              const midi = 69 + 12 * Math.log2(freq / 440);
+              noise(context, this.master, when, length, peak, audibleFrequency(context, 180 + midi * 8) || 400);
+              return;
             }
-            memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
+            if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+            singers.forEach((singer) => {
+              const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
+              const remembered = memory.get(key);
+              const linked = remembered && start - remembered.end < 0.09;
+              try {
+                sing(
+                  context,
+                  this.master,
+                  freq,
+                  when,
+                  length,
+                  share * (pitchIndex === 0 ? 1 : 0.7),
+                  singer,
+                  pitchIndex === 0 ? item.event.lyric : "",
+                  linked ? remembered.freq : 0,
+                  Boolean(linked && remembered.slur)
+                );
+              } catch {
+                try {
+                  tone(context, this.master, freq, when, length, share, "voice");
+                } catch {
+                }
+              }
+              memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
+            });
           });
-        });
+        } catch {
+        }
       }
       if (!this.score.metronome) return;
       const beat = this.timeline.beat * this.unit;
@@ -3468,7 +3571,10 @@ ${xref}
         for (let index = 0; index < beats; index += 1) {
           const at = mark.start * this.unit + index * beat;
           if (at < fromSeconds) continue;
-          click(context, this.master, this.origin + at, index === 0 ? 1800 : 1200, index === 0 ? 0.18 : 0.1);
+          try {
+            click(context, this.master, this.origin + at, index === 0 ? 1800 : 1200, index === 0 ? 0.18 : 0.1);
+          } catch {
+          }
         }
       }
     }
@@ -3482,7 +3588,13 @@ ${xref}
         const end = (item.start + item.duration) * this.unit;
         if (seconds >= start && seconds < end && !item.event.rest) {
           active.push(item.event.id);
-          for (const pitch of item.event.pitches) midis.push(midiOf(pitch, this.score.keySignature));
+          for (const pitch of item.event.pitches || []) {
+            try {
+              const midi = midiOf(pitch, this.score.keySignature);
+              if (Number.isFinite(midi)) midis.push(midi);
+            } catch {
+            }
+          }
         }
       }
       this.onframe({ seconds, active, midis });
@@ -3502,18 +3614,51 @@ ${xref}
       return this.play(this.score, this.pausedAt);
     }
     stop(notify = true) {
+      this.generation = (this.generation || 0) + 1;
       window.clearTimeout(this.timer);
       window.cancelAnimationFrame(this.frame);
-      if (this.context && this.context.state !== "closed") {
-        this.context.close();
+      if (this.master) {
+        try {
+          this.master.disconnect();
+        } catch {
+        }
+        this.master.gain.value = 0;
       }
-      this.context = null;
       this.master = null;
       this.state = "stopped";
       this.timeline = null;
       if (notify) this.onstop();
     }
   };
+  function openSpeaker(ctx, sink) {
+    try {
+      if (typeof ctx.createMediaStreamDestination !== "function") return null;
+      const stream = ctx.createMediaStreamDestination();
+      sink.connect(stream);
+      const audio = document.createElement("audio");
+      audio.setAttribute("playsinline", "");
+      audio.autoplay = true;
+      audio.volume = 1;
+      audio.srcObject = stream.stream;
+      audio.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+      document.body.append(audio);
+      return audio;
+    } catch {
+      try {
+        sink.connect(ctx.destination);
+      } catch {
+      }
+      return null;
+    }
+  }
+  function soundingFrequency(ctx, pitch, keySignature) {
+    if (!pitch || typeof pitch !== "object" || !pitch.step) return null;
+    try {
+      return audibleFrequency(ctx, frequencyOf(midiOf(pitch, keySignature)));
+    } catch {
+      return null;
+    }
+  }
   function measureLength(score2) {
     const [count, denom] = score2.timeSignature.split("/").map(Number);
     return count * (96 * 4 / denom);
@@ -35116,8 +35261,16 @@ ${xref}
   }
   document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
-    if (player.state === "paused") player.resume();
-    else player.play(score, 0);
+    player.prepare();
+    const job = player.state === "paused" ? player.resume() : player.play(score, 0);
+    Promise.resolve(job).then(() => {
+      if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";
+      else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+      else if (player.state !== "playing") statusEl.textContent = "Aucune note \xE0 jouer.";
+      else statusEl.textContent = "Lecture\u2026";
+    }).catch(() => {
+      statusEl.textContent = "Lecture impossible.";
+    });
   });
   document.querySelector("#pause").addEventListener("click", () => {
     if (allows("ecouter")) player.pause();

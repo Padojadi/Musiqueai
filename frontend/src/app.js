@@ -2029,8 +2029,16 @@ function clamp(value, min, max) {
 
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
-  if (player.state === "paused") player.resume();
-  else player.play(score, 0);
+  player.prepare();
+  const job = player.state === "paused" ? player.resume() : player.play(score, 0);
+  Promise.resolve(job).then(() => {
+    if (player.muted) statusEl.textContent = "Le volume est à zéro.";
+    else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+    else if (player.state !== "playing") statusEl.textContent = "Aucune note à jouer.";
+    else statusEl.textContent = "Lecture…";
+  }).catch(() => {
+    statusEl.textContent = "Lecture impossible.";
+  });
 });
 document.querySelector("#pause").addEventListener("click", () => { if (allows("ecouter")) player.pause(); });
 document.querySelector("#stop").addEventListener("click", () => { if (allows("ecouter")) player.stop(true); });
