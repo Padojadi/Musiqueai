@@ -23,6 +23,50 @@ import {
 import { completeTupletGroups } from "./score.js";
 import { vexKey } from "./theory.js";
 
+export const LYRIC_FONTS = [
+  { id: "Literata", label: "Literata", family: '"Literata", Georgia, serif' },
+  { id: "Georgia", label: "Georgia", family: "Georgia, serif" },
+  { id: "Garamond", label: "Garamond", family: '"EB Garamond", Palatino, serif' },
+  { id: "Palatino", label: "Palatino", family: '"Palatino Linotype", Palatino, serif' },
+  { id: "Outfit", label: "Outfit", family: '"Outfit", "Segoe UI", sans-serif' },
+  { id: "Caveat", label: "Manuscrite", family: '"Caveat", cursive' },
+  { id: "Courier", label: "Machine", family: '"Courier New", Courier, monospace' },
+];
+
+export const LYRIC_HIGHLIGHTS = [
+  { id: "", label: "Aucun", ink: "#221c16" },
+  { id: "#ffe08a", label: "Jaune", ink: "#221c16" },
+  { id: "#b6e3c2", label: "Vert", ink: "#221c16" },
+  { id: "#f6c1cf", label: "Rose", ink: "#221c16" },
+  { id: "#c9ddff", label: "Bleu", ink: "#221c16" },
+];
+
+export const LYRIC_COLORS = [
+  { id: "#221c16", label: "Encre" },
+  { id: "#8c2f2a", label: "Rouge" },
+  { id: "#1f6b4a", label: "Vert" },
+  { id: "#1d4e89", label: "Bleu" },
+  { id: "#c47b12", label: "Or" },
+];
+
+export function lyricLook(score) {
+  const style = score?.lyricStyle || {};
+  const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
+  const size = Math.max(16, Math.min(40, Math.round(Number(style.size) || 22)));
+  const highlight = LYRIC_HIGHLIGHTS.some((item) => item.id === style.highlight) ? style.highlight : "";
+  const color = LYRIC_COLORS.some((item) => item.id === style.color) ? style.color : LYRIC_COLORS[0].id;
+  return {
+    font: font.id,
+    family: font.family,
+    size,
+    bold: Boolean(style.bold),
+    italic: Boolean(style.italic),
+    underline: Boolean(style.underline),
+    highlight,
+    color,
+  };
+}
+
 function voltaType(measures, index) {
   const value = measures[index].volta;
   const previous = measures[index - 1]?.volta;
@@ -385,7 +429,7 @@ export function renderScore(container, score, options = {}) {
       if (score.showLyrics || hasLyric) {
         const y = lyricLineY(system, staveIndex, systemHeight, staveGap);
         drawLyricBaseline(context, system[staveIndex], y);
-        for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y);
+        for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, lyricLook(score));
       }
     }
   }
@@ -452,7 +496,7 @@ function drawLyricBaseline(context, staves, y) {
   context.svg.appendChild(line);
 }
 
-function drawLyricTexts(context, events, notes, y) {
+function drawLyricTexts(context, events, notes, y, look) {
   const svg = context.svg;
   for (const event of events) {
     if (!event.lyric) continue;
@@ -461,13 +505,29 @@ function drawLyricTexts(context, events, notes, y) {
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("data-lyric", "1");
     text.setAttribute("x", String(note.getAbsoluteX()));
-    text.setAttribute("y", String(y - 4));
+    text.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
     text.setAttribute("text-anchor", "middle");
-    text.setAttribute("font-family", "Georgia, serif");
-    text.setAttribute("font-size", "13");
-    text.setAttribute("fill", "#221c16");
+    text.setAttribute("font-family", look.family);
+    text.setAttribute("font-size", String(look.size));
+    text.setAttribute("font-weight", look.bold ? "700" : "400");
+    text.setAttribute("font-style", look.italic ? "italic" : "normal");
+    text.setAttribute("fill", look.color);
+    if (look.underline) text.setAttribute("text-decoration", "underline");
     text.textContent = event.lyric;
     svg.appendChild(text);
+    if (!look.highlight) continue;
+    let box = null;
+    try { box = text.getBBox(); } catch { box = null; }
+    if (!box || !Number.isFinite(box.width)) continue;
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    mark.setAttribute("data-lyric-mark", "1");
+    mark.setAttribute("x", String(box.x - 3));
+    mark.setAttribute("y", String(box.y - 1));
+    mark.setAttribute("width", String(box.width + 6));
+    mark.setAttribute("height", String(box.height + 2));
+    mark.setAttribute("rx", "4");
+    mark.setAttribute("fill", look.highlight);
+    svg.insertBefore(mark, text);
   }
 }
 

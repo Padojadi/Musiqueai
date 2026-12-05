@@ -125,6 +125,27 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(new Set(beamedStems).size, 1);
   assert.ok(host.querySelector("[data-lyric-line]"));
   assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
+  assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "22");
+
+  beamed.lyricStyle = {
+    font: "Outfit",
+    size: 28,
+    bold: true,
+    italic: true,
+    underline: true,
+    highlight: "#ffe08a",
+    color: "#8c2f2a",
+  };
+  renderScore(host, beamed, { width: 900 });
+  const styled = host.querySelector("[data-lyric]");
+  assert.equal(styled.getAttribute("font-size"), "28");
+  assert.match(styled.getAttribute("font-family"), /Outfit/);
+  assert.equal(styled.getAttribute("font-weight"), "700");
+  assert.equal(styled.getAttribute("font-style"), "italic");
+  assert.equal(styled.getAttribute("text-decoration"), "underline");
+  assert.equal(styled.getAttribute("fill"), "#8c2f2a");
+  assert.equal(host.querySelector("[data-lyric-mark]")?.getAttribute("fill"), "#ffe08a");
+  beamed.lyricStyle = null;
 
   const paired = createScore();
   paired.showLyrics = true;

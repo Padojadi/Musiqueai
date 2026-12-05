@@ -32392,6 +32392,46 @@ ${xref}
   loadTextFonts();
 
   // src/render.js
+  var LYRIC_FONTS = [
+    { id: "Literata", label: "Literata", family: '"Literata", Georgia, serif' },
+    { id: "Georgia", label: "Georgia", family: "Georgia, serif" },
+    { id: "Garamond", label: "Garamond", family: '"EB Garamond", Palatino, serif' },
+    { id: "Palatino", label: "Palatino", family: '"Palatino Linotype", Palatino, serif' },
+    { id: "Outfit", label: "Outfit", family: '"Outfit", "Segoe UI", sans-serif' },
+    { id: "Caveat", label: "Manuscrite", family: '"Caveat", cursive' },
+    { id: "Courier", label: "Machine", family: '"Courier New", Courier, monospace' }
+  ];
+  var LYRIC_HIGHLIGHTS = [
+    { id: "", label: "Aucun", ink: "#221c16" },
+    { id: "#ffe08a", label: "Jaune", ink: "#221c16" },
+    { id: "#b6e3c2", label: "Vert", ink: "#221c16" },
+    { id: "#f6c1cf", label: "Rose", ink: "#221c16" },
+    { id: "#c9ddff", label: "Bleu", ink: "#221c16" }
+  ];
+  var LYRIC_COLORS = [
+    { id: "#221c16", label: "Encre" },
+    { id: "#8c2f2a", label: "Rouge" },
+    { id: "#1f6b4a", label: "Vert" },
+    { id: "#1d4e89", label: "Bleu" },
+    { id: "#c47b12", label: "Or" }
+  ];
+  function lyricLook(score2) {
+    const style = score2?.lyricStyle || {};
+    const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
+    const size = Math.max(16, Math.min(40, Math.round(Number(style.size) || 22)));
+    const highlight = LYRIC_HIGHLIGHTS.some((item) => item.id === style.highlight) ? style.highlight : "";
+    const color = LYRIC_COLORS.some((item) => item.id === style.color) ? style.color : LYRIC_COLORS[0].id;
+    return {
+      font: font.id,
+      family: font.family,
+      size,
+      bold: Boolean(style.bold),
+      italic: Boolean(style.italic),
+      underline: Boolean(style.underline),
+      highlight,
+      color
+    };
+  }
   function voltaType(measures, index) {
     const value = measures[index].volta;
     const previous = measures[index - 1]?.volta;
@@ -32718,7 +32758,7 @@ ${xref}
         if (score2.showLyrics || hasLyric) {
           const y = lyricLineY(system, staveIndex, systemHeight, staveGap);
           drawLyricBaseline(context, system[staveIndex], y);
-          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y);
+          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, lyricLook(score2));
         }
       }
     }
@@ -32777,7 +32817,7 @@ ${xref}
     line.setAttribute("stroke-width", "1");
     context.svg.appendChild(line);
   }
-  function drawLyricTexts(context, events, notes, y) {
+  function drawLyricTexts(context, events, notes, y, look) {
     const svg = context.svg;
     for (const event of events) {
       if (!event.lyric) continue;
@@ -32786,13 +32826,33 @@ ${xref}
       const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
       text2.setAttribute("data-lyric", "1");
       text2.setAttribute("x", String(note.getAbsoluteX()));
-      text2.setAttribute("y", String(y - 4));
+      text2.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
       text2.setAttribute("text-anchor", "middle");
-      text2.setAttribute("font-family", "Georgia, serif");
-      text2.setAttribute("font-size", "13");
-      text2.setAttribute("fill", "#221c16");
+      text2.setAttribute("font-family", look.family);
+      text2.setAttribute("font-size", String(look.size));
+      text2.setAttribute("font-weight", look.bold ? "700" : "400");
+      text2.setAttribute("font-style", look.italic ? "italic" : "normal");
+      text2.setAttribute("fill", look.color);
+      if (look.underline) text2.setAttribute("text-decoration", "underline");
       text2.textContent = event.lyric;
       svg.appendChild(text2);
+      if (!look.highlight) continue;
+      let box = null;
+      try {
+        box = text2.getBBox();
+      } catch {
+        box = null;
+      }
+      if (!box || !Number.isFinite(box.width)) continue;
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      mark.setAttribute("data-lyric-mark", "1");
+      mark.setAttribute("x", String(box.x - 3));
+      mark.setAttribute("y", String(box.y - 1));
+      mark.setAttribute("width", String(box.width + 6));
+      mark.setAttribute("height", String(box.height + 2));
+      mark.setAttribute("rx", "4");
+      mark.setAttribute("fill", look.highlight);
+      svg.insertBefore(mark, text2);
     }
   }
   function drawCaret(context, stave, events, tickables, eventIndex) {
@@ -32884,6 +32944,12 @@ ${xref}
   var staveEl = document.querySelector("#stave");
   var dynamicEl = document.querySelector("#dynamic");
   var lyricEl = document.querySelector("#lyric");
+  var lyricFontEl = document.querySelector("#lyric-font");
+  var lyricStyleEl = document.querySelector("#lyric-style");
+  var lyricFamilyEl = document.querySelector("#lyric-family");
+  var lyricSizeEl = document.querySelector("#lyric-size");
+  var lyricSizeValueEl = document.querySelector("#lyric-size-value");
+  var lyricPreviewEl = document.querySelector("#lyric-preview");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var menuEl = document.querySelector("#menu");
@@ -32939,6 +33005,11 @@ ${xref}
     if (menuEl.hidden || menuEl.contains(event.target)) return;
     closeMenu();
   });
+  document.addEventListener("click", (event) => {
+    if (lyricStyleEl.hidden) return;
+    if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
+    closeLyricStyle();
+  });
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
   document.addEventListener("keydown", onKey);
@@ -32989,6 +33060,32 @@ ${xref}
     player.stop(false);
     paintSingers();
     remember();
+  });
+  fillLyricStyle();
+  lyricFamilyEl.addEventListener("change", () => {
+    if (!score || !allows("paroles")) return;
+    ensureLyricStyle().font = lyricFamilyEl.value;
+    remember();
+    draw();
+    paintLyricStyle();
+  });
+  lyricSizeEl.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    ensureLyricStyle().size = Number(lyricSizeEl.value);
+    remember();
+    draw();
+    paintLyricStyle();
+  });
+  lyricStyleEl.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-lyric-style], [data-lyric-highlight], [data-lyric-color]");
+    if (!button || !score || !allows("paroles")) return;
+    const style = ensureLyricStyle();
+    if (button.dataset.lyricStyle) style[button.dataset.lyricStyle] = !style[button.dataset.lyricStyle];
+    if ("lyricHighlight" in button.dataset) style.highlight = button.dataset.lyricHighlight;
+    if ("lyricColor" in button.dataset) style.color = button.dataset.lyricColor;
+    remember();
+    draw();
+    paintLyricStyle();
   });
   metronomeEl.addEventListener("click", () => {
     score.metronome = !score.metronome;
@@ -33076,6 +33173,7 @@ ${xref}
   });
   window.addEventListener("resize", () => {
     if (score) draw();
+    if (!lyricStyleEl.hidden) placeLyricStyle();
   });
   startAccess().then((session) => {
     if (session) boot();
@@ -33202,6 +33300,7 @@ ${xref}
     instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
     paintSingers();
     lyricEl.hidden = !score.showLyrics;
+    paintLyricStyle();
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
     paintSongs();
@@ -33600,6 +33699,11 @@ ${xref}
         lyricEl.focus();
         lyricEl.select();
       }
+      return;
+    }
+    if (cmd === "lyric-style") {
+      if (lyricStyleEl.hidden) openLyricStyle();
+      else closeLyricStyle();
       return;
     }
     if (cmd === "combine") {
@@ -34007,6 +34111,92 @@ ${xref}
     measure.volta = measure.volta === value ? null : value;
     remember();
     draw();
+  }
+  function ensureLyricStyle() {
+    const look = lyricLook(score);
+    score.lyricStyle = {
+      font: look.font,
+      size: look.size,
+      bold: look.bold,
+      italic: look.italic,
+      underline: look.underline,
+      highlight: look.highlight,
+      color: look.color
+    };
+    return score.lyricStyle;
+  }
+  function fillLyricStyle() {
+    lyricFamilyEl.replaceChildren();
+    for (const font of LYRIC_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      option.style.fontFamily = font.family;
+      lyricFamilyEl.append(option);
+    }
+    const swatch = (parent, items, key, empty) => {
+      parent.replaceChildren();
+      for (const item of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset[key] = item.id;
+        button.title = item.label;
+        button.setAttribute("aria-label", item.label);
+        button.style.background = item.id || "#fffaf2";
+        if (!item.id && empty) button.textContent = "\u2205";
+        parent.append(button);
+      }
+    };
+    swatch(document.querySelector("#lyric-highlight"), LYRIC_HIGHLIGHTS, "lyricHighlight", true);
+    swatch(document.querySelector("#lyric-color"), LYRIC_COLORS, "lyricColor", false);
+  }
+  function openLyricStyle() {
+    if (!score || !allows("paroles")) return;
+    lyricStyleEl.hidden = false;
+    lyricFontEl.setAttribute("aria-expanded", "true");
+    paintLyricStyle();
+    placeLyricStyle();
+  }
+  function closeLyricStyle() {
+    lyricStyleEl.hidden = true;
+    lyricFontEl.setAttribute("aria-expanded", "false");
+  }
+  function placeLyricStyle() {
+    const rect = lyricFontEl.getBoundingClientRect();
+    const width = lyricStyleEl.offsetWidth || 300;
+    const height = lyricStyleEl.offsetHeight || 280;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    lyricStyleEl.style.left = `${left}px`;
+    lyricStyleEl.style.top = `${top}px`;
+  }
+  function paintLyricStyle() {
+    const look = lyricLook(score);
+    lyricFamilyEl.value = look.font;
+    lyricSizeEl.value = String(look.size);
+    lyricSizeValueEl.textContent = String(look.size);
+    lyricStyleEl.querySelector("[data-lyric-style='bold']").setAttribute("aria-pressed", String(look.bold));
+    lyricStyleEl.querySelector("[data-lyric-style='italic']").setAttribute("aria-pressed", String(look.italic));
+    lyricStyleEl.querySelector("[data-lyric-style='underline']").setAttribute("aria-pressed", String(look.underline));
+    lyricStyleEl.querySelectorAll("[data-lyric-highlight]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.lyricHighlight === look.highlight));
+    });
+    lyricStyleEl.querySelectorAll("[data-lyric-color]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.lyricColor === look.color));
+    });
+    lyricPreviewEl.textContent = score?.measures ? "Au clair de la lune" : "Au clair de la lune";
+    lyricPreviewEl.style.fontFamily = look.family;
+    lyricPreviewEl.style.fontSize = `${Math.min(look.size, 32)}px`;
+    lyricPreviewEl.style.fontWeight = look.bold ? "700" : "400";
+    lyricPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+    lyricPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+    lyricPreviewEl.style.color = look.color;
+    lyricPreviewEl.style.background = look.highlight || "var(--paper)";
+    lyricEl.style.fontFamily = look.family;
+    lyricEl.style.fontWeight = look.bold ? "700" : "400";
+    lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
+    lyricEl.style.color = look.color;
   }
   function paintSingers() {
     const chosen = new Set(score?.singers || []);
