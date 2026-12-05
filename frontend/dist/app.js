@@ -1034,6 +1034,7 @@
   ];
   var STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
+  var CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };
   function measureUnits(timeSignature) {
     const [count, denom] = String(timeSignature).split("/").map(Number);
     if (!count || !denom || !Number.isFinite(count) || !Number.isFinite(denom)) {
@@ -1105,6 +1106,19 @@
       octave += 1;
     }
     while (index < 0) {
+      index += 7;
+      octave -= 1;
+    }
+    octave = Math.min(7, Math.max(1, octave));
+    return { step: STEPS[index], octave, accidental: null };
+  }
+  function pitchFromNoteLine(line, clef) {
+    const shift = CLEF_SHIFT[clef] ?? 0;
+    const diatonic = Math.round((line - shift) * 2);
+    let value = diatonic + 28;
+    let octave = Math.floor(value / 7);
+    let index = value % 7;
+    if (index < 0) {
       index += 7;
       octave -= 1;
     }
@@ -1555,6 +1569,33 @@
     }
     event.pitches = sortPitches(event.pitches, keySignature);
     event.rest = false;
+    return event;
+  }
+  function samePitch(left, right) {
+    return left.step === right.step && left.octave === right.octave && (left.accidental || null) === (right.accidental || null);
+  }
+  function addChordPitch(event, pitch, keySignature) {
+    if (!event || event.rest || !event.pitches?.length) return event;
+    const wanted = { step: pitch.step, octave: pitch.octave, accidental: pitch.accidental || null };
+    if (!event.pitches.some((item) => samePitch(item, wanted))) {
+      event.pitches.push(wanted);
+      event.pitches = sortPitches(event.pitches, keySignature);
+      return event;
+    }
+    const midis = event.pitches.map((item) => midiOf(item, keySignature));
+    const top = event.pitches[midis.indexOf(Math.max(...midis))];
+    const bottom = event.pitches[midis.indexOf(Math.min(...midis))];
+    const upward = midiOf(wanted, keySignature) >= (midiOf(top, keySignature) + midiOf(bottom, keySignature)) / 2;
+    let cursor2 = upward ? top : bottom;
+    for (let step = 0; step < 16; step += 1) {
+      cursor2 = stepPitch(cursor2, upward ? 1 : -1);
+      const next = { step: cursor2.step, octave: cursor2.octave, accidental: null };
+      if (!event.pitches.some((item) => item.step === next.step && item.octave === next.octave)) {
+        event.pitches.push(next);
+        event.pitches = sortPitches(event.pitches, keySignature);
+        return event;
+      }
+    }
     return event;
   }
   function shiftEvent(score2, eventId, delta) {
@@ -32803,9 +32844,19 @@ ${xref}
         const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
         voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
         const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
-        groups.flatMap((group) => group.tickables).forEach((note, index) => {
-          if (drawnNotes[index] && typeof note.getStemDirection === "function") {
-            drawnNotes[index].setAttribute("data-stem", String(note.getStemDirection()));
+        const drawnById = /* @__PURE__ */ new Map();
+        groups.flatMap((group) => group.tickables.map((tickable, index) => ({
+          tickable,
+          event: group.events[index] || null
+        }))).forEach((item, index) => {
+          const el = drawnNotes[index];
+          if (!el) return;
+          if (typeof item.tickable.getStemDirection === "function") {
+            el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
+          }
+          if (item.event) {
+            el.setAttribute("data-note-id", item.event.id);
+            drawnById.set(item.event.id, el);
           }
         });
         for (const group of groups) {
@@ -32813,15 +32864,36 @@ ${xref}
           drawTuplets(context, group.tickables, group.events);
           group.events.forEach((event, index) => {
             const box = group.tickables[index].getBoundingBox();
+            const el = drawnById.get(event.id);
+            const visual = svgBox(el);
+            const stem = svgBox(el?.querySelector(".vf-stem"));
+            let x2 = box.x - 8;
+            let y = box.y - 6;
+            let right2 = x2 + Math.max(box.w, 12) + 16;
+            let bottom = y + Math.max(box.h, 12) + 12;
+            if (visual) {
+              x2 = Math.min(x2, visual.x - 4);
+              y = Math.min(y, visual.y - 4);
+              right2 = Math.max(right2, visual.x + visual.width + 4);
+              bottom = Math.max(bottom, visual.y + visual.height + 4);
+            }
+            if (stem) {
+              x2 = Math.min(x2, stem.x - 8);
+              y = Math.min(y, stem.y - 4);
+              right2 = Math.max(right2, stem.x + Math.max(stem.width, 1) + 8);
+              bottom = Math.max(bottom, stem.y + stem.height + 4);
+            }
             hits2.push({
               kind: "note",
               id: event.id,
               staveId: group.column.model.id,
               measureIndex,
-              x: box.x - 4,
-              y: box.y - 4,
-              w: Math.max(box.w, 12) + 8,
-              h: Math.max(box.h, 12) + 8
+              clef: group.column.model.clef,
+              x: x2,
+              y,
+              w: Math.max(12, right2 - x2),
+              h: Math.max(12, bottom - y),
+              lineForY: (pointerY) => group.column.stave.getLineForY(pointerY)
             });
           });
         }
@@ -33013,6 +33085,17 @@ ${xref}
         partStart = partEnd + 1;
       }
       start = end + 1;
+    }
+  }
+  function svgBox(element) {
+    if (!element || typeof element.getBBox !== "function") return null;
+    try {
+      const box = element.getBBox();
+      if (!box || !Number.isFinite(box.width) || !Number.isFinite(box.height)) return null;
+      if (box.width === 0 && box.height === 0) return null;
+      return box;
+    } catch {
+      return null;
     }
   }
   function link(context, first2, last, type) {
@@ -33893,6 +33976,23 @@ ${xref}
     if (cmd === "export") return download(value);
     if (cmd === "import") fileEl.click();
   }
+  function addNoteOnVoice(hit, y) {
+    const place = findLocation(score, hit.id);
+    if (!place || place.event.rest || !place.event.pitches.length || !hit.lineForY) {
+      follow(hit.id);
+      draw();
+      return;
+    }
+    const clef = score.staves.find((item) => item.id === place.staveId)?.clef || "treble";
+    const pitch = pitchFromNoteLine(5 - hit.lineForY(y), clef);
+    if (entry.accidental) pitch.accidental = entry.accidental;
+    commit();
+    addChordPitch(place.event, pitch, score.keySignature);
+    follow(place.event.id);
+    remember();
+    draw();
+    statusEl.textContent = "Note ajout\xE9e sur la m\xEAme voix.";
+  }
   function onPiano(event) {
     const key = event.target.closest("[data-midi]");
     if (!key || !score) return;
@@ -33908,12 +34008,20 @@ ${xref}
     if (!svg || !score) return;
     const rect = svg.getBoundingClientRect();
     const x = event.clientX - rect.left;
-    const hit = hitAt(hits, x, event.clientY - rect.top);
+    const y = event.clientY - rect.top;
+    const marked = event.target?.closest?.("[data-note-id]");
+    const markedHit = marked ? hits.find((item) => item.kind === "note" && item.id === marked.getAttribute("data-note-id")) : null;
+    const hit = markedHit || hitAt(hits, x, y);
     if (!hit) return;
     scoreEl.focus();
     if (hit.kind === "note") {
       staveId = hit.staveId;
       selection = null;
+      if (event.detail >= 2) {
+        event.preventDefault();
+        addNoteOnVoice(hit, y);
+        return;
+      }
       follow(hit.id);
       draw();
       if (score.showLyrics) lyricEl.focus();

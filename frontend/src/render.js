@@ -378,9 +378,19 @@ export function renderScore(container, score, options = {}) {
       const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
       voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
       const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
-      groups.flatMap((group) => group.tickables).forEach((note, index) => {
-        if (drawnNotes[index] && typeof note.getStemDirection === "function") {
-          drawnNotes[index].setAttribute("data-stem", String(note.getStemDirection()));
+      const drawnById = new Map();
+      groups.flatMap((group) => group.tickables.map((tickable, index) => ({
+        tickable,
+        event: group.events[index] || null,
+      }))).forEach((item, index) => {
+        const el = drawnNotes[index];
+        if (!el) return;
+        if (typeof item.tickable.getStemDirection === "function") {
+          el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
+        }
+        if (item.event) {
+          el.setAttribute("data-note-id", item.event.id);
+          drawnById.set(item.event.id, el);
         }
       });
 
@@ -389,15 +399,36 @@ export function renderScore(container, score, options = {}) {
         drawTuplets(context, group.tickables, group.events);
         group.events.forEach((event, index) => {
           const box = group.tickables[index].getBoundingBox();
+          const el = drawnById.get(event.id);
+          const visual = svgBox(el);
+          const stem = svgBox(el?.querySelector(".vf-stem"));
+          let x = box.x - 8;
+          let y = box.y - 6;
+          let right = x + Math.max(box.w, 12) + 16;
+          let bottom = y + Math.max(box.h, 12) + 12;
+          if (visual) {
+            x = Math.min(x, visual.x - 4);
+            y = Math.min(y, visual.y - 4);
+            right = Math.max(right, visual.x + visual.width + 4);
+            bottom = Math.max(bottom, visual.y + visual.height + 4);
+          }
+          if (stem) {
+            x = Math.min(x, stem.x - 8);
+            y = Math.min(y, stem.y - 4);
+            right = Math.max(right, stem.x + Math.max(stem.width, 1) + 8);
+            bottom = Math.max(bottom, stem.y + stem.height + 4);
+          }
           hits.push({
             kind: "note",
             id: event.id,
             staveId: group.column.model.id,
             measureIndex,
-            x: box.x - 4,
-            y: box.y - 4,
-            w: Math.max(box.w, 12) + 8,
-            h: Math.max(box.h, 12) + 8,
+            clef: group.column.model.clef,
+            x,
+            y,
+            w: Math.max(12, right - x),
+            h: Math.max(12, bottom - y),
+            lineForY: (pointerY) => group.column.stave.getLineForY(pointerY),
           });
         });
       }
@@ -598,6 +629,18 @@ function connectSystem(context, columns) {
       partStart = partEnd + 1;
     }
     start = end + 1;
+  }
+}
+
+function svgBox(element) {
+  if (!element || typeof element.getBBox !== "function") return null;
+  try {
+    const box = element.getBBox();
+    if (!box || !Number.isFinite(box.width) || !Number.isFinite(box.height)) return null;
+    if (box.width === 0 && box.height === 0) return null;
+    return box;
+  } catch {
+    return null;
   }
 }
 

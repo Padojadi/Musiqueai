@@ -353,6 +353,38 @@ export function togglePitch(event, pitch, keySignature) {
   return event;
 }
 
+function samePitch(left, right) {
+  return left.step === right.step
+    && left.octave === right.octave
+    && (left.accidental || null) === (right.accidental || null);
+}
+
+/** Ajoute une hauteur sur la même voix. Si elle y est déjà, la suivante, du même côté. */
+export function addChordPitch(event, pitch, keySignature) {
+  if (!event || event.rest || !event.pitches?.length) return event;
+  const wanted = { step: pitch.step, octave: pitch.octave, accidental: pitch.accidental || null };
+  if (!event.pitches.some((item) => samePitch(item, wanted))) {
+    event.pitches.push(wanted);
+    event.pitches = sortPitches(event.pitches, keySignature);
+    return event;
+  }
+  const midis = event.pitches.map((item) => midiOf(item, keySignature));
+  const top = event.pitches[midis.indexOf(Math.max(...midis))];
+  const bottom = event.pitches[midis.indexOf(Math.min(...midis))];
+  const upward = midiOf(wanted, keySignature) >= (midiOf(top, keySignature) + midiOf(bottom, keySignature)) / 2;
+  let cursor = upward ? top : bottom;
+  for (let step = 0; step < 16; step += 1) {
+    cursor = stepPitch(cursor, upward ? 1 : -1);
+    const next = { step: cursor.step, octave: cursor.octave, accidental: null };
+    if (!event.pitches.some((item) => item.step === next.step && item.octave === next.octave)) {
+      event.pitches.push(next);
+      event.pitches = sortPitches(event.pitches, keySignature);
+      return event;
+    }
+  }
+  return event;
+}
+
 export function shiftEvent(score, eventId, delta) {
   const place = findLocation(score, eventId);
   if (!place || place.event.rest || !place.event.pitches.length) return;

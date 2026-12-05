@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addChordPitch,
   addMeasure,
   addPart,
   addStave,
@@ -238,6 +239,31 @@ test("un ensemble de notes se copie, se colle et s'efface", () => {
   const whole = cloneEvents(tuplet);
   assert.equal(whole[0].tupletGroup, whole[2].tupletGroup);
   assert.notEqual(whole[0].tupletGroup, "trio");
+});
+
+test("un double clic ajoute une note sur la même voix", () => {
+  const event = makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+    voice: 1,
+    lyric: "do",
+  });
+  addChordPitch(event, { step: "e", octave: 4, accidental: null }, "C");
+  assert.deepEqual(event.pitches.map((pitch) => pitch.step), ["c", "e"]);
+  assert.equal(event.voice, 1);
+  assert.equal(event.lyric, "do");
+  const alone = makeEvent({ pitches: [{ step: "c", octave: 4, accidental: null }], voice: 2 });
+  addChordPitch(alone, { step: "c", octave: 4, accidental: null }, "C");
+  assert.deepEqual(alone.pitches.map((pitch) => `${pitch.step}${pitch.octave}`), ["c4", "d4"]);
+  assert.equal(alone.voice, 2);
+  const chord = makeEvent({
+    pitches: [{ step: "e", octave: 4, accidental: null }, { step: "c", octave: 4, accidental: null }],
+  });
+  addChordPitch(chord, { step: "e", octave: 4, accidental: null }, "C");
+  assert.deepEqual(chord.pitches.map((pitch) => pitch.step), ["c", "e", "f"]);
+  addChordPitch(chord, { step: "c", octave: 4, accidental: null }, "C");
+  assert.equal(chord.pitches[0].step, "b");
+  assert.equal(chord.pitches[0].octave, 3);
 });
 
 test("un passage se copie sur toutes les portées et se recolle plus loin", () => {

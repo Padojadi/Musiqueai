@@ -6,6 +6,7 @@ import { Performance } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
 import {
+  addChordPitch,
   addMeasure,
   addPart,
   insertMeasures,
@@ -57,6 +58,7 @@ import {
   ORNAMENTS,
   SOLFEGE,
   closestPitch,
+  pitchFromNoteLine,
   stepPitch,
 } from "./theory.js";
 
@@ -890,6 +892,24 @@ function onClick(event) {
   if (cmd === "import") fileEl.click();
 }
 
+function addNoteOnVoice(hit, y) {
+  const place = findLocation(score, hit.id);
+  if (!place || place.event.rest || !place.event.pitches.length || !hit.lineForY) {
+    follow(hit.id);
+    draw();
+    return;
+  }
+  const clef = score.staves.find((item) => item.id === place.staveId)?.clef || "treble";
+  const pitch = pitchFromNoteLine(5 - hit.lineForY(y), clef);
+  if (entry.accidental) pitch.accidental = entry.accidental;
+  commit();
+  addChordPitch(place.event, pitch, score.keySignature);
+  follow(place.event.id);
+  remember();
+  draw();
+  statusEl.textContent = "Note ajoutée sur la même voix.";
+}
+
 function onPiano(event) {
   const key = event.target.closest("[data-midi]");
   if (!key || !score) return;
@@ -906,12 +926,22 @@ function onScore(event) {
   if (!svg || !score) return;
   const rect = svg.getBoundingClientRect();
   const x = event.clientX - rect.left;
-  const hit = hitAt(hits, x, event.clientY - rect.top);
+  const y = event.clientY - rect.top;
+  const marked = event.target?.closest?.("[data-note-id]");
+  const markedHit = marked
+    ? hits.find((item) => item.kind === "note" && item.id === marked.getAttribute("data-note-id"))
+    : null;
+  const hit = markedHit || hitAt(hits, x, y);
   if (!hit) return;
   scoreEl.focus();
   if (hit.kind === "note") {
     staveId = hit.staveId;
     selection = null;
+    if (event.detail >= 2) {
+      event.preventDefault();
+      addNoteOnVoice(hit, y);
+      return;
+    }
     follow(hit.id);
     draw();
     if (score.showLyrics) lyricEl.focus();
