@@ -7,6 +7,7 @@ import {
   addMeasure,
   addPart,
   addStave,
+  combineVoices,
   cloneEvents,
   cloneScore,
   createExample,
@@ -40,6 +41,7 @@ import {
   DURATIONS,
   DYNAMICS,
   INSTRUMENTS,
+  INSTRUMENT_GROUPS,
   KEYS,
   METERS,
   PARTS,
@@ -89,7 +91,7 @@ let tuplet = null;
 let hearing = null;
 const entry = { duration: "q", dots: 0, accidental: null, octave: 4, dynamic: "mf" };
 
-fillSelect(instrumentEl, INSTRUMENTS.map((item) => [item.id, item.label]));
+fillInstruments();
 fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "𝄞", bass: "𝄢", alto: "𝄡", tenor: "𝄡", percussion: "♩" }[item.id] || item.label]));
 fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
@@ -132,7 +134,11 @@ tempoEl.addEventListener("change", () => {
   remember();
   draw();
 });
-instrumentEl.addEventListener("change", () => { score.instrument = instrumentEl.value; remember(); });
+instrumentEl.addEventListener("change", () => {
+  score.playbackInstrument = instrumentEl.value;
+  player.stop(false);
+  remember();
+});
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
 loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
 volumeEl.addEventListener("input", () => {
@@ -164,7 +170,16 @@ dynamicEl.addEventListener("change", () => {
   remember();
   draw();
 });
-lyricEl.addEventListener("input", () => patchSelected("lyric", lyricEl.value));
+lyricEl.addEventListener("input", () => {
+  if (!ensureLyricNote()) return;
+  patchSelected("lyric", lyricEl.value);
+});
+lyricEl.addEventListener("keydown", (event) => {
+  if (!score?.showLyrics) return;
+  if (event.key !== "Enter" && event.key !== "Tab") return;
+  event.preventDefault();
+  stepLyric(event.shiftKey ? -1 : 1);
+});
 chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
 fileEl.addEventListener("change", async () => {
   const file = fileEl.files?.[0];
@@ -278,7 +293,9 @@ function syncForm() {
   setControl(titleEl, score.title || "");
   setControl(composerEl, score.composer || "");
   setControl(tempoEl, String(score.tempo));
-  instrumentEl.value = score.instrument;
+  const playback = score.playbackInstrument || "";
+  instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+  lyricEl.hidden = !score.showLyrics;
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
   paintLibrary();
@@ -433,6 +450,38 @@ function onClick(event) {
   if (cmd === "repeat") return toggleBar(value === "start" ? "startRepeat" : "endRepeat");
   if (cmd === "bar") return setBar(value);
   if (cmd === "volta") return toggleVolta(Number(value));
+  if (cmd === "lyrics") {
+    score.showLyrics = !score.showLyrics;
+    if (score.showLyrics) ensureLyricNote();
+    remember();
+    draw();
+    if (score.showLyrics) {
+      lyricEl.focus();
+      lyricEl.select();
+    }
+    return;
+  }
+  if (cmd === "combine") {
+    commit();
+    const result = combineVoices(score, staveId);
+    if (result.mixed) {
+      statusEl.textContent = "Réunissez deux portées de femmes, ou deux portées d'hommes.";
+      return;
+    }
+    if (!result.women && !result.men) {
+      statusEl.textContent = "Ajoutez une deuxième portée à réunir.";
+      return;
+    }
+    staveId = result.staveId;
+    selectedId = null;
+    selection = null;
+    cursor = { measureIndex: 0, eventIndex: 0 };
+    remember();
+    draw();
+    const names = [result.women ? "voix de femmes" : "", result.men ? "voix d'hommes" : ""].filter(Boolean);
+    statusEl.textContent = `Portée réunie : ${names.join(" et ")}.`;
+    return;
+  }
   if (cmd === "add-part") {
     commit();
     const ids = addPart(score, document.querySelector("#part").value);
@@ -508,6 +557,7 @@ function onScore(event) {
     selection = null;
     follow(hit.id);
     draw();
+    if (score.showLyrics) lyricEl.focus();
     return;
   }
   const index = hit.slots.findIndex((slot) => slot.x > x);
@@ -707,6 +757,54 @@ function toggleVolta(value) {
   measure.volta = measure.volta === value ? null : value;
   remember();
   draw();
+}
+
+function fillInstruments() {
+  instrumentEl.replaceChildren();
+  const auto = document.createElement("option");
+  auto.value = "";
+  auto.textContent = "Chaque portée";
+  instrumentEl.append(auto);
+  for (const [id, label] of INSTRUMENT_GROUPS) {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const item of INSTRUMENTS.filter((instrument) => instrument.group === id)) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.label;
+      group.append(option);
+    }
+    instrumentEl.append(group);
+  }
+}
+
+function ensureLyricNote() {
+  if (selected()) return true;
+  const notes = staveNotes(score, staveId);
+  if (!notes.length) return false;
+  const at = notes.findIndex((note) => (
+    note.measureIndex > cursor.measureIndex
+    || (note.measureIndex === cursor.measureIndex && note.eventIndex >= cursor.eventIndex)
+  ));
+  follow(notes[at >= 0 ? at : 0].event.id);
+  return true;
+}
+
+function stepLyric(direction) {
+  const place = selected();
+  const voice = place?.event.voice || 1;
+  const notes = staveNotes(score, staveId).filter((note) => (note.event.voice || 1) === voice);
+  if (!notes.length) {
+    statusEl.textContent = "Écrivez d'abord les notes, puis les paroles.";
+    return;
+  }
+  const index = notes.findIndex((note) => note.event.id === selectedId);
+  const next = notes[(index < 0 ? (direction > 0 ? -1 : notes.length) : index) + direction];
+  if (!next) return;
+  follow(next.event.id);
+  draw();
+  lyricEl.value = next.event.lyric || "";
+  lyricEl.focus();
 }
 
 function patchSelected(field, value) {
@@ -1089,6 +1187,7 @@ function markButtons() {
   document.querySelector("[data-cmd='chord']")?.setAttribute("aria-pressed", String(chordMode));
   document.querySelector("[data-cmd='tuplet']")?.setAttribute("aria-pressed", String(Boolean(tuplet)));
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
+  document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
 }

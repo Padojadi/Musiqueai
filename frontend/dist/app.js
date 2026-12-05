@@ -133,13 +133,74 @@
     { id: "turn", label: "Gruppetto" }
   ];
   var INSTRUMENTS = [
-    { id: "piano", label: "Piano" },
-    { id: "violin", label: "Violon" },
-    { id: "flute", label: "Fl\xFBte" },
-    { id: "guitar", label: "Guitare" },
-    { id: "organ", label: "Orgue" },
-    { id: "voice", label: "Voix" }
+    { id: "voice", label: "Voix", group: "voice", program: 53, timbre: "voice" },
+    { id: "piano", label: "Piano acoustique", group: "piano", program: 0, timbre: "piano" },
+    { id: "piano-upright", label: "Piano droit", group: "piano", program: 0, timbre: "piano" },
+    { id: "piano-bright", label: "Piano brillant", group: "piano", program: 1, timbre: "piano-bright" },
+    { id: "piano-electric", label: "Piano \xE9lectrique", group: "piano", program: 4, timbre: "piano-electric" },
+    { id: "piano-honky", label: "Piano bastringue", group: "piano", program: 3, timbre: "piano-bright" },
+    { id: "harpsichord", label: "Clavecin", group: "piano", program: 6, timbre: "harpsichord" },
+    { id: "clavinet", label: "Clavinette", group: "piano", program: 7, timbre: "clavinet" },
+    { id: "organ", label: "Orgue d'\xE9glise", group: "organ", program: 19, timbre: "organ" },
+    { id: "organ-principal", label: "Principal", group: "organ", program: 19, timbre: "organ" },
+    { id: "organ-bourdon", label: "Bourdon", group: "organ", program: 16, timbre: "organ-soft" },
+    { id: "organ-flute", label: "Fl\xFBte d'orgue", group: "organ", program: 19, timbre: "organ-flute" },
+    { id: "organ-gambe", label: "Gambe", group: "organ", program: 19, timbre: "organ-string" },
+    { id: "organ-celeste", label: "Voix c\xE9leste", group: "organ", program: 19, timbre: "organ-celeste" },
+    { id: "organ-prestant", label: "Prestant", group: "organ", program: 19, timbre: "organ-bright" },
+    { id: "organ-mixture", label: "Plein jeu", group: "organ", program: 19, timbre: "organ-bright" },
+    { id: "organ-trumpet", label: "Trompette d'orgue", group: "organ", program: 19, timbre: "organ-reed" },
+    { id: "organ-bassoon", label: "Basson d'orgue", group: "organ", program: 20, timbre: "organ-reed" },
+    { id: "organ-oboe", label: "Hautbois d'orgue", group: "organ", program: 20, timbre: "organ-reed" },
+    { id: "organ-cromorne", label: "Cromorne", group: "organ", program: 20, timbre: "organ-reed" },
+    { id: "organ-clairon", label: "Clairon", group: "organ", program: 19, timbre: "organ-reed" },
+    { id: "organ-voix", label: "Voix humaine", group: "organ", program: 20, timbre: "organ-voix" },
+    { id: "organ-drawbar", label: "Orgue Hammond", group: "organ", program: 16, timbre: "organ" },
+    { id: "organ-rock", label: "Orgue rock", group: "organ", program: 18, timbre: "organ-bright" },
+    { id: "organ-reed", label: "Harmonium", group: "organ", program: 20, timbre: "organ-reed" },
+    { id: "accordion", label: "Accord\xE9on", group: "organ", program: 21, timbre: "organ-reed" },
+    { id: "harmonica", label: "Harmonica", group: "organ", program: 22, timbre: "reed" },
+    { id: "piccolo", label: "Piccolo", group: "wind", program: 72, timbre: "flute" },
+    { id: "flute", label: "Fl\xFBte", group: "wind", program: 73, timbre: "flute" },
+    { id: "recorder", label: "Fl\xFBte \xE0 bec", group: "wind", program: 74, timbre: "flute" },
+    { id: "oboe", label: "Hautbois", group: "wind", program: 68, timbre: "reed" },
+    { id: "english-horn", label: "Cor anglais", group: "wind", program: 69, timbre: "reed" },
+    { id: "clarinet", label: "Clarinette", group: "wind", program: 71, timbre: "clarinet" },
+    { id: "bass-clarinet", label: "Clarinette basse", group: "wind", program: 71, timbre: "clarinet" },
+    { id: "bassoon", label: "Basson", group: "wind", program: 70, timbre: "reed" },
+    { id: "contrabassoon", label: "Contrebasson", group: "wind", program: 70, timbre: "reed" },
+    { id: "soprano-sax", label: "Saxophone soprano", group: "wind", program: 64, timbre: "sax" },
+    { id: "alto-sax", label: "Saxophone alto", group: "wind", program: 65, timbre: "sax" },
+    { id: "tenor-sax", label: "Saxophone t\xE9nor", group: "wind", program: 66, timbre: "sax" },
+    { id: "baritone-sax", label: "Saxophone baryton", group: "wind", program: 67, timbre: "sax" },
+    { id: "horn", label: "Cor", group: "wind", program: 60, timbre: "brass" },
+    { id: "trumpet", label: "Trompette", group: "wind", program: 56, timbre: "brass" },
+    { id: "cornet", label: "Cornet", group: "wind", program: 56, timbre: "brass" },
+    { id: "trombone", label: "Trombone", group: "wind", program: 57, timbre: "brass" },
+    { id: "tuba", label: "Tuba", group: "wind", program: 58, timbre: "brass" },
+    { id: "violin", label: "Violon", group: "strings", program: 40, timbre: "violin" },
+    { id: "viola", label: "Alto", group: "strings", program: 41, timbre: "violin" },
+    { id: "cello", label: "Violoncelle", group: "strings", program: 42, timbre: "cello" },
+    { id: "contrabass", label: "Contrebasse", group: "strings", program: 43, timbre: "cello" },
+    { id: "pizzicato", label: "Cordes pizzicato", group: "strings", program: 45, timbre: "pizzicato" },
+    { id: "string-ensemble", label: "Ensemble \xE0 cordes", group: "strings", program: 48, timbre: "violin" },
+    { id: "harp", label: "Harpe", group: "strings", program: 46, timbre: "harp" },
+    { id: "guitar", label: "Guitare", group: "strings", program: 25, timbre: "guitar" },
+    { id: "guitar-nylon", label: "Guitare classique", group: "strings", program: 24, timbre: "guitar" }
   ];
+  var INSTRUMENT_GROUPS = [
+    ["voice", "Voix"],
+    ["piano", "Piano"],
+    ["organ", "Orgue"],
+    ["wind", "Vents"],
+    ["strings", "Cordes"]
+  ];
+  function heardInstrument(score2, stave = {}) {
+    const written = stave.instrument || score2?.instrument || "piano";
+    if (stave.clef === "percussion" || written === "percussion") return "percussion";
+    if (score2?.playbackInstrument) return score2.playbackInstrument;
+    return written;
+  }
   var PART_GROUPS = [
     ["choir", "Ch\u0153ur"],
     ["solo", "Solo"],
@@ -149,8 +210,10 @@
   var PARTS = [
     { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "voice", rank: 20 },
     { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "voice", rank: 30 },
+    { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "voice", rank: 22 },
     { id: "tenor", group: "choir", label: "T\xE9nor", short: "T", clef: "bass", instrument: "voice", rank: 40 },
     { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "voice", rank: 50 },
+    { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "voice", rank: 48 },
     { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "voice", rank: 10 },
     { id: "flute", group: "orchestra", label: "Fl\xFBte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
     { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
@@ -581,6 +644,53 @@
     }
     return created.map((stave) => stave.id);
   }
+  var VOICE_PAIRS = [
+    { upper: "soprano", lower: "alto", name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" },
+    { upper: "tenor", lower: "bass-voice", name: "Voix d'hommes", short: "Hommes", clef: "bass", part: "men" }
+  ];
+  function mergeStaves(score2, upper, lower, spec) {
+    for (const measure of score2.measures) {
+      const top = measure.events[upper.id] || [];
+      const bottom = measure.events[lower.id] || [];
+      for (const event of top) event.voice = 1;
+      for (const event of bottom) event.voice = 2;
+      measure.events[upper.id] = [...top, ...bottom];
+      delete measure.events[lower.id];
+    }
+    upper.name = spec.name;
+    upper.short = spec.short;
+    upper.clef = spec.clef;
+    upper.part = spec.part;
+    upper.group = "choir";
+    upper.instrument = upper.instrument || "voice";
+    score2.staves = score2.staves.filter((stave) => stave.id !== lower.id);
+    return upper.id;
+  }
+  function combineVoices(score2, staveId2) {
+    let women = null;
+    let men = null;
+    for (const pair of VOICE_PAIRS) {
+      const upper2 = score2.staves.find((stave) => stave.part === pair.upper);
+      const lower2 = score2.staves.find((stave) => stave.part === pair.lower);
+      if (!upper2 || !lower2) continue;
+      const kept2 = mergeStaves(score2, upper2, lower2, pair);
+      if (pair.part === "women") women = kept2;
+      else men = kept2;
+    }
+    if (women || men) return { women, men, staveId: women || men };
+    const index = Math.max(0, score2.staves.findIndex((stave) => stave.id === staveId2));
+    const current = score2.staves[index];
+    const neighbor = score2.staves[index + 1] || score2.staves[index - 1];
+    if (!current || !neighbor) return { women: null, men: null, staveId: staveId2 };
+    const treble = current.clef !== "bass" && neighbor.clef !== "bass";
+    const bass = current.clef === "bass" && neighbor.clef === "bass";
+    if (!treble && !bass) return { women: null, men: null, staveId: staveId2, mixed: true };
+    const upper = score2.staves.indexOf(current) < score2.staves.indexOf(neighbor) ? current : neighbor;
+    const lower = upper === current ? neighbor : current;
+    const spec = treble ? { name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" } : { name: "Voix d'hommes", short: "Hommes", clef: "bass", part: "men" };
+    const kept = mergeStaves(score2, upper, lower, spec);
+    return { women: treble ? kept : null, men: bass ? kept : null, staveId: kept };
+  }
   function removeStave(score2, staveId2) {
     if (score2.staves.length < 2) return;
     score2.staves = score2.staves.filter((stave) => stave.id !== staveId2);
@@ -866,14 +976,7 @@
   // src/midi.js
   var PPQ = 480;
   var UNIT = PPQ / 96;
-  var PROGRAM = {
-    piano: 0,
-    violin: 40,
-    flute: 73,
-    guitar: 24,
-    organ: 19,
-    voice: 53
-  };
+  var PROGRAM = Object.fromEntries(INSTRUMENTS.map((item) => [item.id, item.program]));
   function bytesOf(values) {
     return Uint8Array.from(values);
   }
@@ -980,7 +1083,7 @@
     const tracks = [tempoTrack];
     for (const stave of score2.staves) {
       const channel = channels.get(stave.id);
-      const instrument = stave.instrument || score2.instrument || "piano";
+      const instrument = heardInstrument(score2, stave);
       const events = [{
         tick: 0,
         order: 0,
@@ -1214,37 +1317,57 @@ ${xref}
     gain.gain.exponentialRampToValueAtTime(Math.max(2e-4, peak * hold), when + Math.max(attack + 0.02, release * 0.45));
     gain.gain.exponentialRampToValueAtTime(1e-4, when + release);
   }
+  var TIMBRES = {
+    piano: { partials: [[1, 1], [2, 0.35], [3, 0.16], [4, 0.08], [6, 0.04]], attack: 0.012, hold: 0.25, type: "sine", filter: 4200 },
+    "piano-bright": { partials: [[1, 0.8], [2, 0.5], [3, 0.28], [4, 0.16], [6, 0.08]], attack: 8e-3, hold: 0.22, type: "sine", filter: 6400 },
+    "piano-electric": { partials: [[1, 1], [2, 0.2], [3, 0.45], [5, 0.12]], attack: 0.02, hold: 0.45, type: "sine", filter: 2400 },
+    harpsichord: { partials: [[1, 0.7], [2, 0.45], [3, 0.3], [4, 0.18], [5, 0.1]], attack: 4e-3, hold: 0.16, type: "square", filter: 2800 },
+    clavinet: { partials: [[1, 0.6], [2, 0.4], [3, 0.25]], attack: 4e-3, hold: 0.18, type: "square", filter: 1600 },
+    organ: { partials: [[1, 0.55], [2, 0.35], [3, 0.22], [4, 0.12]], attack: 0.03, hold: 0.92, type: "sine", filter: 3200 },
+    "organ-soft": { partials: [[1, 1], [2, 0.18], [3, 0.06]], attack: 0.04, hold: 0.92, type: "sine", filter: 1400 },
+    "organ-flute": { partials: [[1, 0.9], [2, 0.08], [3, 0.03]], attack: 0.05, hold: 0.9, type: "sine", filter: 1800 },
+    "organ-string": { partials: [[1, 0.7], [2, 0.4], [3, 0.16]], attack: 0.08, hold: 0.9, type: "sawtooth", filter: 1800, vibrato: 5.2 },
+    "organ-bright": { partials: [[1, 0.45], [2, 0.4], [3, 0.32], [4, 0.22], [5, 0.12], [6, 0.08]], attack: 0.02, hold: 0.92, type: "sine", filter: 5200 },
+    "organ-reed": { partials: [[1, 0.5], [2, 0.15], [3, 0.35], [5, 0.16]], attack: 0.03, hold: 0.9, type: "sawtooth", filter: 2200 },
+    "organ-celeste": { partials: [[1, 0.7], [2, 0.3], [3, 0.12]], attack: 0.06, hold: 0.9, type: "sine", filter: 2600, vibrato: 5.8 },
+    "organ-voix": { partials: [[1, 0.75], [2, 0.28], [3, 0.14]], attack: 0.06, hold: 0.88, type: "sine", filter: 1600, vibrato: 4.8 },
+    flute: { partials: [[1, 0.85], [2, 0.12], [3, 0.04]], attack: 0.08, hold: 0.7, type: "sine", filter: 3600 },
+    reed: { partials: [[1, 0.55], [2, 0.1], [3, 0.32], [5, 0.14]], attack: 0.06, hold: 0.68, type: "sawtooth", filter: 2200 },
+    clarinet: { partials: [[1, 0.8], [3, 0.28], [5, 0.12], [7, 0.05]], attack: 0.05, hold: 0.7, type: "square", filter: 2e3 },
+    sax: { partials: [[1, 0.75], [2, 0.3], [3, 0.16], [4, 0.06]], attack: 0.07, hold: 0.66, type: "sawtooth", filter: 1800, vibrato: 5 },
+    brass: { partials: [[1, 0.7], [2, 0.4], [3, 0.22], [4, 0.1]], attack: 0.05, hold: 0.72, type: "sawtooth", filter: 1600 },
+    violin: { partials: [[1, 0.7], [2, 0.45], [3, 0.2], [4, 0.08]], attack: 0.08, hold: 0.7, type: "sawtooth", filter: 3600, vibrato: 5.4 },
+    cello: { partials: [[1, 0.8], [2, 0.4], [3, 0.16]], attack: 0.09, hold: 0.72, type: "sawtooth", filter: 1600, vibrato: 4.6 },
+    pizzicato: { partials: [[1, 0.9], [2, 0.3], [3, 0.1]], attack: 4e-3, hold: 0.12, type: "sine", filter: 2800 },
+    harp: { partials: [[1, 0.85], [2, 0.22], [3, 0.1], [4, 0.05]], attack: 6e-3, hold: 0.28, type: "sine", filter: 4800 },
+    guitar: { partials: [[1, 0.9], [2, 0.28], [3, 0.12]], attack: 8e-3, hold: 0.25, type: "sine", filter: 3200 },
+    voice: { partials: [[1, 0.7], [2, 0.22], [3, 0.12]], attack: 0.06, hold: 0.65, type: "sine", filter: 1400, vibrato: 4.8 }
+  };
+  function timbreOf(instrument) {
+    return TIMBRES[instrument] || TIMBRES.piano;
+  }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
     const master = ctx.createGain();
     master.connect(dest);
     const stop = when + duration + 0.25;
-    const partials = {
-      piano: [[1, 1], [2, 0.35], [3, 0.16], [4, 0.08], [6, 0.04]],
-      violin: [[1, 0.7], [2, 0.45], [3, 0.2], [4, 0.08]],
-      flute: [[1, 0.85], [2, 0.12], [3, 0.04]],
-      guitar: [[1, 0.9], [2, 0.28], [3, 0.12]],
-      organ: [[1, 0.55], [2, 0.35], [3, 0.22], [4, 0.12]],
-      voice: [[1, 0.7], [2, 0.22], [3, 0.12]]
-    }[instrument] || [[1, 1], [2, 0.2]];
-    const attack = instrument === "flute" || instrument === "violin" ? 0.08 : instrument === "organ" ? 0.03 : 0.012;
-    const hold = instrument === "organ" ? 0.9 : instrument === "piano" || instrument === "guitar" ? 0.25 : 0.65;
-    for (const [ratio, amount] of partials) {
+    const timbre = timbreOf(instrument);
+    for (const [ratio, amount] of timbre.partials) {
       const osc = ctx.createOscillator();
-      osc.type = instrument === "violin" ? "sawtooth" : "sine";
+      osc.type = timbre.type;
       osc.frequency.value = freq * ratio;
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = instrument === "voice" ? 1400 : 4200;
+      filter.frequency.value = timbre.filter;
       const gain = ctx.createGain();
-      env(gain, when, peak * amount * 0.22, attack, hold, duration);
+      env(gain, when, peak * amount * 0.22, timbre.attack, timbre.hold, duration);
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(master);
-      if (instrument === "violin" || instrument === "voice") {
+      if (timbre.vibrato) {
         const lfo = ctx.createOscillator();
         const depth = ctx.createGain();
-        lfo.frequency.value = instrument === "voice" ? 4.8 : 5.4;
-        depth.gain.value = instrument === "voice" ? 6 : 9;
+        lfo.frequency.value = timbre.vibrato;
+        depth.gain.value = instrument === "voice" || timbre === TIMBRES.voice ? 6 : 8;
         lfo.connect(depth);
         depth.connect(osc.detune);
         lfo.start(when);
@@ -1371,8 +1494,8 @@ ${xref}
         for (const pitch of item.event.pitches) {
           const midi = midiOf(pitch, this.score.keySignature);
           const freq = frequencyOf(midi);
-          const instrument = item.instrument || this.score.instrument;
-          if (item.clef === "percussion" || instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
+          const instrument = heardInstrument(this.score, { clef: item.clef, instrument: item.instrument });
+          if (instrument === "percussion") noise(context, this.master, when, seconds * gate.gate, peak, 180 + midi * 8);
           else scheduleOrnament(context, this.master, item, when, seconds * gate.gate * fermata, freq, peak, instrument, this.score);
         }
       }
@@ -30631,25 +30754,33 @@ ${xref}
         0
       );
     }
-    if (event.lyric) {
-      note.addModifier(
-        new Annotation(event.lyric).setVerticalJustification(Annotation.VerticalJustify.BOTTOM).setFont("Georgia", 12, "normal"),
-        0
-      );
-    }
     if (selectedIds.has(event.id)) {
       note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
     }
     note.setAttribute("id", event.id);
     return note;
   }
-  function createBeams(tickables, events) {
+  var STEM_UP = 1;
+  var STEM_DOWN = -1;
+  function layersOf(events) {
+    const lower = events.filter((event) => event.voice === 2);
+    if (!lower.length) return [{ events, stem: null }];
+    const upper = events.filter((event) => event.voice !== 2);
+    const layers = [];
+    if (upper.length) layers.push({ events: upper, stem: STEM_UP });
+    layers.push({ events: lower, stem: STEM_DOWN });
+    return layers;
+  }
+  function createBeams(tickables, events, stem) {
     let group = [];
     const beams = [];
     const flush = () => {
       if (group.length > 1) {
         try {
-          beams.push(new Beam(group));
+          if (stem) {
+            for (const note of group) note.setStemDirection(stem);
+          }
+          beams.push(new Beam(group, !stem));
         } catch {
         }
       }
@@ -30771,11 +30902,11 @@ ${xref}
     container.appendChild(host);
     const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
-    const staveGap = 112;
+    const staveGap = score2.showLyrics ? 148 : 112;
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const systemHeight = 70 + score2.staves.length * staveGap;
-    const height = 36 + lines * (systemHeight + 28);
+    const height = 36 + lines * (systemHeight + (score2.showLyrics ? 48 : 28));
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -30824,27 +30955,41 @@ ${xref}
         const groups = [];
         for (const column of columns) {
           const events = measure.events[column.model.id] || [];
-          const tickables = events.length ? events.map((event) => buildNote(event, column.model.clef, selectedIds)) : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
-          events.forEach((event, index) => {
-            notes.set(event.id, tickables[index]);
-          });
-          const voice = new Voice("4/4");
-          voice.setMode(Voice.Mode.SOFT);
-          voice.addTickables(tickables);
-          voices.push(voice);
-          groups.push({ events, tickables, column });
+          const layers = layersOf(events);
+          for (const layer of layers) {
+            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds)) : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
+            layer.events.forEach((event, index) => {
+              notes.set(event.id, tickables[index]);
+            });
+            if (layer.stem) {
+              tickables.forEach((note, index) => {
+                if (!layer.events[index]?.rest) note.setStemDirection(layer.stem);
+              });
+            }
+            const voice = new Voice("4/4");
+            voice.setMode(Voice.Mode.SOFT);
+            voice.addTickables(tickables);
+            voices.push(voice);
+            groups.push({ events: layer.events, tickables, column, stem: layer.stem, beams: [] });
+          }
         }
+        for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
         const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
         new Formatter().joinVoices(voices).format(voices, noteWidth);
-        for (const group of groups) group.beams = createBeams(group.tickables, group.events);
-        voices.forEach((voice, index) => voice.draw(context, columns[index].stave));
+        const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
+        voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
+        const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
+        groups.flatMap((group) => group.tickables).forEach((note, index) => {
+          if (drawnNotes[index] && typeof note.getStemDirection === "function") {
+            drawnNotes[index].setAttribute("data-stem", String(note.getStemDirection()));
+          }
+        });
         for (const group of groups) {
           for (const beam of group.beams) beam.setContext(context).draw();
           drawTuplets(context, group.tickables, group.events);
-          const slots = [];
           group.events.forEach((event, index) => {
             const box = group.tickables[index].getBoundingBox();
-            const hit = {
+            hits2.push({
               kind: "note",
               id: event.id,
               staveId: group.column.model.id,
@@ -30853,14 +30998,23 @@ ${xref}
               y: box.y - 4,
               w: Math.max(box.w, 12) + 8,
               h: Math.max(box.h, 12) + 8
-            };
-            hits2.push(hit);
-            slots.push({ id: event.id, x: group.tickables[index].getAbsoluteX() });
+            });
           });
+        }
+        const seen = /* @__PURE__ */ new Set();
+        for (const group of groups) {
+          if (seen.has(group.column)) continue;
+          seen.add(group.column);
           const stave = group.column.stave;
+          const staveEvents = measure.events[group.column.model.id] || [];
+          const staveNotes2 = staveEvents.map((event) => notes.get(event.id)).filter(Boolean);
+          const slots = groups.filter((item) => item.column === group.column).flatMap((item) => item.events.map((event, index) => ({
+            id: event.id,
+            x: item.tickables[index].getAbsoluteX()
+          }))).sort((a, b) => a.x - b.x);
           const cursor2 = options.cursor;
           if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
-            drawCaret(context, stave, group.events, group.tickables, cursor2.eventIndex);
+            drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex);
           }
           hits2.push({
             kind: "stave",
@@ -30870,13 +31024,23 @@ ${xref}
             x: stave.getNoteStartX(),
             y: stave.getYForLine(-2),
             w: Math.max(8, stave.getNoteEndX() - stave.getNoteStartX()),
-            h: stave.getYForLine(6) - stave.getYForLine(-2),
+            h: stave.getYForLine(8) - stave.getYForLine(-2),
             lineForY: (pointerY) => stave.getLineForY(pointerY),
             slots
           });
         }
       }
-      for (const staves of system) drawContinuousStaff(context, staves);
+      const slice = score2.measures.slice(from, from + count);
+      for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
+        drawContinuousStaff(context, system[staveIndex]);
+        const model = score2.staves[staveIndex];
+        const hasLyric = slice.some((item) => (item.events[model.id] || []).some((event) => event.lyric));
+        if (score2.showLyrics || hasLyric) {
+          const y = lyricYFor(system[staveIndex][0], model.id, slice, notes);
+          drawLyricBaseline(context, system[staveIndex], y);
+          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y);
+        }
+      }
     }
     drawCurves(context, score2, notes);
     const svg = host.querySelector("svg");
@@ -30885,6 +31049,51 @@ ${xref}
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     return hits2;
+  }
+  function lyricYFor(stave, staveId2, measures, notes) {
+    let y = stave.getYForLine(4) + 26;
+    for (const measure of measures) {
+      for (const event of measure.events[staveId2] || []) {
+        if (event.rest) continue;
+        const note = notes.get(event.id);
+        const heads = note && typeof note.getYs === "function" ? note.getYs() : [];
+        const bottom = heads.length ? Math.max(...heads) : note?.getBoundingBox()?.y;
+        if (Number.isFinite(bottom)) y = Math.max(y, bottom + 36);
+      }
+    }
+    return y;
+  }
+  function drawLyricBaseline(context, staves, y) {
+    if (!staves.length) return;
+    const first = staves[0];
+    const last = staves[staves.length - 1];
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("data-lyric-line", "1");
+    line.setAttribute("x1", String(first.getX()));
+    line.setAttribute("x2", String(last.getX() + last.getWidth()));
+    line.setAttribute("y1", String(y));
+    line.setAttribute("y2", String(y));
+    line.setAttribute("stroke", "#c4b6a4");
+    line.setAttribute("stroke-width", "1");
+    context.svg.appendChild(line);
+  }
+  function drawLyricTexts(context, events, notes, y) {
+    const svg = context.svg;
+    for (const event of events) {
+      if (!event.lyric) continue;
+      const note = notes.get(event.id);
+      if (!note) continue;
+      const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      text2.setAttribute("data-lyric", "1");
+      text2.setAttribute("x", String(note.getAbsoluteX()));
+      text2.setAttribute("y", String(y - 4));
+      text2.setAttribute("text-anchor", "middle");
+      text2.setAttribute("font-family", "Georgia, serif");
+      text2.setAttribute("font-size", "13");
+      text2.setAttribute("fill", "#221c16");
+      text2.textContent = event.lyric;
+      svg.appendChild(text2);
+    }
   }
   function drawCaret(context, stave, events, tickables, eventIndex) {
     const left = stave.getNoteStartX() + 8;
@@ -30990,7 +31199,7 @@ ${xref}
   var tuplet = null;
   var hearing = null;
   var entry = { duration: "q", dots: 0, accidental: null, octave: 4, dynamic: "mf" };
-  fillSelect(instrumentEl, INSTRUMENTS.map((item) => [item.id, item.label]));
+  fillInstruments();
   fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "\u{1D11E}", bass: "\u{1D122}", alto: "\u{1D121}", tenor: "\u{1D121}", percussion: "\u2669" }[item.id] || item.label]));
   fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
   fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
@@ -31038,7 +31247,8 @@ ${xref}
     draw();
   });
   instrumentEl.addEventListener("change", () => {
-    score.instrument = instrumentEl.value;
+    score.playbackInstrument = instrumentEl.value;
+    player.stop(false);
     remember();
   });
   metronomeEl.addEventListener("click", () => {
@@ -31090,7 +31300,16 @@ ${xref}
     remember();
     draw();
   });
-  lyricEl.addEventListener("input", () => patchSelected("lyric", lyricEl.value));
+  lyricEl.addEventListener("input", () => {
+    if (!ensureLyricNote()) return;
+    patchSelected("lyric", lyricEl.value);
+  });
+  lyricEl.addEventListener("keydown", (event) => {
+    if (!score?.showLyrics) return;
+    if (event.key !== "Enter" && event.key !== "Tab") return;
+    event.preventDefault();
+    stepLyric(event.shiftKey ? -1 : 1);
+  });
   chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
   fileEl.addEventListener("change", async () => {
     const file = fileEl.files?.[0];
@@ -31196,7 +31415,9 @@ ${xref}
     setControl(titleEl, score.title || "");
     setControl(composerEl, score.composer || "");
     setControl(tempoEl, String(score.tempo));
-    instrumentEl.value = score.instrument;
+    const playback = score.playbackInstrument || "";
+    instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+    lyricEl.hidden = !score.showLyrics;
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
     paintLibrary();
@@ -31346,6 +31567,38 @@ ${xref}
     if (cmd === "repeat") return toggleBar(value === "start" ? "startRepeat" : "endRepeat");
     if (cmd === "bar") return setBar(value);
     if (cmd === "volta") return toggleVolta(Number(value));
+    if (cmd === "lyrics") {
+      score.showLyrics = !score.showLyrics;
+      if (score.showLyrics) ensureLyricNote();
+      remember();
+      draw();
+      if (score.showLyrics) {
+        lyricEl.focus();
+        lyricEl.select();
+      }
+      return;
+    }
+    if (cmd === "combine") {
+      commit();
+      const result = combineVoices(score, staveId);
+      if (result.mixed) {
+        statusEl.textContent = "R\xE9unissez deux port\xE9es de femmes, ou deux port\xE9es d'hommes.";
+        return;
+      }
+      if (!result.women && !result.men) {
+        statusEl.textContent = "Ajoutez une deuxi\xE8me port\xE9e \xE0 r\xE9unir.";
+        return;
+      }
+      staveId = result.staveId;
+      selectedId = null;
+      selection = null;
+      cursor = { measureIndex: 0, eventIndex: 0 };
+      remember();
+      draw();
+      const names = [result.women ? "voix de femmes" : "", result.men ? "voix d'hommes" : ""].filter(Boolean);
+      statusEl.textContent = `Port\xE9e r\xE9unie : ${names.join(" et ")}.`;
+      return;
+    }
     if (cmd === "add-part") {
       commit();
       const ids = addPart(score, document.querySelector("#part").value);
@@ -31421,6 +31674,7 @@ ${xref}
       selection = null;
       follow(hit.id);
       draw();
+      if (score.showLyrics) lyricEl.focus();
       return;
     }
     const index = hit.slots.findIndex((slot) => slot.x > x);
@@ -31662,6 +31916,48 @@ ${xref}
     measure.volta = measure.volta === value ? null : value;
     remember();
     draw();
+  }
+  function fillInstruments() {
+    instrumentEl.replaceChildren();
+    const auto = document.createElement("option");
+    auto.value = "";
+    auto.textContent = "Chaque port\xE9e";
+    instrumentEl.append(auto);
+    for (const [id, label] of INSTRUMENT_GROUPS) {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const item of INSTRUMENTS.filter((instrument) => instrument.group === id)) {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.label;
+        group.append(option);
+      }
+      instrumentEl.append(group);
+    }
+  }
+  function ensureLyricNote() {
+    if (selected()) return true;
+    const notes = staveNotes(score, staveId);
+    if (!notes.length) return false;
+    const at = notes.findIndex((note) => note.measureIndex > cursor.measureIndex || note.measureIndex === cursor.measureIndex && note.eventIndex >= cursor.eventIndex);
+    follow(notes[at >= 0 ? at : 0].event.id);
+    return true;
+  }
+  function stepLyric(direction) {
+    const place = selected();
+    const voice = place?.event.voice || 1;
+    const notes = staveNotes(score, staveId).filter((note) => (note.event.voice || 1) === voice);
+    if (!notes.length) {
+      statusEl.textContent = "\xC9crivez d'abord les notes, puis les paroles.";
+      return;
+    }
+    const index = notes.findIndex((note) => note.event.id === selectedId);
+    const next = notes[(index < 0 ? direction > 0 ? -1 : notes.length : index) + direction];
+    if (!next) return;
+    follow(next.event.id);
+    draw();
+    lyricEl.value = next.event.lyric || "";
+    lyricEl.focus();
   }
   function patchSelected(field, value) {
     const place = selected();
@@ -32006,6 +32302,7 @@ ${xref}
     document.querySelector("[data-cmd='chord']")?.setAttribute("aria-pressed", String(chordMode));
     document.querySelector("[data-cmd='tuplet']")?.setAttribute("aria-pressed", String(Boolean(tuplet)));
     document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
+    document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
   }

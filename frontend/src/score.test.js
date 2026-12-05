@@ -4,6 +4,7 @@ import {
   addMeasure,
   addPart,
   addStave,
+  combineVoices,
   buildTimeline,
   cloneEvents,
   createExample,
@@ -244,4 +245,22 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   assert.equal(item.instrument, "voice");
   addPart(score, "violin");
   assert.equal(score.staves.filter((stave) => stave.part === "violin").at(-1).name, "Violon 2");
+
+  const gathered = createScore();
+  gathered.staves = [];
+  addPart(gathered, "choir");
+  const upper = gathered.staves.find((stave) => stave.part === "soprano");
+  const middle = gathered.staves.find((stave) => stave.part === "alto");
+  const lower = gathered.staves.find((stave) => stave.part === "tenor");
+  insertEvent(gathered, upper.id, 0, 0, makeEvent({ pitches: [{ step: "e", octave: 5 }], duration: "q" }));
+  insertEvent(gathered, middle.id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q" }));
+  insertEvent(gathered, lower.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 3 }], duration: "q" }));
+  const combined = combineVoices(gathered, upper.id);
+  assert.ok(combined.women);
+  assert.ok(combined.men);
+  assert.equal(gathered.staves.find((stave) => stave.id === combined.women).name, "Voix de femmes");
+  assert.equal(gathered.staves.find((stave) => stave.id === combined.men).name, "Voix d'hommes");
+  const women = gathered.measures[0].events[combined.women];
+  assert.deepEqual(women.map((event) => event.voice), [1, 2]);
+  assert.equal(gathered.staves.some((stave) => stave.part === "alto" || stave.part === "tenor"), false);
 });

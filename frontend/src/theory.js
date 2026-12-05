@@ -103,13 +103,77 @@ export const ORNAMENTS = [
 ];
 
 export const INSTRUMENTS = [
-  { id: "piano", label: "Piano" },
-  { id: "violin", label: "Violon" },
-  { id: "flute", label: "Flûte" },
-  { id: "guitar", label: "Guitare" },
-  { id: "organ", label: "Orgue" },
-  { id: "voice", label: "Voix" },
+  { id: "voice", label: "Voix", group: "voice", program: 53, timbre: "voice" },
+  { id: "piano", label: "Piano acoustique", group: "piano", program: 0, timbre: "piano" },
+  { id: "piano-upright", label: "Piano droit", group: "piano", program: 0, timbre: "piano" },
+  { id: "piano-bright", label: "Piano brillant", group: "piano", program: 1, timbre: "piano-bright" },
+  { id: "piano-electric", label: "Piano électrique", group: "piano", program: 4, timbre: "piano-electric" },
+  { id: "piano-honky", label: "Piano bastringue", group: "piano", program: 3, timbre: "piano-bright" },
+  { id: "harpsichord", label: "Clavecin", group: "piano", program: 6, timbre: "harpsichord" },
+  { id: "clavinet", label: "Clavinette", group: "piano", program: 7, timbre: "clavinet" },
+  { id: "organ", label: "Orgue d'église", group: "organ", program: 19, timbre: "organ" },
+  { id: "organ-principal", label: "Principal", group: "organ", program: 19, timbre: "organ" },
+  { id: "organ-bourdon", label: "Bourdon", group: "organ", program: 16, timbre: "organ-soft" },
+  { id: "organ-flute", label: "Flûte d'orgue", group: "organ", program: 19, timbre: "organ-flute" },
+  { id: "organ-gambe", label: "Gambe", group: "organ", program: 19, timbre: "organ-string" },
+  { id: "organ-celeste", label: "Voix céleste", group: "organ", program: 19, timbre: "organ-celeste" },
+  { id: "organ-prestant", label: "Prestant", group: "organ", program: 19, timbre: "organ-bright" },
+  { id: "organ-mixture", label: "Plein jeu", group: "organ", program: 19, timbre: "organ-bright" },
+  { id: "organ-trumpet", label: "Trompette d'orgue", group: "organ", program: 19, timbre: "organ-reed" },
+  { id: "organ-bassoon", label: "Basson d'orgue", group: "organ", program: 20, timbre: "organ-reed" },
+  { id: "organ-oboe", label: "Hautbois d'orgue", group: "organ", program: 20, timbre: "organ-reed" },
+  { id: "organ-cromorne", label: "Cromorne", group: "organ", program: 20, timbre: "organ-reed" },
+  { id: "organ-clairon", label: "Clairon", group: "organ", program: 19, timbre: "organ-reed" },
+  { id: "organ-voix", label: "Voix humaine", group: "organ", program: 20, timbre: "organ-voix" },
+  { id: "organ-drawbar", label: "Orgue Hammond", group: "organ", program: 16, timbre: "organ" },
+  { id: "organ-rock", label: "Orgue rock", group: "organ", program: 18, timbre: "organ-bright" },
+  { id: "organ-reed", label: "Harmonium", group: "organ", program: 20, timbre: "organ-reed" },
+  { id: "accordion", label: "Accordéon", group: "organ", program: 21, timbre: "organ-reed" },
+  { id: "harmonica", label: "Harmonica", group: "organ", program: 22, timbre: "reed" },
+  { id: "piccolo", label: "Piccolo", group: "wind", program: 72, timbre: "flute" },
+  { id: "flute", label: "Flûte", group: "wind", program: 73, timbre: "flute" },
+  { id: "recorder", label: "Flûte à bec", group: "wind", program: 74, timbre: "flute" },
+  { id: "oboe", label: "Hautbois", group: "wind", program: 68, timbre: "reed" },
+  { id: "english-horn", label: "Cor anglais", group: "wind", program: 69, timbre: "reed" },
+  { id: "clarinet", label: "Clarinette", group: "wind", program: 71, timbre: "clarinet" },
+  { id: "bass-clarinet", label: "Clarinette basse", group: "wind", program: 71, timbre: "clarinet" },
+  { id: "bassoon", label: "Basson", group: "wind", program: 70, timbre: "reed" },
+  { id: "contrabassoon", label: "Contrebasson", group: "wind", program: 70, timbre: "reed" },
+  { id: "soprano-sax", label: "Saxophone soprano", group: "wind", program: 64, timbre: "sax" },
+  { id: "alto-sax", label: "Saxophone alto", group: "wind", program: 65, timbre: "sax" },
+  { id: "tenor-sax", label: "Saxophone ténor", group: "wind", program: 66, timbre: "sax" },
+  { id: "baritone-sax", label: "Saxophone baryton", group: "wind", program: 67, timbre: "sax" },
+  { id: "horn", label: "Cor", group: "wind", program: 60, timbre: "brass" },
+  { id: "trumpet", label: "Trompette", group: "wind", program: 56, timbre: "brass" },
+  { id: "cornet", label: "Cornet", group: "wind", program: 56, timbre: "brass" },
+  { id: "trombone", label: "Trombone", group: "wind", program: 57, timbre: "brass" },
+  { id: "tuba", label: "Tuba", group: "wind", program: 58, timbre: "brass" },
+  { id: "violin", label: "Violon", group: "strings", program: 40, timbre: "violin" },
+  { id: "viola", label: "Alto", group: "strings", program: 41, timbre: "violin" },
+  { id: "cello", label: "Violoncelle", group: "strings", program: 42, timbre: "cello" },
+  { id: "contrabass", label: "Contrebasse", group: "strings", program: 43, timbre: "cello" },
+  { id: "pizzicato", label: "Cordes pizzicato", group: "strings", program: 45, timbre: "pizzicato" },
+  { id: "string-ensemble", label: "Ensemble à cordes", group: "strings", program: 48, timbre: "violin" },
+  { id: "harp", label: "Harpe", group: "strings", program: 46, timbre: "harp" },
+  { id: "guitar", label: "Guitare", group: "strings", program: 25, timbre: "guitar" },
+  { id: "guitar-nylon", label: "Guitare classique", group: "strings", program: 24, timbre: "guitar" },
 ];
+
+export const INSTRUMENT_GROUPS = [
+  ["voice", "Voix"],
+  ["piano", "Piano"],
+  ["organ", "Orgue"],
+  ["wind", "Vents"],
+  ["strings", "Cordes"],
+];
+
+/** Instrument entendu. Le choix d'écoute l'emporte, sauf pour une percussion. */
+export function heardInstrument(score, stave = {}) {
+  const written = stave.instrument || score?.instrument || "piano";
+  if (stave.clef === "percussion" || written === "percussion") return "percussion";
+  if (score?.playbackInstrument) return score.playbackInstrument;
+  return written;
+}
 
 /** Voix, solo, orchestration et accompagnement. `rank` fixe l'ordre vertical. */
 export const PART_GROUPS = [
@@ -122,8 +186,10 @@ export const PART_GROUPS = [
 export const PARTS = [
   { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "voice", rank: 20 },
   { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "voice", rank: 30 },
+  { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "voice", rank: 22 },
   { id: "tenor", group: "choir", label: "Ténor", short: "T", clef: "bass", instrument: "voice", rank: 40 },
   { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "voice", rank: 50 },
+  { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "voice", rank: 48 },
   { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "voice", rank: 10 },
   { id: "flute", group: "orchestra", label: "Flûte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
   { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },

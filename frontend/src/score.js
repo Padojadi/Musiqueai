@@ -402,6 +402,59 @@ export function addPart(score, partId) {
   return created.map((stave) => stave.id);
 }
 
+const VOICE_PAIRS = [
+  { upper: "soprano", lower: "alto", name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" },
+  { upper: "tenor", lower: "bass-voice", name: "Voix d'hommes", short: "Hommes", clef: "bass", part: "men" },
+];
+
+function mergeStaves(score, upper, lower, spec) {
+  for (const measure of score.measures) {
+    const top = measure.events[upper.id] || [];
+    const bottom = measure.events[lower.id] || [];
+    for (const event of top) event.voice = 1;
+    for (const event of bottom) event.voice = 2;
+    measure.events[upper.id] = [...top, ...bottom];
+    delete measure.events[lower.id];
+  }
+  upper.name = spec.name;
+  upper.short = spec.short;
+  upper.clef = spec.clef;
+  upper.part = spec.part;
+  upper.group = "choir";
+  upper.instrument = upper.instrument || "voice";
+  score.staves = score.staves.filter((stave) => stave.id !== lower.id);
+  return upper.id;
+}
+
+/** Réunit soprano et alto, puis ténor et basse. Sinon les deux portées voisines de même clé. */
+export function combineVoices(score, staveId) {
+  let women = null;
+  let men = null;
+  for (const pair of VOICE_PAIRS) {
+    const upper = score.staves.find((stave) => stave.part === pair.upper);
+    const lower = score.staves.find((stave) => stave.part === pair.lower);
+    if (!upper || !lower) continue;
+    const kept = mergeStaves(score, upper, lower, pair);
+    if (pair.part === "women") women = kept;
+    else men = kept;
+  }
+  if (women || men) return { women, men, staveId: women || men };
+  const index = Math.max(0, score.staves.findIndex((stave) => stave.id === staveId));
+  const current = score.staves[index];
+  const neighbor = score.staves[index + 1] || score.staves[index - 1];
+  if (!current || !neighbor) return { women: null, men: null, staveId };
+  const treble = current.clef !== "bass" && neighbor.clef !== "bass";
+  const bass = current.clef === "bass" && neighbor.clef === "bass";
+  if (!treble && !bass) return { women: null, men: null, staveId, mixed: true };
+  const upper = score.staves.indexOf(current) < score.staves.indexOf(neighbor) ? current : neighbor;
+  const lower = upper === current ? neighbor : current;
+  const spec = treble
+    ? { name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" }
+    : { name: "Voix d'hommes", short: "Hommes", clef: "bass", part: "men" };
+  const kept = mergeStaves(score, upper, lower, spec);
+  return { women: treble ? kept : null, men: bass ? kept : null, staveId: kept };
+}
+
 export function removeStave(score, staveId) {
   if (score.staves.length < 2) return;
   score.staves = score.staves.filter((stave) => stave.id !== staveId);
