@@ -13,9 +13,14 @@
 <body>
   <header class="bar">
     <button type="button" id="write-score" class="write-score">Écrire une partition</button>
-    <select id="library" aria-label="Partitions"></select>
-    <input id="title" aria-label="Titre" placeholder="Titre" autocomplete="off">
-    <input id="composer" aria-label="Compositeur" placeholder="Compositeur" autocomplete="off">
+    <nav id="songs" class="songs" aria-label="Chants"></nav>
+    <div class="identity">
+      <input id="title" aria-label="Titre" placeholder="Titre" autocomplete="off">
+      <div class="credits">
+        <input id="composer" aria-label="Compositeur" placeholder="Compositeur" autocomplete="off">
+        <input id="arranger" aria-label="Arrangement" placeholder="Arrangement" autocomplete="off">
+      </div>
+    </div>
     <button type="button" id="mic" title="Chanter">🎤</button>
     <button type="button" id="play" class="play" title="Jouer">▶</button>
     <button type="button" id="pause" title="Pause">❚❚</button>
@@ -108,6 +113,6 @@
   <div id="score" class="score" tabindex="0" aria-label="Portée"></div>
   <div id="piano" class="piano" aria-label="Clavier"></div>
   <p id="status" class="status" aria-live="polite"></p>
-  <script src="dist/app.js?v=16"></script>
+  <script src="dist/app.js?v=17"></script>
 </body>
 </html>

@@ -75,10 +75,27 @@ input[type="text"], input[type="number"], select {
   padding: 8px 2px;
   min-width: 0;
 }
+.identity { display: flex; align-items: flex-start; gap: 16px; }
+.credits { display: flex; flex-direction: column; gap: 2px; }
+.songs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 480px;
+}
+.songs .song {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #title { width: 180px; font-family: "Literata", Georgia, serif; font-size: 18px; }
-#composer { width: 140px; }
+#composer, #arranger { width: 160px; }
 #tempo { width: 64px; }
-#library, #stave, #part { max-width: 148px; }
+#stave, #part { max-width: 148px; }
 #instrument { max-width: 190px; }
 #lyric, #chord { width: 140px; }
 #volume { width: 88px; }
@@ -118,5 +135,6 @@ input[type="text"], input[type="number"], select {
 @media (max-width: 720px) {
   .bar, .toolbar, .score { padding-left: 14px; padding-right: 14px; }
   .write-score { width: 100%; }
-  #title, #composer { width: 100%; }
+  .songs { max-width: none; }
+  #title, #composer, #arranger { width: 100%; }
 }

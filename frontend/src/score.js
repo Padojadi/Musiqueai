@@ -54,6 +54,7 @@ export function createScore() {
     id: uid("p"),
     title: "Nouvelle chanson",
     composer: "",
+    arranger: "",
     tempo: 96,
     timeSignature: "4/4",
     keySignature: "C",
@@ -644,11 +645,23 @@ function abcLength(event, tuplet) {
   return match ? match[1] : String(Math.round(multiplier * 1000) / 1000);
 }
 
+export function exportJson(score) {
+  const copy = cloneScore(score);
+  const { title, composer, arranger, ...rest } = copy;
+  return JSON.stringify({
+    title: title || "Sans titre",
+    composer: composer || "",
+    arranger: arranger || "",
+    ...rest,
+  }, null, 2);
+}
+
 export function exportAbc(score) {
   const lines = [
     "X:1",
     `T:${score.title || "Sans titre"}`,
     `C:${score.composer || ""}`,
+    `Z:${score.arranger || ""}`,
     `M:${score.timeSignature}`,
     "L:1/4",
     `Q:1/4=${score.tempo}`,
@@ -729,13 +742,25 @@ export function exportMusicXml(score) {
       : "";
     return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
   }).join("");
+  const title = score.title || "Sans titre";
+  const credits = [
+    credit("title", title, "841.89", "1154.55", "center", "22"),
+    score.composer ? credit("composer", score.composer, "1613.78", "1154.55", "right", "13") : "",
+    score.arranger ? credit("arranger", score.arranger, "1613.78", "1128.55", "right", "12") : "",
+  ].join("");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1">
-  <work><work-title>${escapeXml(score.title || "Sans titre")}</work-title></work>
-  <identification><creator type="composer">${escapeXml(score.composer || "")}</creator></identification>
+  <work><work-title>${escapeXml(title)}</work-title></work>
+  <identification><creator type="composer">${escapeXml(score.composer || "")}</creator><creator type="arranger">${escapeXml(score.arranger || "")}</creator></identification>
+  <defaults><scaling><millimeters>7.0556</millimeters><tenths>40</tenths></scaling><page-layout><page-height>1190.55</page-height><page-width>1683.78</page-width><page-margins type="both"><left-margin>70</left-margin><right-margin>70</right-margin><top-margin>80</top-margin><bottom-margin>70</bottom-margin></page-margins></page-layout></defaults>
+  ${credits}
   <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
   <part id="P1">${measures}</part>
 </score-partwise>`;
+}
+
+function credit(type, value, x, y, justify, size) {
+  return `<credit page="1"><credit-type>${type}</credit-type><credit-words default-x="${x}" default-y="${y}" justify="${justify}" valign="top" font-size="${size}">${escapeXml(value)}</credit-words></credit>`;
 }
 
 function escapeXml(value) {

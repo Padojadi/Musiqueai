@@ -241,7 +241,8 @@ export function renderScore(container, score, options = {}) {
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const systemHeight = 70 + score.staves.length * staveGap;
-  const height = 36 + lines * (systemHeight + (score.showLyrics ? 48 : 28));
+  const heading = 72;
+  const height = heading + 12 + lines * (systemHeight + (score.showLyrics ? 48 : 28));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -264,7 +265,7 @@ export function renderScore(container, score, options = {}) {
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
-        const y = 24 + line * (systemHeight + 28) + staveIndex * staveGap;
+        const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
         const stave = new Stave(x, y, staveWidth);
         stave.setConfigForLines(HIDDEN_STAFF.map((line) => ({ ...line })));
         if (offset === 0) {
@@ -387,12 +388,41 @@ export function renderScore(container, score, options = {}) {
   }
 
   drawCurves(context, score, notes);
+  drawHeading(context, score, width);
   const svg = host.querySelector("svg");
   if (svg) {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   return hits;
+}
+
+function drawHeading(context, score, width) {
+  const svg = context.svg;
+  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", "22");
+  title.setAttribute("data-heading", "title");
+  svg.appendChild(title);
+  const credits = [
+    ["composer", score.composer, 20],
+    ["arranger", score.arranger, 40],
+  ];
+  for (const [kind, value, y] of credits) {
+    const text = svgText(value || "", width - 16, y, "end", "13");
+    text.setAttribute("data-heading", kind);
+    svg.appendChild(text);
+  }
+}
+
+function svgText(value, x, y, anchor, size) {
+  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  text.setAttribute("x", String(x));
+  text.setAttribute("y", String(y));
+  text.setAttribute("text-anchor", anchor);
+  text.setAttribute("font-family", "Georgia, serif");
+  text.setAttribute("font-size", size);
+  text.setAttribute("fill", "#221c16");
+  text.textContent = value;
+  return text;
 }
 
 function lyricYFor(stave, staveId, measures, notes) {

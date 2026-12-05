@@ -12,6 +12,7 @@ import {
   cloneScore,
   createExample,
   createScore,
+  exportJson,
   deleteEvent,
   deleteEvents,
   deleteMeasure,
@@ -57,12 +58,13 @@ const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 player.volume = 0.9;
 
-const libraryEl = document.querySelector("#library");
+const songsEl = document.querySelector("#songs");
 const scoreEl = document.querySelector("#score");
 const pianoEl = document.querySelector("#piano");
 const statusEl = document.querySelector("#status");
 const titleEl = document.querySelector("#title");
 const composerEl = document.querySelector("#composer");
+const arrangerEl = document.querySelector("#arranger");
 const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const metronomeEl = document.querySelector("#metronome");
@@ -87,6 +89,7 @@ let suppressScoreClick = false;
 let hits = [];
 let past = [];
 let future = [];
+const sessions = new Map();
 let activeMidis = new Set();
 let chordMode = false;
 let tuplet = null;
@@ -128,8 +131,9 @@ scoreEl.addEventListener("pointerdown", onPointerDown);
 document.addEventListener("pointermove", onPointerMove);
 document.addEventListener("pointerup", onPointerUp);
 document.addEventListener("keydown", onKey);
-titleEl.addEventListener("input", () => { score.title = titleEl.value; remember(); });
-composerEl.addEventListener("input", () => { score.composer = composerEl.value; remember(); });
+titleEl.addEventListener("input", () => { score.title = titleEl.value; remember(); draw(); });
+composerEl.addEventListener("input", () => { score.composer = composerEl.value; remember(); draw(); });
+arrangerEl.addEventListener("input", () => { score.arranger = arrangerEl.value; remember(); draw(); });
 tempoEl.addEventListener("change", () => {
   commit();
   score.tempo = clamp(Number(tempoEl.value) || 96, 36, 240);
@@ -201,9 +205,11 @@ fileEl.addEventListener("change", async () => {
     statusEl.textContent = "Fichier illisible.";
   }
 });
-libraryEl.addEventListener("change", () => {
-  const next = loadLibrary().find((item) => item.id === libraryEl.value);
-  if (next && next.id !== score?.id) openScore(next);
+songsEl.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-score-id]");
+  if (!tab || tab.dataset.scoreId === score?.id) return;
+  const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
+  if (next) openScore(next);
 });
 window.addEventListener("resize", () => { if (score) draw(); });
 
@@ -260,18 +266,18 @@ function fillSelect(select, pairs) {
   }
 }
 
-function paintLibrary() {
+function paintSongs() {
   const scores = loadLibrary();
-  const current = libraryEl.value;
-  libraryEl.replaceChildren();
+  songsEl.replaceChildren();
   for (const item of scores) {
-    const option = document.createElement("option");
-    option.value = item.id;
-    option.textContent = item.title || "Sans titre";
-    libraryEl.appendChild(option);
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "song";
+    tab.dataset.scoreId = item.id;
+    tab.textContent = item.title || "Sans titre";
+    tab.setAttribute("aria-pressed", String(item.id === score?.id));
+    songsEl.appendChild(tab);
   }
-  if (score && scores.some((item) => item.id === score.id)) libraryEl.value = score.id;
-  else if (scores.some((item) => item.id === current)) libraryEl.value = current;
 }
 
 function boot() {
@@ -279,16 +285,46 @@ function boot() {
   openScore(scores[0] || createScore());
 }
 
+function snapshotSession() {
+  if (!score) return;
+  sessions.set(score.id, {
+    staveId,
+    selectedId,
+    cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
+    selection: selection ? { ...selection } : null,
+    past,
+    future,
+  });
+}
+
 function openScore(next) {
+  if (score && score.id !== next.id) {
+    snapshotSession();
+    remember();
+  } else if (score && score.id === next.id) {
+    sessions.delete(score.id);
+  }
   player.stop(false);
   score = cloneScore(next);
   if (!score.id) score.id = uid("p");
-  staveId = score.staves[0].id;
-  selectedId = null;
-  cursor = { measureIndex: 0, eventIndex: 0 };
-  selection = null;
-  past = [];
-  future = [];
+  const saved = sessions.get(score.id);
+  const staveOk = saved && score.staves.some((item) => item.id === saved.staveId);
+  if (staveOk) {
+    staveId = saved.staveId;
+    selectedId = saved.selectedId;
+    cursor = { ...saved.cursor };
+    selection = saved.selection ? { ...saved.selection } : null;
+    past = saved.past;
+    future = saved.future;
+  } else {
+    staveId = score.staves[0].id;
+    selectedId = null;
+    cursor = { measureIndex: 0, eventIndex: 0 };
+    selection = null;
+    past = [];
+    future = [];
+    sessions.delete(score.id);
+  }
   tuplet = null;
   chordMode = false;
   syncForm();
@@ -300,13 +336,14 @@ function openScore(next) {
 function syncForm() {
   setControl(titleEl, score.title || "");
   setControl(composerEl, score.composer || "");
+  setControl(arrangerEl, score.arranger || "");
   setControl(tempoEl, String(score.tempo));
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
   lyricEl.hidden = !score.showLyrics;
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score.loop)));
-  paintLibrary();
+  paintSongs();
   keyEl.value = score.keySignature;
   meterEl.value = score.timeSignature;
   dynamicEl.value = entry.dynamic;
@@ -1216,9 +1253,13 @@ function restoreCursor() {
 }
 
 function remember() {
-  const scores = loadLibrary().filter((item) => item.id !== score.id);
-  scores.unshift(cloneScore(score));
+  const scores = loadLibrary();
+  const next = cloneScore(score);
+  const index = scores.findIndex((item) => item.id === score.id);
+  if (index >= 0) scores[index] = next;
+  else scores.unshift(next);
   saveLibrary(scores.slice(0, 30));
+  paintSongs();
 }
 
 function loadLibrary() {
@@ -1260,7 +1301,7 @@ async function download(kind) {
     return;
   }
   const file = {
-    json: [JSON.stringify(score, null, 2), "application/json", `${base}.json`],
+    json: [exportJson(score), "application/json", `${base}.json`],
     abc: [exportAbc(score), "text/vnd.abc", `${base}.abc`],
     xml: [exportMusicXml(score), "application/vnd.recordare.musicxml+xml", `${base}.musicxml`],
   }[kind];
