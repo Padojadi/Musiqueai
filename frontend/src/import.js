@@ -671,27 +671,41 @@ async function inflate(bytes) {
   return found;
 }
 
+function objectBody(raw, id) {
+  const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+  if (!found) return "";
+  const start = found.index + found[0].length;
+  const end = raw.indexOf("endobj", start);
+  return raw.slice(start, end < 0 ? Math.min(raw.length, start + 48) : end);
+}
+
+function lengthOf(dict, raw) {
+  const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
+  if (indirect) {
+    const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+    if (value) return Number(value[1]);
+  }
+  const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
+  return direct ? Number(direct[1]) : 0;
+}
+
 function streamPayloads(bytes) {
   const raw = latin1(bytes);
   const payloads = [];
-  const marked = /\/Length\s+(\d+)(?!\s+\d)([\s\S]{0,240}?)stream\r?\n/g;
-  let match = marked.exec(raw);
+  const marker = /stream\r?\n/g;
+  let match = marker.exec(raw);
   while (match) {
-    const length = Number(match[1]);
-    const dict = match[2] || "";
+    const dict = raw.slice(Math.max(0, match.index - 500), match.index);
     const start = match.index + match[0].length;
-    if (length > 0 && start + length <= bytes.length && !/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
-      payloads.push(bytes.subarray(start, start + length));
+    if (!/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
+      const length = lengthOf(dict, raw);
+      if (length > 0 && start + length <= bytes.length) payloads.push(bytes.subarray(start, start + length));
+      else {
+        const end = raw.indexOf("endstream", start);
+        if (end > start && end - start <= 2_000_000) payloads.push(bytes.subarray(start, end));
+      }
     }
-    match = marked.exec(raw);
-  }
-  if (payloads.length) return payloads;
-  const loose = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
-  for (const stream of loose) {
-    const dict = raw.slice(Math.max(0, stream.index - 400), stream.index);
-    if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
-    const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
-    if (payload.length && payload.length <= 8_000_000) payloads.push(payload);
+    match = marker.exec(raw);
   }
   return payloads;
 }
@@ -743,12 +757,6 @@ function latin1(bytes) {
   const chars = new Array(bytes.length);
   for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
   return chars.join("");
-}
-
-function bytesOf(text) {
-  const out = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index += 1) out[index] = text.charCodeAt(index) & 255;
-  return out;
 }
 
 async function scoreFromXml(xml) {

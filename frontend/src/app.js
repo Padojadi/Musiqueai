@@ -72,7 +72,7 @@ const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 let soundTimer = 0;
-let soundIdle = 0;
+let pinnedStatus = "";
 player.volume = 0.9;
 
 const songsEl = document.querySelector("#songs");
@@ -440,9 +440,9 @@ function openScore(next) {
   }
   tuplet = null;
   chordMode = false;
-  syncForm();
-  remember();
+  pinnedStatus = "";
   draw();
+  remember();
   scoreEl.focus({ preventScroll: true });
 }
 
@@ -505,13 +505,15 @@ function draw() {
       pitchFocus: pitchFocus(),
     });
   } catch (error) {
-    statusEl.textContent = "Portée illisible.";
+    scoreEl.replaceChildren();
+    pinnedStatus = "Portée illisible.";
+    statusEl.textContent = pinnedStatus;
     console.error(error);
     return;
   }
   paintPiano();
   markButtons();
-  statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+  if (!pinnedStatus) statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
 }
 
 function passageLabel() {
@@ -1816,6 +1818,7 @@ function indexFromHit(hit, x) {
 }
 
 function onPointerDown(event) {
+  pinnedStatus = "";
   if (event.button !== 0 || event.shiftKey || !score) return;
   const point = pointerPoint(event);
   if (!point) return;
@@ -2057,16 +2060,9 @@ function restoreCursor() {
 
 function scheduleSound() {
   window.clearTimeout(soundTimer);
-  if (soundIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(soundIdle);
-  soundIdle = 0;
   soundTimer = window.setTimeout(() => {
-    const run = () => {
-      soundIdle = 0;
-      if (score) player.warm(score);
-    };
-    if (typeof window.requestIdleCallback === "function") soundIdle = window.requestIdleCallback(run, { timeout: 1500 });
-    else run();
-  }, 600);
+    if (score) player.warm(score);
+  }, 200);
 }
 
 function remember() {
@@ -2093,19 +2089,41 @@ function saveLibrary(scores) {
   localStorage.setItem(LIBRARY, JSON.stringify(scores));
 }
 
-async function receiveFile(input, pdf) {
+function noteCount(value) {
+  let count = 0;
+  for (const measure of value?.measures || []) {
+    for (const stave of value?.staves || []) {
+      for (const event of measure.events?.[stave.id] || []) {
+        if (!event.rest && (event.pitches || []).length) count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function pinStatus(text) {
+  pinnedStatus = text;
+  statusEl.textContent = text;
+  statusEl.scrollIntoView({ block: "nearest" });
+}
+
+async function receiveFile(input) {
   const file = input.files?.[0];
   input.value = "";
   if (!file || !allows("importer")) return;
-  statusEl.textContent = pdf ? "Lecture du PDF…" : "Import…";
+  pinStatus("Lecture du fichier…");
   try {
     const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+    data.id = uid("p");
+    const notes = noteCount(data);
     openScore(data);
-    statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
+    pinStatus(notes
+      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+      : "Le fichier ne contient aucune note.");
   } catch (error) {
-    statusEl.textContent = error?.message === "pdf"
-      ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI."
-      : "Fichier illisible.";
+    pinStatus(error?.message === "pdf"
+      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
+      : "Fichier illisible. Le chant en cours est conservé.");
   }
 }
 
@@ -2135,12 +2153,16 @@ async function takeInbox() {
   if (!record?.bytes) return;
   try {
     const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
+    data.id = uid("p");
+    const notes = noteCount(data);
     openScore(data);
-    statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
+    pinStatus(notes
+      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+      : "Le fichier ne contient aucune note.");
   } catch (error) {
-    statusEl.textContent = error?.message === "pdf"
-      ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI."
-      : "Fichier illisible.";
+    pinStatus(error?.message === "pdf"
+      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
+      : "Fichier illisible. Le chant en cours est conservé.");
   }
 }
 

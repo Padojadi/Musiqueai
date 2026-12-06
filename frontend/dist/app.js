@@ -2778,27 +2778,39 @@
     }
     return found;
   }
+  function objectBody(raw, id) {
+    const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+    if (!found) return "";
+    const start = found.index + found[0].length;
+    const end = raw.indexOf("endobj", start);
+    return raw.slice(start, end < 0 ? Math.min(raw.length, start + 48) : end);
+  }
+  function lengthOf(dict, raw) {
+    const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
+    if (indirect) {
+      const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+      if (value) return Number(value[1]);
+    }
+    const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
+    return direct ? Number(direct[1]) : 0;
+  }
   function streamPayloads(bytes) {
     const raw = latin1(bytes);
     const payloads = [];
-    const marked = /\/Length\s+(\d+)(?!\s+\d)([\s\S]{0,240}?)stream\r?\n/g;
-    let match = marked.exec(raw);
+    const marker = /stream\r?\n/g;
+    let match = marker.exec(raw);
     while (match) {
-      const length = Number(match[1]);
-      const dict = match[2] || "";
+      const dict = raw.slice(Math.max(0, match.index - 500), match.index);
       const start = match.index + match[0].length;
-      if (length > 0 && start + length <= bytes.length && !/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
-        payloads.push(bytes.subarray(start, start + length));
+      if (!/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
+        const length = lengthOf(dict, raw);
+        if (length > 0 && start + length <= bytes.length) payloads.push(bytes.subarray(start, start + length));
+        else {
+          const end = raw.indexOf("endstream", start);
+          if (end > start && end - start <= 2e6) payloads.push(bytes.subarray(start, end));
+        }
       }
-      match = marked.exec(raw);
-    }
-    if (payloads.length) return payloads;
-    const loose = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
-    for (const stream of loose) {
-      const dict = raw.slice(Math.max(0, stream.index - 400), stream.index);
-      if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
-      const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
-      if (payload.length && payload.length <= 8e6) payloads.push(payload);
+      match = marker.exec(raw);
     }
     return payloads;
   }
@@ -2846,11 +2858,6 @@
     const chars = new Array(bytes.length);
     for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
     return chars.join("");
-  }
-  function bytesOf(text2) {
-    const out = new Uint8Array(text2.length);
-    for (let index = 0; index < text2.length; index += 1) out[index] = text2.charCodeAt(index) & 255;
-    return out;
   }
   async function scoreFromXml(xml) {
     if (!xml) return null;
@@ -2906,7 +2913,7 @@
   var PPQ = 480;
   var UNIT = PPQ / 96;
   var PROGRAM = Object.fromEntries(INSTRUMENTS.map((item) => [item.id, item.program]));
-  function bytesOf2(values) {
+  function bytesOf(values) {
     return Uint8Array.from(values);
   }
   function varLen(value) {
@@ -2967,7 +2974,7 @@
     }
     data.push(...varLen(0), 255, 47, 0);
     const length = data.length;
-    return bytesOf2([
+    return bytesOf([
       ..."MTrk".split("").map((char) => char.charCodeAt(0)),
       length >> 24 & 255,
       length >> 16 & 255,
@@ -3041,7 +3048,7 @@
       }
       tracks.push(track(events));
     }
-    const header = bytesOf2([
+    const header = bytesOf([
       ..."MThd".split("").map((char) => char.charCodeAt(0)),
       0,
       0,
@@ -3328,6 +3335,15 @@ ${xml}
   function timbreOf(instrument) {
     return TIMBRES[instrument] || TIMBRES.piano;
   }
+  function breathNoise(ctx) {
+    if (ctx.__lutrinNoise) return ctx.__lutrinNoise;
+    const noiseLength = Math.max(1, Math.floor((ctx.sampleRate || 44100) * 0.2));
+    const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate || 44100);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
+    ctx.__lutrinNoise = noiseBuffer;
+    return noiseBuffer;
+  }
   function glottalWave(ctx) {
     if (ctx.__lutrinVoice) return ctx.__lutrinVoice;
     const size = 64;
@@ -3423,12 +3439,8 @@ ${xml}
     const throat = ctx.createGain();
     tail.connect(throat);
     throat.connect(master);
-    const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
-    const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
-    const noiseData = noiseBuffer.getChannelData(0);
-    for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
     const noise2 = ctx.createBufferSource();
-    noise2.buffer = noiseBuffer;
+    noise2.buffer = breathNoise(ctx);
     noise2.loop = true;
     const noiseFilter = ctx.createBiquadFilter();
     noiseFilter.type = "bandpass";
@@ -3554,7 +3566,7 @@ ${xml}
     tone(ctx, dest, lower, when + 0.12, 0.06, peak * 0.75, instrument);
     tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
   }
-  var OFFLINE_LIMIT = 90;
+  var OFFLINE_LIMIT = 360;
   function offlineSeconds(total) {
     if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
     return Math.min(OFFLINE_LIMIT, total + 0.5);
@@ -3657,18 +3669,24 @@ ${xml}
         const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
         total = buildTimeline(score2).total * (60 / tempo / 96);
       } catch {
+        this.warmTask = null;
         return;
       }
-      if (!offlineSeconds(total)) return;
-      this.warmTask = stamp;
-      this.renderToBuffer(score2).then((buffer) => {
-        if (this.warmTask !== stamp) return;
+      if (!offlineSeconds(total)) {
         this.warmTask = null;
-        if (!buffer) return;
+        return;
+      }
+      this.warmTask = stamp;
+      this.warmPromise = this.renderToBuffer(score2, stamp).then((buffer) => {
+        if (this.warmTask !== stamp) return null;
+        this.warmTask = null;
+        if (!buffer) return null;
         this.keepWarm(stamp, buffer);
         if (typeof this.onready === "function") this.onready();
+        return buffer;
       }).catch(() => {
         if (this.warmTask === stamp) this.warmTask = null;
+        return null;
       });
     }
     keepWarm(stamp, buffer) {
@@ -3773,24 +3791,42 @@ ${xml}
         this.stop(false);
         return;
       }
-      const slice = 8;
+      const slice = 3;
       this.phraseMemory = /* @__PURE__ */ new Map();
       this.schedule(fromSeconds, fromSeconds + slice);
       this.queueSchedule(fromSeconds + slice, generation);
       this.armEnd();
       this.tick();
-      try {
-        const buffer = await this.renderToBuffer(score2);
-        if (!buffer || this.generation !== generation || this.state !== "playing") return;
+      const adopt = (buffer) => {
+        if (!buffer || this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
         const url = this.keepWarm(stamp, buffer);
-        if (this.mode === "file") return;
-        const heard = Math.max(0, this.context.currentTime - this.origin - fromSeconds);
-        await this.useFile(url, fromSeconds, heard, generation);
-      } catch {
-      }
-      if (this.mode !== "file") this.blocked = Boolean(this.output?.paused);
+        const heard = Math.max(0, (this.context?.currentTime || 0) - this.origin - fromSeconds);
+        this.useFile(url, fromSeconds, heard, generation).catch(() => {
+        });
+      };
+      const ready = this.warmPromise && this.warmTask === stamp ? this.warmPromise : null;
+      if (ready) ready.then(adopt);
+      else window.setTimeout(() => {
+        if (this.generation !== generation || this.mode === "file") return;
+        this.warm(score2);
+        if (this.warmPromise && this.warmTask === stamp) this.warmPromise.then(adopt);
+      }, 40);
     }
-    async renderToBuffer(score2) {
+    playbackState() {
+      return {
+        context: this.context,
+        master: this.master,
+        origin: this.origin,
+        voiced: this.voiced,
+        timeline: this.timeline,
+        unit: this.unit,
+        total: this.total,
+        score: this.score,
+        fromSeconds: this.fromSeconds,
+        phraseMemory: this.phraseMemory
+      };
+    }
+    async renderToBuffer(score2, token = "") {
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       let timeline;
       try {
@@ -3807,78 +3843,82 @@ ${xml}
       const master = offline.createGain();
       master.gain.value = 1;
       master.connect(offline.destination);
-      const previous = {
-        context: this.context,
-        master: this.master,
-        origin: this.origin,
-        voiced: this.voiced,
-        timeline: this.timeline,
-        unit: this.unit,
-        total: this.total,
-        score: this.score,
-        fromSeconds: this.fromSeconds
+      const host = {
+        context: offline,
+        master,
+        origin: 0.03,
+        voiced: 0,
+        timeline,
+        unit,
+        total,
+        score: score2,
+        fromSeconds: 0,
+        phraseMemory: /* @__PURE__ */ new Map()
       };
-      this.context = offline;
-      this.master = master;
-      this.origin = 0.03;
-      this.voiced = 0;
-      this.timeline = timeline;
-      this.unit = unit;
-      this.total = total;
-      this.score = score2;
-      this.fromSeconds = 0;
-      let voiced = 0;
-      const savedMemory = this.phraseMemory;
-      this.phraseMemory = /* @__PURE__ */ new Map();
+      let applied = false;
+      const leave = () => {
+        if (!applied) return;
+        Object.assign(this, host.saved);
+        applied = false;
+      };
       try {
-        this.schedule(0, seconds);
-        voiced = this.voiced;
+        const step = 3;
+        for (let at = 0; at < seconds; at += step) {
+          if (token && this.warmTask !== token) return null;
+          host.saved = this.playbackState();
+          Object.assign(this, host);
+          applied = true;
+          this.schedule(at, Math.min(seconds, at + step));
+          host.voiced = this.voiced;
+          leave();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
       } catch {
-        voiced = 0;
+        leave();
+        return null;
+      } finally {
+        leave();
       }
-      this.phraseMemory = savedMemory;
-      Object.assign(this, previous);
-      if (!voiced) return null;
+      if (token && this.warmTask !== token) return null;
+      if (!host.voiced) return null;
       return offline.startRendering();
     }
     async useFile(url, fromSeconds, heard, generation) {
-      const next = document.createElement("audio");
-      next.setAttribute("playsinline", "");
-      next.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.02;pointer-events:none";
-      next.src = url;
-      next.volume = this.level();
-      next.loop = Boolean(this.score?.loop) && fromSeconds === 0;
-      document.body.append(next);
+      const output = this.output || this.ensureOutput();
+      const stream = this.liveStream;
+      output.onended = null;
+      output.volume = this.level();
+      output.loop = Boolean(this.score?.loop) && fromSeconds === 0;
       try {
+        output.pause();
+        output.srcObject = null;
+        output.src = url;
         await new Promise((resolve, reject) => {
-          next.addEventListener("loadedmetadata", () => resolve(), { once: true });
-          next.addEventListener("error", () => reject(new Error("audio")), { once: true });
+          output.addEventListener("loadedmetadata", () => resolve(), { once: true });
+          output.addEventListener("error", () => reject(new Error("audio")), { once: true });
         });
-        if (this.generation !== generation || this.state !== "playing" || this.mode === "file") {
-          next.remove();
-          return;
-        }
-        const startAt = Math.min(Math.max(0, heard), Math.max(0, (next.duration || 0) - 0.05));
-        if (startAt > 0) next.currentTime = startAt;
-        await next.play();
+        if (this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
+        const startAt = Math.min(Math.max(0, heard), Math.max(0, (output.duration || 0) - 0.05));
+        if (startAt > 0) output.currentTime = startAt;
+        await output.play();
       } catch {
-        next.remove();
-        this.blocked = Boolean(this.output?.paused);
+        try {
+          output.src = "";
+          if (stream) output.srcObject = stream;
+          const again = output.play();
+          if (again && typeof again.catch === "function") again.catch(() => {
+          });
+        } catch {
+        }
+        this.blocked = Boolean(output.paused);
         return;
       }
-      const previous = this.output;
-      if (previous && previous !== next) {
-        previous.onended = null;
-        previous.pause();
-        previous.srcObject = null;
-        previous.remove();
-      }
-      this.output = next;
+      this.output = output;
       this.mode = "file";
       this.fromSeconds = fromSeconds;
       window.clearTimeout(this.timer);
-      next.onended = () => {
-        if (this.mode === "file" && next === this.output && !next.loop) this.stop(true);
+      output.onended = () => {
+        if (this.mode === "file" && output === this.output && !output.loop) this.stop(true);
       };
       if (this.master) {
         try {
@@ -3905,14 +3945,14 @@ ${xml}
     }
     queueSchedule(at, generation) {
       window.clearTimeout(this.later);
-      const step = 8;
+      const step = 3;
       const run = () => {
         if ((this.generation || 0) !== generation || this.state !== "playing" || this.mode !== "live") return;
         this.schedule(at, at + step);
         at += step;
-        if (at < this.total) this.later = window.setTimeout(run, 40);
+        if (at < this.total) this.later = window.setTimeout(run, 220);
       };
-      if (at < this.total) this.later = window.setTimeout(run, 40);
+      if (at < this.total) this.later = window.setTimeout(run, 220);
     }
     schedule(fromSeconds, untilSeconds = Infinity) {
       const { context } = this;
@@ -8417,32 +8457,32 @@ ${xml}
       return this.tupletStack;
     }
     resetTuplet(tuplet2) {
-      let noteCount;
+      let noteCount2;
       let notesOccupied;
       if (tuplet2) {
         const i = this.tupletStack.indexOf(tuplet2);
         if (i !== -1) {
           this.tupletStack.splice(i, 1);
-          noteCount = tuplet2.getNoteCount();
+          noteCount2 = tuplet2.getNoteCount();
           notesOccupied = tuplet2.getNotesOccupied();
-          this.applyTickMultiplier(noteCount, notesOccupied);
+          this.applyTickMultiplier(noteCount2, notesOccupied);
         }
         return this;
       }
       while (this.tupletStack.length) {
         tuplet2 = this.tupletStack.pop();
-        noteCount = tuplet2.getNoteCount();
+        noteCount2 = tuplet2.getNoteCount();
         notesOccupied = tuplet2.getNotesOccupied();
-        this.applyTickMultiplier(noteCount, notesOccupied);
+        this.applyTickMultiplier(noteCount2, notesOccupied);
       }
       return this;
     }
     setTuplet(tuplet2) {
       if (tuplet2) {
         this.tupletStack.push(tuplet2);
-        const noteCount = tuplet2.getNoteCount();
+        const noteCount2 = tuplet2.getNoteCount();
         const notesOccupied = tuplet2.getNotesOccupied();
-        this.applyTickMultiplier(notesOccupied, noteCount);
+        this.applyTickMultiplier(notesOccupied, noteCount2);
       }
       this.tuplet = tuplet2;
       return this;
@@ -33788,7 +33828,7 @@ ${xml}
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var soundTimer = 0;
-  var soundIdle = 0;
+  var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
   var scoreEl = document.querySelector("#score");
@@ -34173,9 +34213,9 @@ ${xml}
     }
     tuplet = null;
     chordMode = false;
-    syncForm();
-    remember();
+    pinnedStatus = "";
     draw();
+    remember();
     scoreEl.focus({ preventScroll: true });
   }
   function syncForm() {
@@ -34235,13 +34275,15 @@ ${xml}
         pitchFocus: pitchFocus()
       });
     } catch (error) {
-      statusEl.textContent = "Port\xE9e illisible.";
+      scoreEl.replaceChildren();
+      pinnedStatus = "Port\xE9e illisible.";
+      statusEl.textContent = pinnedStatus;
       console.error(error);
       return;
     }
     paintPiano();
     markButtons();
-    statusEl.textContent = hearing ? "\u25CF" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+    if (!pinnedStatus) statusEl.textContent = hearing ? "\u25CF" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
   }
   function passageLabel() {
     const span = measureSpan();
@@ -35567,6 +35609,7 @@ ${xml}
     return found;
   }
   function onPointerDown(event) {
+    pinnedStatus = "";
     if (event.button !== 0 || event.shiftKey || !score) return;
     const point = pointerPoint(event);
     if (!point) return;
@@ -35787,16 +35830,9 @@ ${xml}
   }
   function scheduleSound() {
     window.clearTimeout(soundTimer);
-    if (soundIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(soundIdle);
-    soundIdle = 0;
     soundTimer = window.setTimeout(() => {
-      const run = () => {
-        soundIdle = 0;
-        if (score) player.warm(score);
-      };
-      if (typeof window.requestIdleCallback === "function") soundIdle = window.requestIdleCallback(run, { timeout: 1500 });
-      else run();
-    }, 600);
+      if (score) player.warm(score);
+    }, 200);
   }
   function remember() {
     const scores = loadLibrary();
@@ -35819,17 +35855,35 @@ ${xml}
   function saveLibrary(scores) {
     localStorage.setItem(LIBRARY, JSON.stringify(scores));
   }
-  async function receiveFile(input, pdf) {
+  function noteCount(value) {
+    let count = 0;
+    for (const measure of value?.measures || []) {
+      for (const stave of value?.staves || []) {
+        for (const event of measure.events?.[stave.id] || []) {
+          if (!event.rest && (event.pitches || []).length) count += 1;
+        }
+      }
+    }
+    return count;
+  }
+  function pinStatus(text2) {
+    pinnedStatus = text2;
+    statusEl.textContent = text2;
+    statusEl.scrollIntoView({ block: "nearest" });
+  }
+  async function receiveFile(input) {
     const file = input.files?.[0];
     input.value = "";
     if (!file || !allows("importer")) return;
-    statusEl.textContent = pdf ? "Lecture du PDF\u2026" : "Import\u2026";
+    pinStatus("Lecture du fichier\u2026");
     try {
       const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+      data.id = uid("p");
+      const notes = noteCount(data);
       openScore(data);
-      statusEl.textContent = "Partition import\xE9e. Modifiez-la, puis \xE9coutez-la avec Jouer.";
+      pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
     } catch (error) {
-      statusEl.textContent = error?.message === "pdf" ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI." : "Fichier illisible.";
+      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
     }
   }
   async function takeInbox() {
@@ -35858,10 +35912,12 @@ ${xml}
     if (!record?.bytes) return;
     try {
       const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
+      data.id = uid("p");
+      const notes = noteCount(data);
       openScore(data);
-      statusEl.textContent = "Partition import\xE9e. Modifiez-la, puis \xE9coutez-la avec Jouer.";
+      pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
     } catch (error) {
-      statusEl.textContent = error?.message === "pdf" ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI." : "Fichier illisible.";
+      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
     }
   }
   function saveFile(data, type, name) {
