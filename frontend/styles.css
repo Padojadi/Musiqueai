@@ -48,7 +48,7 @@ button { cursor: pointer; }
   font-weight: 600;
 }
 .bar button.write-score:hover, .bar button.write-score:focus-visible { background: var(--wax-dark); color: #fffaf2; }
-.bar button.import-pdf, .bar label.import-pdf {
+.bar button.import-pdf, .bar label.import-pdf, .bar a.import-pdf {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--wax);
@@ -59,9 +59,11 @@ button { cursor: pointer; }
   background: var(--sheet);
   white-space: nowrap;
   cursor: pointer;
+  text-decoration: none;
 }
 .bar button.import-pdf:hover, .bar button.import-pdf:focus-visible,
-.bar label.import-pdf:hover, .bar label.import-pdf:focus-visible { background: var(--wax); color: #fffaf2; }
+.bar label.import-pdf:hover, .bar label.import-pdf:focus-visible,
+.bar a.import-pdf:hover, .bar a.import-pdf:focus-visible { background: var(--wax); color: #fffaf2; }
 .file-picker {
   position: absolute;
   width: 1px;
