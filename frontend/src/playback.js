@@ -358,6 +358,28 @@ function scheduleOrnament(ctx, dest, item, when, seconds, freq, peak, instrument
   tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
 }
 
+function stampOf(score) {
+  if (!score) return "";
+  let text = [
+    score.tempo,
+    score.playbackInstrument || "",
+    (score.singers || []).join(","),
+    score.keySignature || "",
+    score.instrument || "",
+    score.metronome ? 1 : 0,
+  ].join("|");
+  for (const stave of score.staves || []) {
+    text += `#${stave.id}:${stave.instrument || ""}:${stave.clef || ""}`;
+    for (const measure of score.measures || []) {
+      for (const event of measure.events[stave.id] || []) {
+        const pitches = (event.pitches || []).map((pitch) => `${pitch.step}${pitch.octave}${pitch.accidental || ""}`).join(".");
+        text += `/${event.rest ? "r" : pitches},${event.duration},${event.dots || 0},${event.voice || 1},${event.lyric || ""}`;
+      }
+    }
+  }
+  return text;
+}
+
 export class Performance {
   constructor() {
     this.context = null;
@@ -379,7 +401,7 @@ export class Performance {
     return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
   }
 
-  prepare() {
+  prime() {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) {
       this.blocked = true;
@@ -388,32 +410,130 @@ export class Performance {
     if (!this.context || this.context.state === "closed") {
       this.context = new Context({ latencyHint: "playback" });
     }
+    const resume = this.context.resume();
+    if (resume && typeof resume.catch === "function") resume.catch(() => {});
+    this.ensureOutput();
+  }
+
+  ensureOutput() {
     if (!this.output) {
       this.output = document.createElement("audio");
       this.output.setAttribute("playsinline", "");
       this.output.autoplay = true;
-      this.output.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none";
+      this.output.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.02;pointer-events:none";
       document.body.append(this.output);
     }
+    return this.output;
+  }
+
+  prepare() {
+    this.prime();
+    if (!this.context) return;
     if (!this.sink || this.sink.context !== this.context) {
       this.sink = this.context.createGain();
       this.sink.gain.value = 1;
-      const stream = this.context.createMediaStreamDestination();
-      this.sink.connect(stream);
-      this.liveStream = stream.stream;
     }
-    const resume = () => {
-      if (this.context.state !== "running") this.context.resume();
-    };
-    Promise.resolve(this.settled).then(resume, resume);
-    this.output.src = "";
-    this.output.srcObject = this.liveStream;
-    this.output.volume = this.level();
-    const pending = this.output.play();
+    try {
+      this.sink.disconnect();
+    } catch {
+      /* le premier flux n'est pas encore branché */
+    }
+    const stream = this.context.createMediaStreamDestination();
+    this.sink.connect(stream);
+    this.liveStream = stream.stream;
+    const output = this.ensureOutput();
+    output.onended = null;
+    output.srcObject = null;
+    output.src = "";
+    output.srcObject = this.liveStream;
+    output.volume = this.level();
+    const pending = output.play();
     if (pending && typeof pending.catch === "function") pending.catch(() => {});
   }
 
+  warm(score) {
+    const stamp = stampOf(score);
+    if (!stamp || (this.warmStamp === stamp && this.warmUrl) || this.warmTask === stamp) return;
+    this.warmTask = stamp;
+    this.renderToBuffer(score).then((buffer) => {
+      if (this.warmTask !== stamp) return;
+      this.warmTask = null;
+      if (!buffer) return;
+      this.keepWarm(stamp, buffer);
+      if (typeof this.onready === "function") this.onready();
+    }).catch(() => {
+      if (this.warmTask === stamp) this.warmTask = null;
+    });
+  }
+
+  keepWarm(stamp, buffer) {
+    if (this.warmStamp === stamp && this.warmUrl) return this.warmUrl;
+    const previous = this.warmUrl;
+    const url = URL.createObjectURL(new Blob([wavBytes(buffer)], { type: "audio/wav" }));
+    this.warmUrl = url;
+    this.warmStamp = stamp;
+    if (previous && previous !== this.output?.src) URL.revokeObjectURL(previous);
+    return url;
+  }
+
+  async playUrl(url, score, fromSeconds) {
+    this.stop(false);
+    this.blocked = false;
+    this.muted = false;
+    this.score = score;
+    this.fromSeconds = fromSeconds;
+    const level = this.level();
+    if (level <= 0.001) {
+      this.muted = true;
+      return;
+    }
+    const output = this.ensureOutput();
+    output.onended = null;
+    output.pause();
+    output.srcObject = null;
+    output.src = url;
+    output.volume = level;
+    output.loop = Boolean(score.loop) && fromSeconds === 0;
+    const pending = output.play();
+    this.mode = "file";
+    this.state = "playing";
+    try {
+      this.timeline = buildTimeline(score);
+    } catch {
+      this.timeline = null;
+    }
+    const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
+    this.unit = (60 / tempo) / 96;
+    this.total = (this.timeline?.total || 0) * this.unit;
+    this.tick();
+    output.onended = () => {
+      if (this.mode === "file" && output === this.output && !output.loop) this.stop(true);
+    };
+    if (fromSeconds > 0) {
+      const seek = () => {
+        if (this.output === output && this.mode === "file" && Number.isFinite(output.duration)) {
+          output.currentTime = Math.min(fromSeconds, Math.max(0, output.duration - 0.05));
+        }
+      };
+      if (output.readyState >= 1) seek();
+      else output.addEventListener("loadedmetadata", seek, { once: true });
+    }
+    if (pending && typeof pending.then === "function") {
+      try {
+        await pending;
+      } catch {
+        this.blocked = true;
+        this.state = "stopped";
+      }
+    }
+  }
+
   async play(score, fromSeconds = 0) {
+    const stamp = stampOf(score);
+    if (fromSeconds === 0 && this.warmUrl && this.warmStamp === stamp) {
+      await this.playUrl(this.warmUrl, score, 0);
+      return;
+    }
     this.stop(false);
     const generation = this.generation;
     this.blocked = false;
@@ -453,20 +573,31 @@ export class Performance {
     this.armEnd();
     this.tick();
     try {
-      const buffer = await this.renderPiece(fromSeconds);
-      if (this.generation !== generation || this.state !== "playing") return;
+      const buffer = await this.renderToBuffer(score);
+      if (!buffer || this.generation !== generation || this.state !== "playing") return;
+      const url = this.keepWarm(stamp, buffer);
+      if (this.mode === "file") return;
       const heard = Math.max(0, this.context.currentTime - this.origin - fromSeconds);
-      await this.useFile(buffer, fromSeconds, heard, generation);
+      await this.useFile(url, fromSeconds, heard, generation);
     } catch {
       /* le flux ouvert par le clic continue */
     }
-    this.blocked = Boolean(this.output.paused) && this.context.state !== "running";
+    if (this.mode !== "file") this.blocked = Boolean(this.output?.paused);
   }
 
-  async renderPiece(fromSeconds) {
-    const seconds = Math.min(900, Math.max(0.2, this.total - fromSeconds + 0.5));
-    const rate = 44100;
-    const offline = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+  async renderToBuffer(score) {
+    const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
+    let timeline;
+    try {
+      timeline = buildTimeline(score);
+    } catch {
+      return null;
+    }
+    const unit = (60 / tempo) / 96;
+    const total = timeline.total * unit;
+    if (!(total > 0) || !Number.isFinite(total)) return null;
+    const seconds = Math.min(900, Math.max(0.2, total + 0.5));
+    const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
     const master = offline.createGain();
     master.gain.value = 1;
     master.connect(offline.destination);
@@ -475,57 +606,71 @@ export class Performance {
       master: this.master,
       origin: this.origin,
       voiced: this.voiced,
+      timeline: this.timeline,
+      unit: this.unit,
+      total: this.total,
+      score: this.score,
+      fromSeconds: this.fromSeconds,
     };
     this.context = offline;
     this.master = master;
-    this.origin = 0.03 - fromSeconds;
+    this.origin = 0.03;
+    this.voiced = 0;
+    this.timeline = timeline;
+    this.unit = unit;
+    this.total = total;
+    this.score = score;
+    this.fromSeconds = 0;
+    let voiced = 0;
     try {
-      this.schedule(fromSeconds);
-      return await offline.startRendering();
-    } finally {
-      this.context = previous.context;
-      this.master = previous.master;
-      this.origin = previous.origin;
-      this.voiced = previous.voiced;
+      this.schedule(0);
+      voiced = this.voiced;
+    } catch {
+      voiced = 0;
     }
+    Object.assign(this, previous);
+    if (!voiced) return null;
+    return offline.startRendering();
   }
 
-  async useFile(buffer, fromSeconds, fileTime, generation) {
-    const url = URL.createObjectURL(new Blob([wavBytes(buffer)], { type: "audio/wav" }));
-    const output = this.output;
-    const stream = output.srcObject;
-    output.onended = null;
-    output.srcObject = null;
-    output.src = url;
+  async useFile(url, fromSeconds, heard, generation) {
+    const next = document.createElement("audio");
+    next.setAttribute("playsinline", "");
+    next.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.02;pointer-events:none";
+    next.src = url;
+    next.volume = this.level();
+    next.loop = Boolean(this.score?.loop) && fromSeconds === 0;
+    document.body.append(next);
     try {
       await new Promise((resolve, reject) => {
-        output.addEventListener("loadedmetadata", () => resolve(), { once: true });
-        output.addEventListener("error", () => reject(new Error("audio")), { once: true });
+        next.addEventListener("loadedmetadata", () => resolve(), { once: true });
+        next.addEventListener("error", () => reject(new Error("audio")), { once: true });
       });
-      if (this.generation !== generation || this.state !== "playing") {
-        URL.revokeObjectURL(url);
+      if (this.generation !== generation || this.state !== "playing" || this.mode === "file") {
+        next.remove();
         return;
       }
-      const startAt = Math.min(Math.max(0, fileTime), Math.max(0, buffer.duration - 0.05));
-      output.currentTime = startAt;
-      output.loop = Boolean(this.score?.loop) && fromSeconds === 0;
-      output.volume = this.level();
-      await output.play();
+      const startAt = Math.min(Math.max(0, heard), Math.max(0, (next.duration || 0) - 0.05));
+      if (startAt > 0) next.currentTime = startAt;
+      await next.play();
     } catch {
-      URL.revokeObjectURL(url);
-      output.src = "";
-      output.srcObject = stream;
-      const pending = output.play();
-      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+      next.remove();
+      this.blocked = Boolean(this.output?.paused);
       return;
     }
-    if (this.clipUrl) URL.revokeObjectURL(this.clipUrl);
-    this.clipUrl = url;
+    const previous = this.output;
+    if (previous && previous !== next) {
+      previous.onended = null;
+      previous.pause();
+      previous.srcObject = null;
+      previous.remove();
+    }
+    this.output = next;
     this.mode = "file";
     this.fromSeconds = fromSeconds;
     window.clearTimeout(this.timer);
-    output.onended = () => {
-      if (this.mode === "file" && !output.loop) this.stop(true);
+    next.onended = () => {
+      if (this.mode === "file" && next === this.output && !next.loop) this.stop(true);
     };
     if (this.master) {
       try {
@@ -670,7 +815,6 @@ export class Performance {
       ? this.fromSeconds + this.output.currentTime
       : Math.max(0, this.context.currentTime - this.origin);
     this.output?.pause();
-    if (this.mode !== "file" && this.context?.state === "running") this.settled = this.context.suspend();
     this.state = "paused";
     window.clearTimeout(this.timer);
     window.cancelAnimationFrame(this.frame);
@@ -713,7 +857,6 @@ export class Performance {
       this.master.gain.value = 0;
     }
     this.master = null;
-    if (this.context?.state === "running") this.settled = this.context.suspend();
     this.mode = null;
     this.state = "stopped";
     this.timeline = null;

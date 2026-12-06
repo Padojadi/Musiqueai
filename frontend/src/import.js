@@ -658,13 +658,69 @@ function measureCapacity(timeSignature) {
 }
 
 async function inflate(bytes) {
-  if (typeof DecompressionStream !== "function") return null;
-  for (const format of ["deflate-raw", "deflate", "gzip"]) {
+  const found = [];
+  if (typeof DecompressionStream !== "function") return found;
+  for (const format of ["deflate", "deflate-raw", "gzip"]) {
     try {
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
-      return new Uint8Array(await new Response(stream).arrayBuffer());
+      found.push(new Uint8Array(await new Response(stream).arrayBuffer()));
     } catch {
       /* le flux suivant peut être dans un autre format */
+    }
+  }
+  return found;
+}
+
+function streamPayloads(bytes) {
+  const raw = latin1(bytes);
+  const payloads = [];
+  const marked = /\/Length\s+(\d+)(?!\s+\d)([\s\S]{0,240}?)stream\r?\n/g;
+  let match = marked.exec(raw);
+  while (match) {
+    const length = Number(match[1]);
+    const dict = match[2] || "";
+    const start = match.index + match[0].length;
+    if (length > 0 && start + length <= bytes.length && !/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
+      payloads.push(bytes.subarray(start, start + length));
+    }
+    match = marked.exec(raw);
+  }
+  if (payloads.length) return payloads;
+  const loose = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
+  for (const stream of loose) {
+    const dict = raw.slice(Math.max(0, stream.index - 400), stream.index);
+    if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
+    const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
+    if (payload.length && payload.length <= 8_000_000) payloads.push(payload);
+  }
+  return payloads;
+}
+
+function zipEntries(bytes) {
+  const entries = [];
+  for (let offset = 0; offset + 30 < bytes.length; offset += 1) {
+    if (bytes[offset] !== 0x50 || bytes[offset + 1] !== 0x4b || bytes[offset + 2] !== 0x03 || bytes[offset + 3] !== 0x04) continue;
+    const method = bytes[offset + 8] | (bytes[offset + 9] << 8);
+    const size = bytes[offset + 18] | (bytes[offset + 19] << 8) | (bytes[offset + 20] << 16) | (bytes[offset + 21] << 24);
+    const nameLength = bytes[offset + 26] | (bytes[offset + 27] << 8);
+    const extraLength = bytes[offset + 28] | (bytes[offset + 29] << 8);
+    const start = offset + 30 + nameLength + extraLength;
+    if (!size || start + size > bytes.length || size > 8_000_000) continue;
+    const name = new TextDecoder().decode(bytes.subarray(offset + 30, offset + 30 + nameLength));
+    entries.push({ name, method, data: bytes.subarray(start, start + size) });
+    offset = start + size - 1;
+  }
+  return entries;
+}
+
+async function xmlInContainer(bytes) {
+  const direct = xmlFrom(bytes);
+  if (direct) return direct;
+  for (const entry of zipEntries(bytes)) {
+    const candidates = entry.method === 0 ? [entry.data] : await inflate(entry.data);
+    for (const stored of candidates) {
+      const xml = stored && xmlFrom(stored);
+      if (xml) return xml;
     }
   }
   return null;
@@ -695,28 +751,26 @@ function bytesOf(text) {
   return out;
 }
 
+async function scoreFromXml(xml) {
+  if (!xml) return null;
+  try {
+    return importMusicXml(xml);
+  } catch {
+    return null;
+  }
+}
+
 export async function importPdf(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  const plain = xmlFrom(data);
-  if (plain) {
-    try {
-      return importMusicXml(plain);
-    } catch {
-      /* le texte lu dans l'image n'est pas la partition */
+  const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));
+  if (plain) return plain;
+  for (const payload of streamPayloads(data)) {
+    const stored = await scoreFromXml(xmlFrom(payload)) || await scoreFromXml(await xmlInContainer(payload));
+    if (stored) return stored;
+    for (const inflated of await inflate(payload)) {
+      const found = await scoreFromXml(xmlFrom(inflated)) || await scoreFromXml(await xmlInContainer(inflated));
+      if (found) return found;
     }
-  }
-  const raw = latin1(data);
-  const streams = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
-  for (const stream of streams) {
-    const dict = raw.slice(Math.max(0, stream.index - 500), stream.index);
-    if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
-    const payload = bytesOf(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
-    if (payload.length > 4_000_000) continue;
-    const stored = xmlFrom(payload);
-    if (stored) return importMusicXml(stored);
-    const inflated = await inflate(payload);
-    const found = inflated && xmlFrom(inflated);
-    if (found) return importMusicXml(found);
   }
   return null;
 }
@@ -731,6 +785,10 @@ export async function importDocument(name, bytes) {
     return score;
   }
   if (lower.endsWith(".mid") || lower.endsWith(".midi") || head.startsWith("MThd")) return importMidi(data);
+  if (lower.endsWith(".mxl") || (data[0] === 0x50 && data[1] === 0x4b)) {
+    const xml = await xmlInContainer(data);
+    if (xml) return importMusicXml(xml);
+  }
   if (lower.endsWith(".pdf") || head.startsWith("%PDF")) {
     const score = await importPdf(data);
     if (!score) {

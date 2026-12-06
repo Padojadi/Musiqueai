@@ -13,8 +13,8 @@
 <body>
   <header class="bar">
     <button type="button" id="write-score" class="write-score" data-module="ecrire">Écrire une partition</button>
-    <button type="button" id="import-pdf" class="import-pdf" data-cmd="import-pdf" data-module="importer" title="Importer une partition PDF pour la modifier et l'écouter">Importer un PDF</button>
-    <input id="pdf-file" type="file" accept=".pdf,application/pdf" hidden>
+    <label id="import-pdf" class="import-pdf" for="pdf-file" data-module="importer" title="Importer une partition PDF, MusicXML ou MIDI pour la modifier et l'écouter">Importer un PDF</label>
+    <input id="pdf-file" class="file-picker" type="file" accept=".pdf,application/pdf,.musicxml,.xml,.mxl,.mid,.midi">
     <nav id="songs" class="songs" aria-label="Chants"></nav>
     <div class="identity">
       <input id="title" data-module="ecrire" aria-label="Titre" placeholder="Titre" autocomplete="off">
@@ -191,6 +191,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=34"></script>
+  <script src="dist/app.js?v=35"></script>
 </body>
 </html>
