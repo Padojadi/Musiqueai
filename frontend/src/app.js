@@ -71,6 +71,7 @@ import {
 const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
+let soundTimer = 0;
 player.volume = 0.9;
 
 const songsEl = document.querySelector("#songs");
@@ -143,6 +144,11 @@ buildButtons("#articulations", ARTICULATIONS.map((item) => ({
 buildButtons("#ornaments", ORNAMENTS.map((item) => ({ cmd: "ornament", value: item.id, label: { tr: "tr", mordent: "m", turn: "♪" }[item.id], title: item.label })));
 
 player.onframe = ({ active, midis }) => paintPlaying(active, new Set(midis));
+player.onready = () => {
+  if (player.state === "playing" && player.mode !== "file" && player.output?.paused) {
+    statusEl.textContent = "Touchez Jouer encore.";
+  }
+};
 player.onstop = () => {
   activeMidis = new Set();
   paintPlaying([], activeMidis);
@@ -1600,10 +1606,8 @@ function copyLyrics() {
 
 function pasteLyrics(target) {
   if (!score || !allows("paroles")) return;
-  if (clipboard?.kind !== "lyrics") {
-    statusEl.textContent = "Copiez d'abord les paroles.";
-    return;
-  }
+  if (clipboard?.kind !== "lyrics") copyLyrics();
+  if (clipboard?.kind !== "lyrics") return;
   const voice = clipboard.voice || 1;
   if (target === "voices") {
     const others = score.staves.filter((stave) => stave.id !== staveId);
@@ -1620,6 +1624,7 @@ function pasteLyrics(target) {
     }
     remember();
     draw();
+    showLyricLine();
     statusEl.textContent = !written
       ? "Ces voix n'ont pas encore de notes pour les paroles."
       : others.length > 1
@@ -1634,6 +1639,7 @@ function pasteLyrics(target) {
   score.lyricLine = line;
   remember();
   draw();
+  showLyricLine();
   if (!written) {
     statusEl.textContent = "Écrivez d'abord les notes, puis collez les paroles.";
     return;
@@ -1641,6 +1647,13 @@ function pasteLyrics(target) {
   statusEl.textContent = target === "line"
     ? `Paroles collées sur la ligne ${line} de cette voix.`
     : `Paroles collées sur la ligne ${line}.`;
+}
+
+function showLyricLine() {
+  const line = String(score?.lyricLine || 1);
+  window.requestAnimationFrame(() => {
+    document.querySelector(`[data-lyric="${line}"]`)?.scrollIntoView({ block: "center", inline: "nearest" });
+  });
 }
 
 function copySelection() {
@@ -2041,6 +2054,13 @@ function restoreCursor() {
   draw();
 }
 
+function scheduleSound() {
+  window.clearTimeout(soundTimer);
+  soundTimer = window.setTimeout(() => {
+    if (score) player.warm(score);
+  }, 120);
+}
+
 function remember() {
   const scores = loadLibrary();
   const next = cloneScore(score);
@@ -2049,6 +2069,7 @@ function remember() {
   else scores.unshift(next);
   saveLibrary(scores.slice(0, 30));
   paintSongs();
+  scheduleSound();
 }
 
 function loadLibrary() {
@@ -2075,7 +2096,7 @@ async function receiveFile(input, pdf) {
     statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
   } catch (error) {
     statusEl.textContent = error?.message === "pdf"
-      ? "Ce PDF ne contient que l'image. Il ne peut pas être modifié ni joué. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML."
+      ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI."
       : "Fichier illisible.";
   }
 }
@@ -2110,7 +2131,7 @@ async function takeInbox() {
     statusEl.textContent = "Partition importée. Modifiez-la, puis écoutez-la avec Jouer.";
   } catch (error) {
     statusEl.textContent = error?.message === "pdf"
-      ? "Ce PDF ne contient que l'image. Il ne peut pas être modifié ni joué. Enregistrez-le depuis Lutrin, ou choisissez un PDF qui contient le MusicXML."
+      ? "Ce PDF ne contient pas la musique. Enregistrez-le depuis Lutrin, ou choisissez un MusicXML ou un MIDI."
       : "Fichier illisible.";
   }
 }
@@ -2227,7 +2248,7 @@ function clamp(value, min, max) {
 
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
-  player.prepare();
+  player.prime();
   const job = player.state === "paused" ? player.resume() : player.play(score, 0);
   Promise.resolve(job).then(() => {
     if (player.muted) statusEl.textContent = "Le volume est à zéro.";

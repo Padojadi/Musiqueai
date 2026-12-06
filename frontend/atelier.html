@@ -28,14 +28,14 @@
     if (!document.getElementById("import-pdf")) {
       var input = document.createElement("input");
       input.type = "file";
-      input.accept = ".pdf,application/pdf";
-      input.hidden = true;
+      input.accept = ".pdf,application/pdf,.musicxml,.xml,.mxl,.mid,.midi";
+      input.style.cssText = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0";
       var button = document.createElement("button");
       button.id = "import-pdf";
       button.type = "button";
       button.className = "btn";
       button.textContent = "Importer un PDF";
-      button.title = "Importer une partition PDF pour la modifier et l'écouter";
+      button.title = "Importer une partition PDF, MusicXML ou MIDI pour la modifier et l'écouter";
       button.addEventListener("click", function () { input.click(); });
       input.addEventListener("change", function () {
         var file = input.files && input.files[0];
