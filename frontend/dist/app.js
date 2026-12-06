@@ -33148,10 +33148,11 @@ ${xml}
   }
   function buildNote(event, clef, selectedIds, pitchFocus2) {
     const note = new StaveNote({
-      keys: event.rest ? ["b/4"] : event.pitches.map(vexKey),
+      keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
       duration: event.rest ? `${event.duration}r` : event.duration,
       clef,
-      auto_stem: !event.rest
+      auto_stem: !event.rest,
+      ...event.rest ? { glyph_font_scale: 64 } : {}
     });
     if (!event.rest) {
       event.pitches.forEach((pitch, index) => {
@@ -33403,7 +33404,7 @@ ${xml}
           const events = measure.events[column.model.id] || [];
           const layers = layersOf(events);
           for (const layer of layers) {
-            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["b/4"], duration: "wr", clef: column.model.clef })];
+            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
             layer.events.forEach((event, index) => {
               notes.set(event.id, tickables[index]);
             });
@@ -33434,6 +33435,13 @@ ${xml}
           if (!el) return;
           if (typeof item.tickable.getStemDirection === "function") {
             el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
+          }
+          if (!item.event || item.event.rest) {
+            el.setAttribute("data-rest", "1");
+            if (item.event?.voice === 2) {
+              const head = el.querySelector(".vf-notehead");
+              if (head) head.setAttribute("transform", "translate(0 12)");
+            }
           }
           if (item.event) {
             el.setAttribute("data-note-id", item.event.id);
@@ -33492,7 +33500,9 @@ ${xml}
           }))).sort((a, b) => a.x - b.x);
           const cursor2 = options.cursor;
           if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
-            drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex);
+            const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
+            const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, systemHeight, staveGap) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
+            drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
           }
           hits2.push({
             kind: "stave",
@@ -33511,6 +33521,9 @@ ${xml}
       const slice = score2.measures.slice(from, from + count);
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
         drawContinuousStaff(context, system[staveIndex]);
+      }
+      for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
+      for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
         const model = score2.staves[staveIndex];
         const events = slice.flatMap((item) => item.events[model.id] || []);
         const lines2 = Math.max(
@@ -33643,7 +33656,7 @@ ${xml}
       svg.insertBefore(mark, text2);
     }
   }
-  function drawCaret(context, stave, events, tickables, eventIndex) {
+  function drawCaret(context, stave, events, tickables, eventIndex, lyricY = null, lyricSize = 22) {
     const left = stave.getNoteStartX() + 8;
     const right = Math.max(left, stave.getNoteEndX() - 8);
     let x = left;
@@ -33658,11 +33671,13 @@ ${xml}
       }
     }
     x = Math.min(right, Math.max(left, x));
-    const top = stave.getYForLine(0);
-    const bottom = stave.getYForLine(4);
+    const onLyrics = Number.isFinite(lyricY);
+    const top = onLyrics ? lyricY - lyricSize : stave.getYForLine(0);
+    const bottom = onLyrics ? lyricY + 3 : stave.getYForLine(4);
     const svg = context.svg;
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
     line.setAttribute("data-caret", "1");
+    if (onLyrics) line.setAttribute("data-caret-lyric", "1");
     line.setAttribute("x1", String(x));
     line.setAttribute("x2", String(x));
     line.setAttribute("y1", String(top));
