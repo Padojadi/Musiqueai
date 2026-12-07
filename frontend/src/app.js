@@ -50,6 +50,7 @@ import {
   togglePitch,
   uid,
 } from "./score.js";
+import { LANGUAGES } from "./languages.js";
 import { SINGER_ORDER, SINGERS } from "./voice.js";
 import {
   ARTICULATIONS,
@@ -85,6 +86,7 @@ const arrangerEl = document.querySelector("#arranger");
 const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const choirEl = document.querySelector("#choir");
+const languageEl = document.querySelector("#language");
 const metronomeEl = document.querySelector("#metronome");
 const loopEl = document.querySelector("#loop");
 const volumeEl = document.querySelector("#volume");
@@ -126,6 +128,7 @@ let hearing = null;
 const entry = { duration: "q", dots: 0, accidental: null, step: null, octave: 4, pending: false, dynamic: "mf" };
 
 fillInstruments();
+fillLanguages();
 fillSelect(clefEl, CLEFS.map((item) => [item.id, { treble: "𝄞", bass: "𝄢", alto: "𝄡", tenor: "𝄡", percussion: "♩" }[item.id] || item.label]));
 fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
@@ -207,6 +210,14 @@ choirEl.addEventListener("click", (event) => {
   else chosen.add(button.dataset.singer);
   score.singers = SINGER_ORDER.filter((id) => chosen.has(id));
   if (SINGERS[score.playbackInstrument]) score.playbackInstrument = "";
+  player.stop(false);
+  paintSingers();
+  remember();
+});
+languageEl.addEventListener("change", () => {
+  if (!score || !allows("instruments")) return;
+  score.language = languageEl.value;
+  if (!(score.singers || []).length) score.singers = ["melody"];
   player.stop(false);
   paintSingers();
   remember();
@@ -423,6 +434,7 @@ function openScore(next) {
   player.stop(false);
   score = cloneScore(next);
   if (!score.id) score.id = uid("p");
+  if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
   const saved = sessions.get(score.id);
   const staveOk = saved && score.staves.some((item) => item.id === saved.staveId);
   if (staveOk) {
@@ -462,6 +474,7 @@ function syncForm() {
   }
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
+  if (languageEl.value !== score.language) languageEl.value = score.language;
   paintSingers();
   lyricEl.hidden = !score.showLyrics;
   paintLyricStyle();
@@ -1398,6 +1411,24 @@ function paintLyricStyle() {
   lyricEl.style.fontWeight = look.bold ? "700" : "400";
   lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
   lyricEl.style.color = look.color;
+}
+
+function fillLanguages() {
+  languageEl.replaceChildren();
+  let group = "";
+  let host = null;
+  for (const item of LANGUAGES) {
+    if (item.group !== group) {
+      group = item.group;
+      host = document.createElement("optgroup");
+      host.label = group;
+      languageEl.append(host);
+    }
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.label;
+    host.append(option);
+  }
 }
 
 function paintSingers() {

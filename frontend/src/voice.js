@@ -86,20 +86,29 @@ export function voiceCarrier(stave = {}) {
   return Boolean(singerIdFor(stave) || stave.instrument === "voice");
 }
 
-/** Chanteurs qui disent cette note. Un choix multiple les fait chanter ensemble. */
+function sungWords(event) {
+  return [event?.lyric, ...(event?.verses || [])].some((text) => {
+    const value = String(text || "").trim();
+    return value && !/^[-–—_]+$/.test(value);
+  });
+}
+
+/** Chanteurs qui disent cette note. La langue choisie fait chanter le texte. */
 export function activeSingers(score, stave = {}, event = {}) {
   if (stave.clef === "percussion" || stave.instrument === "percussion") return [];
+  const words = sungWords(event);
   const chosen = explicitSingers(score);
   if (chosen.length) {
     const carriers = pitchedStaves(score).some(voiceCarrier);
-    if (!carriers || voiceCarrier(stave) || event.lyric) return chosen;
+    if (!carriers || voiceCarrier(stave) || words) return chosen;
     return [];
   }
+  if (score?.language && words) return [singerIdFor(stave, event.voice || 1) || "melody"];
   const playback = score?.playbackInstrument || "";
   if (playback && !SINGERS[playback]) return [];
   const natural = singerIdFor(stave, event.voice || 1);
   if (natural) return [natural];
-  if (event.lyric) return ["melody"];
+  if (words) return ["melody"];
   return [];
 }
 
