@@ -29,6 +29,7 @@ import {
   nextLyricLine,
   pasteLyricLine,
   readLyric,
+  lyricToSing,
   setMeter,
   shiftEvent,
   shiftPitch,
@@ -408,6 +409,20 @@ test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
   assert.equal(shorter.measures[0].events[shorter.staves[0].id][0].lyric, "Au");
   assert.match(exportMusicXml(score), /<lyric number="2"><text>Au<\/text><\/lyric>/);
   assert.equal(nextLyricLine(score, upper, 1), 3);
+});
+
+test("les chanteurs lisent la syllabe écrite, et un tiret la prolonge", () => {
+  const score = createScore();
+  const event = makeEvent({ pitches: [{ step: "c", octave: 4 }], lyric: "Au", verses: ["Dans"] });
+  assert.equal(lyricToSing(score, event), "Au");
+  score.lyricLine = 2;
+  assert.equal(lyricToSing(score, event), "Dans");
+  event.verses[0] = "-";
+  assert.equal(lyricToSing(score, event), "-");
+  score.lyricLine = 1;
+  event.lyric = "-";
+  event.verses = ["Dans"];
+  assert.equal(lyricToSing(score, event), "-");
 });
 
 test("la copie la plus récente d'une partition l'emporte", () => {

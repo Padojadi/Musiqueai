@@ -2242,13 +2242,38 @@ function pinStatus(text) {
   statusEl.scrollIntoView({ block: "nearest" });
 }
 
+function readChosen(file) {
+  const blob = file.slice(0, file.size, file.type || "application/octet-stream");
+  return blob.arrayBuffer().then((buffer) => new Uint8Array(buffer)).catch(() => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  }));
+}
+
 async function receiveFile(input) {
   const file = input.files?.[0];
-  input.value = "";
-  if (!file || !allows("importer")) return;
+  if (!file) return;
+  if (!allows("importer")) {
+    input.value = "";
+    pinStatus("L'import n'est pas ouvert pour ce compte.");
+    return;
+  }
+  const name = file.name;
   pinStatus("Lecture du fichier…");
+  let bytes;
   try {
-    const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+    bytes = await readChosen(file);
+  } catch {
+    input.value = "";
+    pinStatus("Le fichier n'a pas pu être lu. Choisissez-le encore.");
+    return;
+  }
+  input.value = "";
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    const data = await importDocument(name, bytes);
     data.id = uid("p");
     const notes = noteCount(data);
     openScore(data);

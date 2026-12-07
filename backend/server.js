@@ -17,6 +17,19 @@ const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".mp3": "audio/mpeg",
+  ".pdf": "application/pdf",
+  ".xml": "application/xml",
+  ".mid": "audio/midi",
+  ".midi": "audio/midi",
 };
 
 export function start(port = PORT) {
@@ -127,23 +140,29 @@ function check(req, res) {
 
 function serveStatic(req, res, path) {
   const rootDir = process.env.LUTRIN_STATIC;
-  const user = store.session(tokenOf(req));
   if (path === "/connexion" || path === "/connexion.html") return file(res, join(rootDir, "login.html"));
+  const user = store.session(tokenOf(req));
   if (!user) {
     res.writeHead(401, { "Cache-Control": "no-store" });
     res.end();
     return;
   }
-  const relative = path === "/" || path === "/index.html"
-    ? "atelier.html"
-    : path.startsWith("/ecrire/") ? path.slice("/ecrire/".length) : "";
-  const root = normalize(`${rootDir}/`);
-  const target = normalize(join(root, relative || "index.html"));
-  if (!target.startsWith(root) || !existsSync(target) || !statSync(target).isFile()) {
-    send(res, 404, { error: "Introuvable." });
-    return;
-  }
+  const target = staticFile(rootDir, path);
+  if (!target) return send(res, 404, { error: "Introuvable." });
   return file(res, target);
+}
+
+function staticFile(rootDir, path) {
+  const root = normalize(`${rootDir}/`);
+  let relative;
+  if (path === "/" || path === "/index.html") relative = "atelier.html";
+  else if (path.startsWith("/ecrire/")) relative = path.slice("/ecrire/".length);
+  else if (path.startsWith("/assets/")) relative = `atelier-assets/${path.slice("/assets/".length)}`;
+  else relative = path.replace(/^\/+/, "");
+  if (!relative || relative.endsWith("/")) relative += "index.html";
+  const target = normalize(join(root, relative));
+  if (!target.startsWith(root) || !existsSync(target) || !statSync(target).isFile()) return "";
+  return target;
 }
 
 function file(res, target) {

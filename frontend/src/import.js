@@ -806,7 +806,13 @@ export async function importDocument(name, bytes) {
     }
     return score;
   }
-  const text = new TextDecoder().decode(data);
+  const text = decodeText(data);
   if (text.includes("<score-partwise") || text.includes("<score-timewise")) return importMusicXml(text);
   throw new Error("type");
+}
+
+function decodeText(data) {
+  if (data.length >= 2 && data[0] === 0xff && data[1] === 0xfe) return new TextDecoder("utf-16le").decode(data);
+  if (data.length >= 2 && data[0] === 0xfe && data[1] === 0xff) return new TextDecoder("utf-16be").decode(data);
+  return new TextDecoder("utf-8").decode(data);
 }

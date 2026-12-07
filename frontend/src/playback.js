@@ -1,6 +1,6 @@
-import { buildTimeline } from "./score.js";
+import { buildTimeline, lyricToSing } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
-import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce } from "./voice.js";
+import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, vowelOf } from "./voice.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -143,36 +143,31 @@ function glottalWave(ctx) {
   return ctx.__lutrinVoice;
 }
 
-function phonePlan(phones, duration) {
-  const lead = [];
-  const vowels = [];
-  const tail = [];
-  let seen = false;
-  for (const item of phones) {
-    if (item.kind === "vowel") {
-      seen = true;
-      vowels.push(item);
-    } else if (!seen) lead.push(item);
-    else tail.push(item);
-  }
-  if (!vowels.length) vowels.push({ kind: "vowel", vowel: "a" });
-  const consonants = lead.length + tail.length;
-  const consTime = Math.min(Math.max(0, duration - 0.08), consonants * 0.06);
+export function phonePlan(phones, duration) {
+  const list = phones.length ? [...phones] : [{ kind: "vowel", vowel: "a" }];
+  if (!list.some((item) => item.kind === "vowel")) list.push({ kind: "vowel", vowel: "a" });
+  const vowels = list.filter((item) => item.kind === "vowel");
+  const consonants = list.length - vowels.length;
+  const consTime = Math.min(Math.max(0, duration - 0.05), consonants * 0.055);
   const each = consonants ? consTime / consonants : 0;
-  const vowelTime = Math.max(0.06, duration - consTime);
+  const vowelTime = Math.max(0.05, duration - consTime);
   const weights = vowels.map((_, index) => (index === vowels.length - 1 ? 2.2 : 1));
   const total = weights.reduce((sum, item) => sum + item, 0);
   const plan = [];
   let at = 0;
-  const push = (phone, dur) => {
-    const size = Math.max(0.025, dur);
+  let vowelIndex = 0;
+  for (const phone of list) {
+    const dur = phone.kind === "vowel" ? vowelTime * weights[vowelIndex] / total : (each || 0.035);
+    if (phone.kind === "vowel") vowelIndex += 1;
+    const size = Math.max(0.02, dur);
     plan.push({ phone, at, dur: size });
     at += size;
-  };
-  lead.forEach((phone) => push(phone, each || 0.04));
-  vowels.forEach((phone, index) => push(phone, vowelTime * weights[index] / total));
-  tail.forEach((phone) => push(phone, each || 0.04));
+  }
   return plan;
+}
+
+function holdLyric(text) {
+  return !String(text || "").trim() || /^[-–—_]+$/.test(String(text).trim());
 }
 
 function voicedPhone(phone) {
@@ -255,11 +250,13 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     peaks.forEach((filter, index) => {
       const row = formants[index] || formants[0];
       setAt(filter.frequency, Math.max(90, row[0]), start);
-      setAt(filter.gain, Math.max(0.6, row[2] * 3), start);
+      setAt(filter.Q, Math.min(10, Math.max(3, (row[1] || 6) * 0.7)), start);
+      setAt(filter.gain, 5 + (row[2] || 0.4) * 12, start);
     });
-    const color = rough ? 1500 : phone.id === "s" || phone.id === "sh" || phone.id === "ch" ? 4800 : 1800;
+    const burst = phone.kind === "plosive" || phone.kind === "affricate" || phone.kind === "fricative";
+    const color = rough ? 1500 : phone.id === "s" || phone.id === "f" ? 6200 : phone.id === "sh" || phone.id === "ch" ? 3200 : phone.id === "j" ? 2200 : 1800;
     setAt(noiseFilter.frequency, color, start);
-    setAt(noiseGain.gain, rough ? 0.06 : voice ? 0.015 : 0.1, start);
+    setAt(noiseGain.gain, rough ? 0.07 : burst && !voice ? 0.22 : voice ? 0.02 : 0.12, start);
   }
   const stop = when + duration + 0.12;
   lfo.start(when);
@@ -867,6 +864,15 @@ export class Performance {
         const instrument = playedInstrument(this.score, stave);
         const singers = activeSingers(this.score, stave, item.event);
         const share = peak / Math.sqrt(Math.max(1, singers.length));
+        const rawLyric = lyricToSing(this.score, item.event);
+        const sung = new Map();
+        for (const singer of singers) {
+          const lyricKey = `${item.staveId}:${singer}:words`;
+          const previous = memory.get(lyricKey);
+          const text = holdLyric(rawLyric) ? (previous?.vowel || "a") : rawLyric;
+          if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text) });
+          sung.set(singer, text);
+        }
         (item.event.pitches || []).forEach((pitch, pitchIndex) => {
           const freq = soundingFrequency(context, pitch, this.score.keySignature);
           if (!freq) return;
@@ -890,7 +896,7 @@ export class Performance {
                 length,
                 share * (pitchIndex === 0 ? 1 : 0.7),
                 singer,
-                pitchIndex === 0 ? item.event.lyric : "",
+                sung.get(singer) || "",
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),
               );

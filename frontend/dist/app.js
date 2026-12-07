@@ -508,9 +508,16 @@
   }
   function takeLatin(text2, index, phones) {
     const slice = text2.slice(index, index + 4).toLowerCase();
-    if (slice.startsWith("c") && "ei".includes(slice[1] || "") || slice[0] === "g" && "ei".includes(slice[1] || "")) {
-      const soft = slice[0] === "c" ? "ch" : "j";
-      phones.push(phone("affricate", soft));
+    if (slice[0] === "c" && "eiy".includes(slice[1] || "")) {
+      if (slice[1] === "i" && "aou".includes(slice[2] || "")) {
+        phones.push(phone("affricate", "ch"));
+        return 2;
+      }
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice[0] === "g" && "eiy".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "j"));
       if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
       return 1;
     }
@@ -705,6 +712,10 @@
     }
     if (!phones.some((item) => item.kind === "vowel")) phones.push(phone("vowel", "", "a"));
     return phones;
+  }
+  function vowelOf(text2) {
+    const found = pronounce(text2).find((item) => item.kind === "vowel");
+    return found?.vowel || "a";
   }
 
   // src/voice.js
@@ -1298,6 +1309,23 @@
     if (!event) return "";
     if (index === 0) return event.lyric || "";
     return event.verses?.[index - 1] || "";
+  }
+  function lyricHold(text2) {
+    return /^[-–—_]+$/.test(String(text2 || "").trim());
+  }
+  function lyricToSing(score2, event) {
+    if (!event) return "";
+    const line = Math.max(1, Number(score2?.lyricLine) || 1);
+    const chosen = readLyric(event, line);
+    if (lyricHold(chosen)) return String(chosen).trim();
+    if (String(chosen || "").trim()) return String(chosen).trim();
+    if (lyricHold(event.lyric)) return String(event.lyric).trim();
+    if (String(event.lyric || "").trim()) return String(event.lyric).trim();
+    for (const verse of event.verses || []) {
+      if (lyricHold(verse)) return String(verse).trim();
+      if (String(verse || "").trim()) return String(verse).trim();
+    }
+    return "";
   }
   function writeLyric(event, line, text2) {
     const index = Math.max(1, Number(line) || 1) - 1;
@@ -2921,9 +2949,14 @@
       }
       return score2;
     }
-    const text2 = new TextDecoder().decode(data);
+    const text2 = decodeText(data);
     if (text2.includes("<score-partwise") || text2.includes("<score-timewise")) return importMusicXml(text2);
     throw new Error("type");
+  }
+  function decodeText(data) {
+    if (data.length >= 2 && data[0] === 255 && data[1] === 254) return new TextDecoder("utf-16le").decode(data);
+    if (data.length >= 2 && data[0] === 254 && data[1] === 255) return new TextDecoder("utf-16be").decode(data);
+    return new TextDecoder("utf-8").decode(data);
   }
 
   // src/midi.js
@@ -3371,35 +3404,29 @@ ${xml}
     return ctx.__lutrinVoice;
   }
   function phonePlan(phones, duration) {
-    const lead = [];
-    const vowels = [];
-    const tail = [];
-    let seen = false;
-    for (const item of phones) {
-      if (item.kind === "vowel") {
-        seen = true;
-        vowels.push(item);
-      } else if (!seen) lead.push(item);
-      else tail.push(item);
-    }
-    if (!vowels.length) vowels.push({ kind: "vowel", vowel: "a" });
-    const consonants = lead.length + tail.length;
-    const consTime = Math.min(Math.max(0, duration - 0.08), consonants * 0.06);
+    const list = phones.length ? [...phones] : [{ kind: "vowel", vowel: "a" }];
+    if (!list.some((item) => item.kind === "vowel")) list.push({ kind: "vowel", vowel: "a" });
+    const vowels = list.filter((item) => item.kind === "vowel");
+    const consonants = list.length - vowels.length;
+    const consTime = Math.min(Math.max(0, duration - 0.05), consonants * 0.055);
     const each = consonants ? consTime / consonants : 0;
-    const vowelTime = Math.max(0.06, duration - consTime);
+    const vowelTime = Math.max(0.05, duration - consTime);
     const weights = vowels.map((_, index) => index === vowels.length - 1 ? 2.2 : 1);
     const total = weights.reduce((sum, item) => sum + item, 0);
     const plan = [];
     let at = 0;
-    const push = (phone2, dur) => {
-      const size = Math.max(0.025, dur);
+    let vowelIndex = 0;
+    for (const phone2 of list) {
+      const dur = phone2.kind === "vowel" ? vowelTime * weights[vowelIndex] / total : each || 0.035;
+      if (phone2.kind === "vowel") vowelIndex += 1;
+      const size = Math.max(0.02, dur);
       plan.push({ phone: phone2, at, dur: size });
       at += size;
-    };
-    lead.forEach((phone2) => push(phone2, each || 0.04));
-    vowels.forEach((phone2, index) => push(phone2, vowelTime * weights[index] / total));
-    tail.forEach((phone2) => push(phone2, each || 0.04));
+    }
     return plan;
+  }
+  function holdLyric(text2) {
+    return !String(text2 || "").trim() || /^[-–—_]+$/.test(String(text2).trim());
   }
   function voicedPhone(phone2) {
     if (phone2.kind === "vowel" || phone2.kind === "nasal" || phone2.kind === "liquid" || phone2.kind === "glide" || phone2.kind === "uvular") return true;
@@ -3480,11 +3507,13 @@ ${xml}
       peaks.forEach((filter, index) => {
         const row = formants[index] || formants[0];
         setAt(filter.frequency, Math.max(90, row[0]), start);
-        setAt(filter.gain, Math.max(0.6, row[2] * 3), start);
+        setAt(filter.Q, Math.min(10, Math.max(3, (row[1] || 6) * 0.7)), start);
+        setAt(filter.gain, 5 + (row[2] || 0.4) * 12, start);
       });
-      const color = rough ? 1500 : phone2.id === "s" || phone2.id === "sh" || phone2.id === "ch" ? 4800 : 1800;
+      const burst = phone2.kind === "plosive" || phone2.kind === "affricate" || phone2.kind === "fricative";
+      const color = rough ? 1500 : phone2.id === "s" || phone2.id === "f" ? 6200 : phone2.id === "sh" || phone2.id === "ch" ? 3200 : phone2.id === "j" ? 2200 : 1800;
       setAt(noiseFilter.frequency, color, start);
-      setAt(noiseGain.gain, rough ? 0.06 : voice ? 0.015 : 0.1, start);
+      setAt(noiseGain.gain, rough ? 0.07 : burst && !voice ? 0.22 : voice ? 0.02 : 0.12, start);
     }
     const stop = when + duration + 0.12;
     lfo.start(when);
@@ -4062,6 +4091,15 @@ ${xml}
           const instrument = playedInstrument(this.score, stave);
           const singers = activeSingers(this.score, stave, item.event);
           const share = peak / Math.sqrt(Math.max(1, singers.length));
+          const rawLyric = lyricToSing(this.score, item.event);
+          const sung = /* @__PURE__ */ new Map();
+          for (const singer of singers) {
+            const lyricKey = `${item.staveId}:${singer}:words`;
+            const previous = memory.get(lyricKey);
+            const text2 = holdLyric(rawLyric) ? previous?.vowel || "a" : rawLyric;
+            if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text2) });
+            sung.set(singer, text2);
+          }
           (item.event.pitches || []).forEach((pitch, pitchIndex) => {
             const freq = soundingFrequency(context, pitch, this.score.keySignature);
             if (!freq) return;
@@ -4085,7 +4123,7 @@ ${xml}
                   length,
                   share * (pitchIndex === 0 ? 1 : 0.7),
                   singer,
-                  pitchIndex === 0 ? item.event.lyric : "",
+                  sung.get(singer) || "",
                   linked ? remembered.freq : 0,
                   Boolean(linked && remembered.slur)
                 );
@@ -36090,13 +36128,37 @@ ${xml}
     statusEl.textContent = text2;
     statusEl.scrollIntoView({ block: "nearest" });
   }
+  function readChosen(file) {
+    const blob = file.slice(0, file.size, file.type || "application/octet-stream");
+    return blob.arrayBuffer().then((buffer) => new Uint8Array(buffer)).catch(() => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    }));
+  }
   async function receiveFile(input) {
     const file = input.files?.[0];
-    input.value = "";
-    if (!file || !allows("importer")) return;
+    if (!file) return;
+    if (!allows("importer")) {
+      input.value = "";
+      pinStatus("L'import n'est pas ouvert pour ce compte.");
+      return;
+    }
+    const name = file.name;
     pinStatus("Lecture du fichier\u2026");
+    let bytes;
     try {
-      const data = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+      bytes = await readChosen(file);
+    } catch {
+      input.value = "";
+      pinStatus("Le fichier n'a pas pu \xEAtre lu. Choisissez-le encore.");
+      return;
+    }
+    input.value = "";
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    try {
+      const data = await importDocument(name, bytes);
       data.id = uid("p");
       const notes = noteCount(data);
       openScore(data);
