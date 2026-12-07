@@ -591,20 +591,112 @@ export class Performance {
     this.master = this.context.createGain();
     this.master.connect(this.sink);
     this.master.gain.value = 1;
-    this.origin = this.context.currentTime + 0.05 - fromSeconds;
+    this.origin = this.context.currentTime - fromSeconds;
     this.state = "playing";
     this.mode = "live";
+    this.slices = [];
+    this.plan = null;
+    this.sliceMemory = new Map();
     const audible = (this.timeline.items || []).some((item) => item.event && !item.event.rest && (item.event.pitches || []).length);
     if (!audible) {
       this.stop(false);
       return;
     }
-    const slice = 3;
-    this.phraseMemory = new Map();
-    this.schedule(fromSeconds, fromSeconds + slice);
-    this.queueSchedule(fromSeconds + slice, generation);
+    try {
+      this.plan = soundPlan(this.score, this.timeline);
+    } catch {
+      this.plan = null;
+    }
+    // Le flux direct ne reçoit plus une note après l'autre : chaque passage est un seul
+    // tampon, préparé à l'avance. C'est l'empilement des oscillateurs qui hachait et grinçait.
+    this.feed(fromSeconds, generation);
     this.armEnd();
     this.tick();
+  }
+
+  async feed(from, generation) {
+    const step = 5;
+    const tail = 7;
+    let cursor = from;
+    let audioAt = null;
+    while (cursor < this.total - 0.001) {
+      if (this.generation !== generation || this.state !== "playing" || !this.context) return;
+      if (audioAt != null) {
+        const ahead = audioAt - this.context.currentTime;
+        if (ahead > 12) {
+          const wait = Math.min(500, (ahead - 12) * 1000);
+          await new Promise((resolve) => window.setTimeout(resolve, wait));
+          continue;
+        }
+      }
+      const buffer = await this.renderSlice(cursor, Math.min(this.total, cursor + step), tail);
+      if (this.generation !== generation || this.state !== "playing" || !this.context) return;
+      if (buffer) {
+        const startAt = audioAt == null
+          ? this.context.currentTime + 0.05
+          : Math.max(audioAt, this.context.currentTime + 0.02);
+        if (audioAt == null) this.origin = startAt - cursor;
+        this.playSlice(buffer, startAt);
+        audioAt = startAt + Math.min(step, this.total - cursor);
+      }
+      cursor += step;
+    }
+  }
+
+  async renderSlice(from, until, tail) {
+    const length = Math.max(0.05, (until - from) + tail);
+    const rate = this.context?.sampleRate || 44100;
+    let offline;
+    try {
+      offline = new OfflineAudioContext(2, Math.ceil(length * rate), rate);
+    } catch {
+      return null;
+    }
+    const master = offline.createGain();
+    master.gain.value = 1;
+    master.connect(offline.destination);
+    const saved = this.playbackState();
+    const memory = this.sliceMemory || new Map();
+    this.sliceMemory = memory;
+    try {
+      Object.assign(this, {
+        context: offline,
+        master,
+        origin: -from,
+        voiced: 0,
+        phraseMemory: memory,
+      });
+      this.noteStartOnly = true;
+      this.schedule(from, until);
+      this.noteStartOnly = false;
+      Object.assign(this, saved);
+      return await offline.startRendering();
+    } catch {
+      this.noteStartOnly = false;
+      Object.assign(this, saved);
+      return null;
+    }
+  }
+
+  playSlice(buffer, when) {
+    if (!this.context || !this.sink || !buffer) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.sink);
+    source.onended = () => {
+      try {
+        source.disconnect();
+      } catch {
+        /* déjà retiré */
+      }
+    };
+    try {
+      source.start(when);
+    } catch {
+      return;
+    }
+    this.slices = this.slices || [];
+    this.slices.push(source);
   }
 
   playbackState() {
@@ -730,7 +822,7 @@ export class Performance {
 
   armEnd() {
     const remaining = Math.max(0, this.total - this.fromSeconds);
-    const delay = remaining * 1000 + 80;
+    const delay = remaining * 1000 + 900;
     if (Number.isFinite(delay) && delay > 0 && delay < 2147483647) {
       this.timer = window.setTimeout(() => {
         if (this.mode === "file") return;
@@ -743,25 +835,15 @@ export class Performance {
     }
   }
 
-  queueSchedule(at, generation) {
-    window.clearTimeout(this.later);
-    const step = 3;
-    const run = () => {
-      if ((this.generation || 0) !== generation || this.state !== "playing" || this.mode !== "live") return;
-      this.schedule(at, at + step);
-      at += step;
-      if (at < this.total) this.later = window.setTimeout(run, 220);
-    };
-    if (at < this.total) this.later = window.setTimeout(run, 220);
-  }
-
   schedule(fromSeconds, untilSeconds = Infinity) {
     const { context } = this;
-    let plan;
-    try {
-      plan = soundPlan(this.score, this.timeline);
-    } catch {
-      plan = this.timeline.items.map((item) => ({ ...item, skip: false, soundEnd: item.start + item.duration }));
+    let plan = this.plan;
+    if (!plan) {
+      try {
+        plan = soundPlan(this.score, this.timeline);
+      } catch {
+        plan = this.timeline.items.map((item) => ({ ...item, skip: false, soundEnd: item.start + item.duration }));
+      }
     }
     const memory = this.phraseMemory || new Map();
     for (const item of plan) {
@@ -769,7 +851,9 @@ export class Performance {
       try {
         const start = item.start * this.unit;
         const end = item.soundEnd * this.unit;
-        if (end < fromSeconds || start >= untilSeconds) continue;
+        if (this.noteStartOnly) {
+          if (start < fromSeconds || start >= untilSeconds) continue;
+        } else if (end < fromSeconds || start >= untilSeconds) continue;
         const when = this.origin + start;
         if (!Number.isFinite(when)) continue;
         const seconds = Math.max(0.05, end - start);
@@ -902,6 +986,17 @@ export class Performance {
     window.clearTimeout(this.timer);
     window.clearTimeout(this.later);
     window.cancelAnimationFrame(this.frame);
+    for (const source of this.slices || []) {
+      try {
+        source.onended = null;
+        source.stop();
+      } catch {
+        /* le passage est déjà terminé */
+      }
+    }
+    this.slices = [];
+    this.plan = null;
+    this.noteStartOnly = false;
     if (this.output) {
       this.output.onended = null;
       this.output.pause();
