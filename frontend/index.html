@@ -15,6 +15,8 @@
     <button type="button" id="write-score" class="write-score" data-module="ecrire">Écrire une partition</button>
     <label id="import-pdf" class="import-pdf" for="pdf-file" data-module="importer" title="Importer une partition PDF, MusicXML ou MIDI pour la modifier et l'écouter">Importer un PDF</label>
     <a class="import-pdf" href="/outils/">Outils</a>
+    <button type="button" id="save-scores" class="import-pdf" title="Sauvegarder les partitions sur votre compte pour les retrouver ailleurs">Sauvegarder</button>
+    <button type="button" id="saved-scores" class="import-pdf" title="Ouvrir une partition sauvegardée sur votre compte">Mes partitions</button>
     <input id="pdf-file" class="file-picker" type="file" accept=".pdf,application/pdf,.musicxml,.xml,.mxl,.mid,.midi">
     <nav id="songs" class="songs" aria-label="Chants"></nav>
     <div class="identity">
@@ -158,6 +160,13 @@
   <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
 
+  <dialog id="scores-dialog">
+    <form method="dialog"><button class="close" value="cancel" aria-label="Fermer">×</button></form>
+    <h2>Partitions sauvegardées</h2>
+    <p id="scores-note">Elles suivent votre compte, sur un autre navigateur ou un autre ordinateur.</p>
+    <ul id="score-list"></ul>
+  </dialog>
+
   <dialog id="users-dialog">
     <form method="dialog"><button class="close" value="cancel" aria-label="Fermer">×</button></form>
     <h2>Utilisateurs</h2>
@@ -192,6 +201,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=38"></script>
+  <script src="dist/app.js?v=39"></script>
 </body>
 </html>

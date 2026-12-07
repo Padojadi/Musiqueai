@@ -965,3 +965,14 @@ export function isScore(value) {
     && Array.isArray(value.measures)
   );
 }
+
+/** Garde la copie la plus récente de chaque partition, au plus trente. */
+export function mergeScores(local, incoming) {
+  const map = new Map();
+  for (const score of [...(local || []), ...(incoming || [])]) {
+    if (!isScore(score) || !score.id) continue;
+    const have = map.get(score.id);
+    if (!have || Number(score.updated || 0) >= Number(have.updated || 0)) map.set(score.id, score);
+  }
+  return [...map.values()].sort((a, b) => Number(b.updated || 0) - Number(a.updated || 0)).slice(0, 30);
+}

@@ -2115,6 +2115,15 @@
       value && typeof value === "object" && Array.isArray(value.staves) && value.staves.length > 0 && Array.isArray(value.measures)
     );
   }
+  function mergeScores(local, incoming) {
+    const map = /* @__PURE__ */ new Map();
+    for (const score2 of [...local || [], ...incoming || []]) {
+      if (!isScore(score2) || !score2.id) continue;
+      const have = map.get(score2.id);
+      if (!have || Number(score2.updated || 0) >= Number(have.updated || 0)) map.set(score2.id, score2);
+    }
+    return [...map.values()].sort((a, b) => Number(b.updated || 0) - Number(a.updated || 0)).slice(0, 30);
+  }
 
   // src/import.js
   var MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
@@ -34090,6 +34099,8 @@ ${xml}
     }
   });
   chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
+  document.querySelector("#save-scores").addEventListener("click", () => saveAccount());
+  document.querySelector("#saved-scores").addEventListener("click", () => openSaved());
   fileEl.addEventListener("change", () => receiveFile(fileEl, false));
   pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
   songsEl.addEventListener("click", (event) => {
@@ -34168,6 +34179,7 @@ ${xml}
     const scores = loadLibrary();
     openScore(scores[0] || createScore());
     takeInbox();
+    restoreAccount();
   }
   function snapshotSession() {
     if (!score) return;
@@ -34184,7 +34196,7 @@ ${xml}
   function openScore(next) {
     if (score && score.id !== next.id) {
       snapshotSession();
-      remember();
+      if (worthKeeping(score)) remember();
     } else if (score && score.id === next.id) {
       sessions.delete(score.id);
     }
@@ -35835,6 +35847,7 @@ ${xml}
     }, 200);
   }
   function remember() {
+    score.updated = Date.now();
     const scores = loadLibrary();
     const next = cloneScore(score);
     const index = scores.findIndex((item) => item.id === score.id);
@@ -35854,6 +35867,105 @@ ${xml}
   }
   function saveLibrary(scores) {
     localStorage.setItem(LIBRARY, JSON.stringify(scores));
+  }
+  function worthKeeping(item) {
+    if (!isScore(item)) return false;
+    if (noteCount(item) > 0) return true;
+    const title = String(item.title || "").trim();
+    return Boolean(title) && title !== "Nouvelle chanson";
+  }
+  async function saveAccount() {
+    if (score) remember();
+    const scores = loadLibrary().filter(worthKeeping).slice(0, 30);
+    if (!scores.length) {
+      pinStatus("Rien \xE0 sauvegarder pour l'instant.");
+      return;
+    }
+    pinStatus("Sauvegarde\u2026");
+    try {
+      const response = await fetch("/api/scores", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scores })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        pinStatus(payload.error || "Sauvegarde impossible.");
+        return;
+      }
+      const count = payload.saved || scores.length;
+      pinStatus(`${count} partition${count > 1 ? "s" : ""} sauvegard\xE9e${count > 1 ? "s" : ""} sur votre compte. Elles suivent votre connexion, m\xEAme sur un autre ordinateur.`);
+    } catch {
+      pinStatus("Sauvegarde impossible.");
+    }
+  }
+  async function openSaved() {
+    const dialog = document.querySelector("#scores-dialog");
+    const list = document.querySelector("#score-list");
+    const note = document.querySelector("#scores-note");
+    list.replaceChildren();
+    note.textContent = "Chargement\u2026";
+    dialog.showModal();
+    try {
+      const response = await fetch("/api/scores", { credentials: "same-origin" });
+      if (!response.ok) {
+        note.textContent = "La connexion est n\xE9cessaire pour retrouver les partitions.";
+        return;
+      }
+      const { scores } = await response.json();
+      note.textContent = scores.length ? "Choisissez une partition pour la modifier." : "Aucune partition sauvegard\xE9e. \xC9crivez, puis touchez Sauvegarder.";
+      for (const item of scores || []) {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        const when = item.updated ? new Date(item.updated).toLocaleString("fr") : "";
+        label.textContent = when ? `${item.title || "Sans titre"} \xB7 ${when}` : item.title || "Sans titre";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Ouvrir";
+        button.addEventListener("click", () => openSavedScore(item.id, dialog));
+        row.append(label, button);
+        list.append(row);
+      }
+    } catch {
+      note.textContent = "Les partitions sauvegard\xE9es sont inaccessibles.";
+    }
+  }
+  async function openSavedScore(id, dialog) {
+    const response = await fetch(`/api/scores/${encodeURIComponent(id)}`, { credentials: "same-origin" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !isScore(payload.score)) {
+      pinStatus("Cette partition ne peut pas \xEAtre ouverte.");
+      return;
+    }
+    saveLibrary(mergeScores(loadLibrary(), [payload.score]));
+    dialog.close();
+    openScore(payload.score);
+    pinStatus(`${payload.score.title || "Partition"} ouverte. Vous pouvez la modifier.`);
+  }
+  async function restoreAccount() {
+    try {
+      const response = await fetch("/api/scores", { credentials: "same-origin" });
+      if (!response.ok) return;
+      const { scores } = await response.json();
+      if (!scores?.length) return;
+      const local = loadLibrary();
+      const incoming = [];
+      for (const item of scores) {
+        const have = local.find((entry2) => entry2.id === item.id);
+        if (have && Number(have.updated || 0) >= Number(item.updated || 0)) continue;
+        const full = await fetch(`/api/scores/${encodeURIComponent(item.id)}`, { credentials: "same-origin" });
+        if (!full.ok) continue;
+        const payload = await full.json();
+        if (isScore(payload.score)) incoming.push(payload.score);
+      }
+      const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
+      if (!useful.length) return;
+      saveLibrary(useful);
+      if (!score || !worthKeeping(score)) openScore(useful[0]);
+      else paintSongs();
+    } catch {
+    }
   }
   function noteCount(value) {
     let count = 0;
