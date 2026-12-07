@@ -788,14 +788,25 @@ function insertHere(count) {
   statusEl.textContent = count > 1 ? `${count} mesures insérées.` : "Mesure insérée.";
 }
 
+function scorePoint(svg, clientX, clientY) {
+  const rect = svg.getBoundingClientRect();
+  const box = svg.viewBox?.baseVal;
+  const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+  const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+  return {
+    x: (clientX - rect.left) * (rect.width ? width / rect.width : 1),
+    y: (clientY - rect.top) * (rect.height ? height / rect.height : 1),
+  };
+}
+
 function onContextMenu(event) {
   if (!score || !allows("ecrire")) return;
   event.preventDefault();
   const svg = scoreEl.querySelector("svg");
   menuMeasure = cursor.measureIndex;
   if (svg) {
-    const rect = svg.getBoundingClientRect();
-    const hit = hitAt(hits, event.clientX - rect.left, event.clientY - rect.top);
+    const point = scorePoint(svg, event.clientX, event.clientY);
+    const hit = hitAt(hits, point.x, point.y);
     if (hit?.kind === "note") {
       follow(hit.id);
       menuMeasure = hit.measureIndex;
@@ -803,7 +814,7 @@ function onContextMenu(event) {
     } else if (hit) {
       staveId = hit.staveId;
       menuMeasure = hit.measureIndex;
-      const index = hit.slots.findIndex((slot) => slot.x > event.clientX - rect.left);
+      const index = hit.slots.findIndex((slot) => slot.x > point.x);
       cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
       selectedId = null;
       selection = null;
@@ -995,9 +1006,9 @@ function onScore(event) {
     lyricEl.select();
     return;
   }
-  const rect = svg.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
+  const point = scorePoint(svg, event.clientX, event.clientY);
+  const x = point.x;
+  const y = point.y;
   const marked = event.target?.closest?.("[data-note-id]");
   const pitchIndex = pitchIndexAt(event.clientX, event.clientY, event.target);
   const markedHit = marked
@@ -1802,8 +1813,7 @@ let drag = null;
 function pointerPoint(event) {
   const svg = scoreEl.querySelector("svg");
   if (!svg) return null;
-  const rect = svg.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  return scorePoint(svg, event.clientX, event.clientY);
 }
 
 function indexFromHit(hit, x) {

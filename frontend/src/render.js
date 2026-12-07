@@ -512,6 +512,13 @@ export function renderScore(container, score, options = {}) {
   drawHeading(context, score, width);
   const svg = host.querySelector("svg");
   if (svg) {
+    // Safari ignore une hauteur « auto » et n'affiche plus le chant. La taille en pixels reste visible partout.
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    svg.style.width = `${width}px`;
+    svg.style.height = `${height}px`;
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", score.title || "Partition");
   }

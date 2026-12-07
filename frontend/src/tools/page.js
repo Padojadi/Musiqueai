@@ -957,7 +957,7 @@ function lineFrom(notes, key) {
   }
   if (used) score.measures.push(measure);
   if (!score.measures.length) score.measures.push(blankMeasure(score));
-  score.measures.at(-1).endBar = "final";
+  score.measures[score.measures.length - 1].endBar = "final";
   return score;
 }
 
@@ -1019,7 +1019,7 @@ function progressionScore(item, key) {
     })];
     score.measures.push(measure);
   }
-  score.measures.at(-1).endBar = "final";
+  score.measures[score.measures.length - 1].endBar = "final";
   return score;
 }
 

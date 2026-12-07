@@ -141,10 +141,9 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 .more summary::-webkit-details-marker { display: none; }
 .toolbar.extra { padding: 0 0 12px; }
 .score { padding: 12px 22px 0; outline: none; }
+.sheet { width: 100%; }
 .sheet svg {
   display: block;
-  width: 100%;
-  height: auto;
   background: var(--sheet);
   border-radius: 20px;
 }

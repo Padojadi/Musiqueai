@@ -789,7 +789,14 @@ export function createExample() {
     });
     after = insertAfter(score, staveId, after, event);
   });
-  const last = score.measures.findLast((measure) => (measure.events[staveId] || []).length > 0);
+  let last = null;
+  for (let index = score.measures.length - 1; index >= 0; index -= 1) {
+    const measure = score.measures[index];
+    if ((measure.events[staveId] || []).length > 0) {
+      last = measure;
+      break;
+    }
+  }
   if (last) last.endBar = "final";
   while (score.measures.length > 1) {
     const tail = score.measures[score.measures.length - 1];
@@ -801,7 +808,8 @@ export function createExample() {
 }
 
 export function cloneScore(score) {
-  return structuredClone(score);
+  if (typeof structuredClone === "function") return structuredClone(score);
+  return JSON.parse(JSON.stringify(score));
 }
 
 const ABC_STEP = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };

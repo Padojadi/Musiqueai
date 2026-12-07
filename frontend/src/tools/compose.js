@@ -1,7 +1,7 @@
 /** Chansons écrites dans le format de partition de Lutrin. */
 
 import { pitchFromMidi } from "../sing.js";
-import { blankMeasure, createScore, makeEvent } from "../score.js";
+import { blankMeasure, cloneScore, createScore, makeEvent } from "../score.js";
 import { measureUnits, midiOf } from "../theory.js";
 
 const PC = {
@@ -318,7 +318,7 @@ function held(meter) {
 }
 
 export function arrangeScore(score) {
-  const copy = structuredClone(score);
+  const copy = cloneScore(score);
   const key = copy.keySignature || "C";
   const meter = copy.timeSignature || "4/4";
   const specs = [
@@ -358,7 +358,7 @@ export function arrangeScore(score) {
 }
 
 export function extendScore(score) {
-  const copy = structuredClone(score);
+  const copy = cloneScore(score);
   const meter = copy.timeSignature || "4/4";
   const key = copy.keySignature || "C";
   const lead = copy.staves[0];
@@ -380,7 +380,7 @@ export function extendScore(score) {
 }
 
 export function simplifyScore(score) {
-  const copy = structuredClone(score);
+  const copy = cloneScore(score);
   for (const measure of copy.measures) {
     for (const stave of copy.staves) {
       const events = measure.events[stave.id] || [];

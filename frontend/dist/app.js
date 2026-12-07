@@ -1965,7 +1965,14 @@
       });
       after = insertAfter(score2, staveId2, after, event);
     });
-    const last = score2.measures.findLast((measure) => (measure.events[staveId2] || []).length > 0);
+    let last = null;
+    for (let index = score2.measures.length - 1; index >= 0; index -= 1) {
+      const measure = score2.measures[index];
+      if ((measure.events[staveId2] || []).length > 0) {
+        last = measure;
+        break;
+      }
+    }
     if (last) last.endBar = "final";
     while (score2.measures.length > 1) {
       const tail = score2.measures[score2.measures.length - 1];
@@ -1976,7 +1983,8 @@
     return score2;
   }
   function cloneScore(score2) {
-    return structuredClone(score2);
+    if (typeof structuredClone === "function") return structuredClone(score2);
+    return JSON.parse(JSON.stringify(score2));
   }
   var ABC_STEP = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
   var ABC_MULTIPLIER = { w: 4, h: 2, q: 1, 8: 0.5, 16: 0.25, 32: 0.125, 64: 0.0625, 128: 0.03125 };
@@ -33610,6 +33618,12 @@ ${xml}
     drawHeading(context, score2, width);
     const svg = host.querySelector("svg");
     if (svg) {
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+      svg.setAttribute("width", String(width));
+      svg.setAttribute("height", String(height));
+      svg.style.width = `${width}px`;
+      svg.style.height = `${height}px`;
       svg.setAttribute("role", "img");
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
@@ -34578,14 +34592,24 @@ ${xml}
     draw();
     statusEl.textContent = count > 1 ? `${count} mesures ins\xE9r\xE9es.` : "Mesure ins\xE9r\xE9e.";
   }
+  function scorePoint(svg, clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    const box = svg.viewBox?.baseVal;
+    const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+    const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+    return {
+      x: (clientX - rect.left) * (rect.width ? width / rect.width : 1),
+      y: (clientY - rect.top) * (rect.height ? height / rect.height : 1)
+    };
+  }
   function onContextMenu(event) {
     if (!score || !allows("ecrire")) return;
     event.preventDefault();
     const svg = scoreEl.querySelector("svg");
     menuMeasure = cursor.measureIndex;
     if (svg) {
-      const rect = svg.getBoundingClientRect();
-      const hit = hitAt(hits, event.clientX - rect.left, event.clientY - rect.top);
+      const point = scorePoint(svg, event.clientX, event.clientY);
+      const hit = hitAt(hits, point.x, point.y);
       if (hit?.kind === "note") {
         follow(hit.id);
         menuMeasure = hit.measureIndex;
@@ -34593,7 +34617,7 @@ ${xml}
       } else if (hit) {
         staveId = hit.staveId;
         menuMeasure = hit.measureIndex;
-        const index = hit.slots.findIndex((slot) => slot.x > event.clientX - rect.left);
+        const index = hit.slots.findIndex((slot) => slot.x > point.x);
         cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
         selectedId = null;
         selection = null;
@@ -34788,9 +34812,9 @@ ${xml}
       lyricEl.select();
       return;
     }
-    const rect = svg.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const point = scorePoint(svg, event.clientX, event.clientY);
+    const x = point.x;
+    const y = point.y;
     const marked = event.target?.closest?.("[data-note-id]");
     const pitchIndex = pitchIndexAt(event.clientX, event.clientY, event.target);
     const markedHit = marked ? hits.find((item) => item.kind === "note" && item.id === marked.getAttribute("data-note-id")) : null;
@@ -35590,8 +35614,7 @@ ${xml}
   function pointerPoint(event) {
     const svg = scoreEl.querySelector("svg");
     if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return scorePoint(svg, event.clientX, event.clientY);
   }
   function indexFromHit(hit, x) {
     const notes = staveNotes(score, hit.staveId);
