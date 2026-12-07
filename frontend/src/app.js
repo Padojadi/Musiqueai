@@ -391,11 +391,13 @@ function paintSongs() {
   }
 }
 
+let accountSync = Promise.resolve();
+
 function boot() {
   const scores = loadLibrary();
   openScore(scores[0] || createScore());
   takeInbox();
-  restoreAccount();
+  accountSync = restoreAccount();
 }
 
 function snapshotSession() {
@@ -517,6 +519,10 @@ function draw() {
   paintPiano();
   markButtons();
   if (!pinnedStatus) statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+  const caret = scoreEl.querySelector("[data-caret]");
+  if (!caret) return;
+  const box = caret.getBoundingClientRect();
+  if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
 }
 
 function passageLabel() {
@@ -2080,6 +2086,16 @@ function remember() {
   else scores.unshift(next);
   saveLibrary(scores.slice(0, 30));
   paintSongs();
+  queueAccountSave();
+}
+
+let accountTimer = 0;
+
+function queueAccountSave() {
+  window.clearTimeout(accountTimer);
+  accountTimer = window.setTimeout(() => {
+    accountSync.then(() => uploadAccount(false)).catch(() => {});
+  }, 700);
 }
 
 function loadLibrary() {
@@ -2103,13 +2119,18 @@ function worthKeeping(item) {
 }
 
 async function saveAccount() {
+  await accountSync;
   if (score) remember();
+  await uploadAccount(true);
+}
+
+async function uploadAccount(announce) {
   const scores = loadLibrary().filter(worthKeeping).slice(0, 30);
   if (!scores.length) {
-    pinStatus("Rien à sauvegarder pour l'instant.");
+    if (announce) pinStatus("Rien à sauvegarder pour l'instant.");
     return;
   }
-  pinStatus("Sauvegarde…");
+  if (announce) pinStatus("Sauvegarde…");
   try {
     const response = await fetch("/api/scores", {
       method: "PUT",
@@ -2119,13 +2140,14 @@ async function saveAccount() {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      pinStatus(payload.error || "Sauvegarde impossible.");
+      if (announce) pinStatus(payload.error || "Sauvegarde impossible.");
       return;
     }
+    if (!announce) return;
     const count = payload.saved || scores.length;
     pinStatus(`${count} partition${count > 1 ? "s" : ""} sauvegardée${count > 1 ? "s" : ""} sur votre compte. Elles suivent votre connexion, même sur un autre ordinateur.`);
   } catch {
-    pinStatus("Sauvegarde impossible.");
+    if (announce) pinStatus("Sauvegarde impossible.");
   }
 }
 

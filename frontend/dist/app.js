@@ -34174,11 +34174,12 @@ ${xml}
       songsEl.appendChild(tab);
     }
   }
+  var accountSync = Promise.resolve();
   function boot() {
     const scores = loadLibrary();
     openScore(scores[0] || createScore());
     takeInbox();
-    restoreAccount();
+    accountSync = restoreAccount();
   }
   function snapshotSession() {
     if (!score) return;
@@ -34295,6 +34296,10 @@ ${xml}
     paintPiano();
     markButtons();
     if (!pinnedStatus) statusEl.textContent = hearing ? "\u25CF" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+    const caret = scoreEl.querySelector("[data-caret]");
+    if (!caret) return;
+    const box = caret.getBoundingClientRect();
+    if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
   }
   function passageLabel() {
     const span = measureSpan();
@@ -35857,6 +35862,15 @@ ${xml}
     else scores.unshift(next);
     saveLibrary(scores.slice(0, 30));
     paintSongs();
+    queueAccountSave();
+  }
+  var accountTimer = 0;
+  function queueAccountSave() {
+    window.clearTimeout(accountTimer);
+    accountTimer = window.setTimeout(() => {
+      accountSync.then(() => uploadAccount(false)).catch(() => {
+      });
+    }, 700);
   }
   function loadLibrary() {
     try {
@@ -35876,13 +35890,17 @@ ${xml}
     return Boolean(title) && title !== "Nouvelle chanson";
   }
   async function saveAccount() {
+    await accountSync;
     if (score) remember();
+    await uploadAccount(true);
+  }
+  async function uploadAccount(announce) {
     const scores = loadLibrary().filter(worthKeeping).slice(0, 30);
     if (!scores.length) {
-      pinStatus("Rien \xE0 sauvegarder pour l'instant.");
+      if (announce) pinStatus("Rien \xE0 sauvegarder pour l'instant.");
       return;
     }
-    pinStatus("Sauvegarde\u2026");
+    if (announce) pinStatus("Sauvegarde\u2026");
     try {
       const response = await fetch("/api/scores", {
         method: "PUT",
@@ -35892,13 +35910,14 @@ ${xml}
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        pinStatus(payload.error || "Sauvegarde impossible.");
+        if (announce) pinStatus(payload.error || "Sauvegarde impossible.");
         return;
       }
+      if (!announce) return;
       const count = payload.saved || scores.length;
       pinStatus(`${count} partition${count > 1 ? "s" : ""} sauvegard\xE9e${count > 1 ? "s" : ""} sur votre compte. Elles suivent votre connexion, m\xEAme sur un autre ordinateur.`);
     } catch {
-      pinStatus("Sauvegarde impossible.");
+      if (announce) pinStatus("Sauvegarde impossible.");
     }
   }
   async function openSaved() {
