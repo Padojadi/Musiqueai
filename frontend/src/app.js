@@ -72,7 +72,6 @@ import {
 const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
-let soundTimer = 0;
 let pinnedStatus = "";
 player.volume = 0.9;
 
@@ -2062,13 +2061,6 @@ function restoreCursor() {
   draw();
 }
 
-function scheduleSound() {
-  window.clearTimeout(soundTimer);
-  soundTimer = window.setTimeout(() => {
-    if (score) player.warm(score);
-  }, 200);
-}
-
 function remember() {
   score.updated = Date.now();
   const scores = loadLibrary();
@@ -2078,7 +2070,6 @@ function remember() {
   else scores.unshift(next);
   saveLibrary(scores.slice(0, 30));
   paintSongs();
-  scheduleSound();
 }
 
 function loadLibrary() {

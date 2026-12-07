@@ -364,8 +364,9 @@ function scheduleOrnament(ctx, dest, item, when, seconds, freq, peak, instrument
   tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
 }
 
-// Au-delà de six minutes, on ne fabrique pas le fichier : un rendu d'un quart d'heure figeait la page.
-export const OFFLINE_LIMIT = 360;
+// Un chant rendu hors ligne à chaque rafraîchissement figeait Firefox pendant de longues minutes.
+// On ne fabrique plus ce fichier tout seul : la lecture part du flux direct.
+export const OFFLINE_LIMIT = 15;
 
 export function offlineSeconds(total) {
   if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
@@ -604,19 +605,6 @@ export class Performance {
     this.queueSchedule(fromSeconds + slice, generation);
     this.armEnd();
     this.tick();
-    const adopt = (buffer) => {
-      if (!buffer || this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
-      const url = this.keepWarm(stamp, buffer);
-      const heard = Math.max(0, (this.context?.currentTime || 0) - this.origin - fromSeconds);
-      this.useFile(url, fromSeconds, heard, generation).catch(() => {});
-    };
-    const ready = this.warmPromise && this.warmTask === stamp ? this.warmPromise : null;
-    if (ready) ready.then(adopt);
-    else window.setTimeout(() => {
-      if (this.generation !== generation || this.mode === "file") return;
-      this.warm(score);
-      if (this.warmPromise && this.warmTask === stamp) this.warmPromise.then(adopt);
-    }, 40);
   }
 
   playbackState() {
