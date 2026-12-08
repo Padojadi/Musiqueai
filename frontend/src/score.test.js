@@ -24,6 +24,7 @@ import {
   insertionAfter,
   pastePassage,
   makeEvent,
+  mergeScores,
   neighborNote,
   nextLyricLine,
   pasteLyricLine,
@@ -407,6 +408,23 @@ test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
   assert.equal(shorter.measures[0].events[shorter.staves[0].id][0].lyric, "Au");
   assert.match(exportMusicXml(score), /<lyric number="2"><text>Au<\/text><\/lyric>/);
   assert.equal(nextLyricLine(score, upper, 1), 3);
+});
+
+test("la copie la plus récente d'une partition l'emporte", () => {
+  const older = createScore();
+  older.id = "chant";
+  older.title = "Ancien";
+  older.updated = 10;
+  const newer = createScore();
+  newer.id = "chant";
+  newer.title = "Nouveau";
+  newer.updated = 20;
+  const other = createScore();
+  other.id = "autre";
+  other.title = "Autre";
+  other.updated = 15;
+  const merged = mergeScores([older, other], [newer]);
+  assert.deepEqual(merged.map((item) => item.title), ["Nouveau", "Autre"]);
 });
 
 test("des mesures s'insèrent à l'endroit demandé", () => {

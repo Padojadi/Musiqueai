@@ -73,5 +73,35 @@ test("la page et l'éditeur exigent le cookie", async () => {
   assert.match(await editor.text(), /Écrire une partition/);
   const check = await fetch(`${base}/auth/check`, { headers: { Cookie: session } });
   assert.equal(check.status, 204);
+  const lockedScores = await fetch(`${base}/api/scores`);
+  assert.equal(lockedScores.status, 401);
+  const saved = await fetch(`${base}/api/scores`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: session },
+    body: JSON.stringify({
+      scores: [{ id: "chant-1", title: "Chant du soir", staves: [{ id: "s1", name: "Mélodie" }], measures: [], updated: 5 }],
+    }),
+  });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).saved, 1);
+  const list = await fetch(`${base}/api/scores`, { headers: { Cookie: session } });
+  assert.equal((await list.json()).scores[0].title, "Chant du soir");
+  const one = await fetch(`${base}/api/scores/chant-1`, { headers: { Cookie: session } });
+  assert.equal((await one.json()).score.title, "Chant du soir");
+  const created = await fetch(`${base}/api/users`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: session },
+    body: JSON.stringify({ username: "lea", name: "Léa", password: "chanteuse", groupIds: ["musiciens"] }),
+  });
+  assert.equal(created.status, 200);
+  const lea = await fetch(`${base}/api/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "lea", password: "chanteuse" }),
+  });
+  const leaCookie = lea.headers.get("set-cookie").split(";")[0];
+  const hidden = await fetch(`${base}/api/scores/chant-1`, { headers: { Cookie: leaCookie } });
+  assert.equal(hidden.status, 404);
+  assert.equal((await (await fetch(`${base}/api/scores`, { headers: { Cookie: leaCookie } })).json()).scores.length, 0);
   server.close();
 });

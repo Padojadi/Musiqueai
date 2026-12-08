@@ -2,12 +2,14 @@ import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { createStore } from "./accounts.js";
+import { createLibrary } from "./scores.js";
 
 const HOST = process.env.LUTRIN_HOST || "127.0.0.1";
 const PORT = Number(process.env.LUTRIN_PORT || 8791);
 const failures = new Map();
 
 let store;
+let library;
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -20,6 +22,7 @@ const TYPES = {
 export function start(port = PORT) {
   const data = process.env.LUTRIN_DATA || "/var/lib/lutrin";
   store = createStore(data, { adminPassword: process.env.LUTRIN_ADMIN_PASSWORD });
+  library = createLibrary(data);
   const server = createServer((req, res) => {
     handle(req, res).catch((error) => {
       console.error(error);
@@ -48,8 +51,31 @@ async function handle(req, res) {
   const groupId = path.match(/^\/api\/groups\/([^/]+)$/);
   if (groupId && req.method === "PATCH") return privileged(res, user, ["groupes"], async () => sendResult(res, store.updateGroup(decodeURIComponent(groupId[1]), await body(req))));
   if (groupId && req.method === "DELETE") return privileged(res, user, ["groupes"], () => sendResult(res, store.deleteGroup(decodeURIComponent(groupId[1]))));
+  if (path === "/api/scores" || path.startsWith("/api/scores/")) return scores(req, res, user, path);
   if (req.method === "GET" && process.env.LUTRIN_STATIC) return serveStatic(req, res, path);
   send(res, 404, { error: "Introuvable." });
+}
+
+async function scores(req, res, user, path) {
+  if (!user) return send(res, 401, { error: "Connexion requise." });
+  const one = path.match(/^\/api\/scores\/([^/]+)$/);
+  if (req.method === "GET" && path === "/api/scores") return send(res, 200, { scores: library.list(user.id) });
+  if (one && req.method === "GET") {
+    const score = library.read(user.id, decodeURIComponent(one[1]));
+    if (!score) return send(res, 404, { error: "Partition introuvable." });
+    return send(res, 200, { score });
+  }
+  if (req.method === "PUT" && path === "/api/scores") {
+    let input;
+    try {
+      input = await body(req, 900_000);
+    } catch (error) {
+      if (error.status === 413) return send(res, 413, { error: "Partition trop volumineuse." });
+      throw error;
+    }
+    return sendResult(res, library.save(user.id, input.scores));
+  }
+  return send(res, 404, { error: "Introuvable." });
 }
 
 function privileged(res, user, modules, action) {
@@ -151,14 +177,16 @@ function sameOrigin(req) {
   }
 }
 
-function body(req) {
+function body(req, limit = 32_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 32_000) {
-        reject(new Error("corps trop grand"));
+      if (size > limit) {
+        const error = new Error("corps trop grand");
+        error.status = 413;
+        reject(error);
         req.destroy();
         return;
       }
