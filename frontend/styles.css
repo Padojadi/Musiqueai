@@ -109,6 +109,7 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 #stave, #part { max-width: 148px; }
 #instrument { max-width: 190px; }
 #lyric, #chord { width: 140px; }
+#lyric-line { max-width: 132px; }
 #volume { width: 88px; }
 
 .more { margin: 0 22px 4px; }

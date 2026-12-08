@@ -108,3 +108,21 @@ test("deux portées MusicXML restent deux portées", () => {
   assert.equal(score.measures[0].events[score.staves[0].id][0].lyric, "do");
   assert.equal(score.measures[0].events[score.staves[1].id][0].pitches[0].octave, 3);
 });
+
+test("plusieurs lignes de paroles MusicXML restent séparées", () => {
+  const xml = `<?xml version="1.0"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Mélodie</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+    <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type>
+      <lyric number="1"><text>Au</text></lyric>
+      <lyric number="2"><text>Dans</text></lyric>
+    </note>
+  </measure></part>
+</score-partwise>`;
+  const score = importMusicXml(xml);
+  const event = score.measures[0].events[score.staves[0].id][0];
+  assert.equal(event.lyric, "Au");
+  assert.deepEqual(event.verses, ["Dans"]);
+});

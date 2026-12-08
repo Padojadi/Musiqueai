@@ -290,15 +290,16 @@ export function renderScore(container, score, options = {}) {
 
   const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
-  const sung = score.showLyrics || score.staves.some((stave) => (
-    score.measures.some((measure) => (measure.events[stave.id] || []).some((event) => event.lyric))
-  ));
-  const staveGap = sung ? 200 : 112;
+  const look = lyricLook(score);
+  const depth = lyricDepthOf(score);
+  const extraLines = Math.max(0, depth - 1);
+  const sung = depth > 0;
+  const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const systemHeight = 70 + score.staves.length * staveGap;
   const heading = 72;
-  const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28));
+  const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -478,11 +479,16 @@ export function renderScore(container, score, options = {}) {
     for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
       drawContinuousStaff(context, system[staveIndex]);
       const model = score.staves[staveIndex];
-      const hasLyric = slice.some((item) => (item.events[model.id] || []).some((event) => event.lyric));
-      if (score.showLyrics || hasLyric) {
-        const y = lyricLineY(system, staveIndex, systemHeight, staveGap);
-        drawLyricBaseline(context, system[staveIndex], y);
-        for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, lyricLook(score));
+      const events = slice.flatMap((item) => item.events[model.id] || []);
+      const lines = Math.max(
+        score.showLyrics || events.some(hasLyricText) ? 1 : 0,
+        lyricLinesOf(events),
+        score.showLyrics ? Number(score.lyricLine) || 1 : 0,
+      );
+      for (let lyricLine = 1; lyricLine <= lines; lyricLine += 1) {
+        const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
+        drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score.lyricLine || 1));
+        for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
   }
@@ -534,29 +540,57 @@ function lyricLineY(system, staveIndex, systemHeight, staveGap) {
   return (bottom + nextTop) / 2;
 }
 
-function drawLyricBaseline(context, staves, y) {
+function hasLyricText(event) {
+  return Boolean(event.lyric) || (event.verses || []).some(Boolean);
+}
+
+function lyricLinesOf(events) {
+  let count = 0;
+  for (const event of events) {
+    if (event.lyric) count = Math.max(count, 1);
+    (event.verses || []).forEach((text, index) => {
+      if (text) count = Math.max(count, index + 2);
+    });
+  }
+  return count;
+}
+
+function lyricDepthOf(score) {
+  let depth = Math.max(score.showLyrics ? 1 : 0, Number(score.lyricLine) || 0);
+  for (const stave of score.staves) {
+    for (const measure of score.measures) {
+      depth = Math.max(depth, lyricLinesOf(measure.events[stave.id] || []));
+    }
+  }
+  return depth;
+}
+
+function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
   if (!staves.length) return;
   const first = staves[0];
   const last = staves[staves.length - 1];
   const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  line.setAttribute("data-lyric-line", "1");
+  line.setAttribute("data-lyric-line", String(lyricLine));
   line.setAttribute("x1", String(first.getX()));
   line.setAttribute("x2", String(last.getX() + last.getWidth()));
   line.setAttribute("y1", String(y));
   line.setAttribute("y2", String(y));
-  line.setAttribute("stroke", "#c4b6a4");
+  line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
   line.setAttribute("stroke-width", "1");
   context.svg.appendChild(line);
 }
 
-function drawLyricTexts(context, events, notes, y, look) {
+function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
   const svg = context.svg;
   for (const event of events) {
-    if (!event.lyric) continue;
+    const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
+    if (!value) continue;
     const note = notes.get(event.id);
     if (!note) continue;
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    text.setAttribute("data-lyric", "1");
+    text.setAttribute("data-lyric", String(lyricLine));
+    text.setAttribute("data-lyric-row", String(lyricLine));
+    text.setAttribute("data-note-id", event.id);
     text.setAttribute("x", String(note.getAbsoluteX()));
     text.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
     text.setAttribute("text-anchor", "middle");
@@ -566,7 +600,7 @@ function drawLyricTexts(context, events, notes, y, look) {
     text.setAttribute("font-style", look.italic ? "italic" : "normal");
     text.setAttribute("fill", look.color);
     if (look.underline) text.setAttribute("text-decoration", "underline");
-    text.textContent = event.lyric;
+    text.textContent = value;
     svg.appendChild(text);
     if (!look.highlight) continue;
     let box = null;

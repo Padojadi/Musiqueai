@@ -1289,8 +1289,63 @@
       chord: "",
       ...partial,
       pitches: (partial.pitches || []).map((pitch) => ({ ...pitch })),
-      articulations: [...partial.articulations || []]
+      articulations: [...partial.articulations || []],
+      verses: Array.isArray(partial.verses) ? partial.verses.map((line) => String(line || "")) : []
     };
+  }
+  function readLyric(event, line = 1) {
+    const index = Math.max(1, Number(line) || 1) - 1;
+    if (!event) return "";
+    if (index === 0) return event.lyric || "";
+    return event.verses?.[index - 1] || "";
+  }
+  function writeLyric(event, line, text2) {
+    const index = Math.max(1, Number(line) || 1) - 1;
+    const value = text2 == null ? "" : String(text2);
+    if (index === 0) {
+      event.lyric = value;
+      return;
+    }
+    if (!Array.isArray(event.verses)) event.verses = [];
+    while (event.verses.length < index) event.verses.push("");
+    event.verses[index - 1] = value;
+  }
+  function voiceEvents(score2, staveId2, voice = 1) {
+    const notes = [];
+    score2.measures.forEach((measure) => {
+      (measure.events[staveId2] || []).forEach((event) => {
+        if (event.rest || (event.voice || 1) !== voice) return;
+        notes.push(event);
+      });
+    });
+    return notes;
+  }
+  function copyLyricLine(score2, staveId2, voice, line, indexes = null) {
+    return voiceEvents(score2, staveId2, voice).flatMap((event, index) => {
+      if (indexes && !indexes.has(index)) return [];
+      return [{ index, text: readLyric(event, line) }];
+    });
+  }
+  function pasteLyricLine(score2, staveId2, voice, line, syllables) {
+    const notes = voiceEvents(score2, staveId2, voice);
+    let written = 0;
+    for (const item of syllables || []) {
+      const event = notes[item.index];
+      if (!event) continue;
+      writeLyric(event, line, item.text);
+      written += 1;
+    }
+    return written;
+  }
+  function nextLyricLine(score2, staveId2, voice) {
+    let used = 0;
+    for (const event of voiceEvents(score2, staveId2, voice)) {
+      if (event.lyric) used = Math.max(used, 1);
+      (event.verses || []).forEach((text2, index) => {
+        if (text2) used = Math.max(used, index + 2);
+      });
+    }
+    return used + 1;
   }
   function blankMeasure(score2) {
     const events = {};
@@ -2018,7 +2073,7 @@
           const tuplet2 = Boolean(event.tupletGroup && complete.has(event.tupletGroup));
           const duration = Math.round(eventUnits(event, tuplet2) / 96 * divisions);
           const dot = event.dots ? "<dot/>".repeat(Math.min(event.dots, 2)) : "";
-          const lyric = event.lyric ? `<lyric number="1"><text>${escapeXml(event.lyric)}</text></lyric>` : "";
+          const lyric = [event.lyric, ...event.verses || []].map((text2, lyricIndex) => text2 ? `<lyric number="${lyricIndex + 1}"><text>${escapeXml(text2)}</text></lyric>` : "").join("");
           const staff = score2.staves.length > 1 ? `<staff>${staveIndex + 1}</staff>` : "";
           const backup = staveIndex > 0 && eventIndex === 0 ? `<backup><duration>${divisions * Number(beats) * (4 / Number(beatType))}</duration></backup>` : "";
           const heads = event.rest ? ["<rest/>"] : event.pitches.map((pitch, pitchIndex) => {
@@ -2281,10 +2336,18 @@
     const notations = first(note, "notations");
     return Boolean(notations && all(notations, "tied").some((tie) => tie.attrs.type === "start"));
   }
-  function lyricText(note) {
-    const lyric = first(note, "lyric");
-    if (!lyric) return "";
-    return childText(lyric, "text") || textOf(lyric);
+  function lyricParts(note) {
+    const lines = [];
+    for (const lyric of all(note, "lyric")) {
+      const number = Number(lyric.attrs.number || lines.length + 1);
+      const text2 = childText(lyric, "text") || textOf(lyric);
+      if (!text2) continue;
+      lines[Math.max(0, number - 1)] = text2;
+    }
+    return {
+      lyric: lines[0] || "",
+      verses: lines.slice(1).map((line) => line || "")
+    };
   }
   function importMusicXml(source) {
     const root = asPartwise(parseXml(source));
@@ -2392,15 +2455,16 @@
             if (previous && pitch) previous.pitches.push({ step, octave, accidental });
             continue;
           }
-          const lyric = lyricText(child);
-          if (lyric) sungPart = true;
+          const parts2 = lyricParts(child);
+          if (parts2.lyric || parts2.verses.some(Boolean)) sungPart = true;
           column.push({
             staveId: staveId2,
             start: cursor2,
             rest,
             pitches: rest ? [] : [{ step, octave, accidental }],
             ...shaped,
-            lyric,
+            lyric: parts2.lyric,
+            verses: parts2.verses,
             tie: tieStarts(child),
             dynamic,
             voice: Number(childText(child, "voice") || 1) > 1 ? 2 : 1
@@ -2471,13 +2535,14 @@
             const rest = fitDuration(item.start - clock);
             measure.events[staveId2].push(makeEvent({ rest: true, pitches: [], duration: rest.duration, dots: rest.dots }));
           }
-          if (item.lyric) sung = true;
+          if (item.lyric || (item.verses || []).some(Boolean)) sung = true;
           measure.events[staveId2].push(makeEvent({
             rest: item.rest,
             pitches: item.pitches,
             duration: item.duration,
             dots: item.dots,
             lyric: item.lyric,
+            verses: item.verses,
             tie: item.tie,
             dynamic: item.dynamic,
             ...item.voice === 2 ? { voice: 2 } : {}
@@ -33075,13 +33140,16 @@ ${xml}
     container.appendChild(host);
     const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
-    const sung = score2.showLyrics || score2.staves.some((stave) => score2.measures.some((measure) => (measure.events[stave.id] || []).some((event) => event.lyric)));
-    const staveGap = sung ? 200 : 112;
+    const look = lyricLook(score2);
+    const depth = lyricDepthOf(score2);
+    const extraLines = Math.max(0, depth - 1);
+    const sung = depth > 0;
+    const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const systemHeight = 70 + score2.staves.length * staveGap;
     const heading = 72;
-    const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28));
+    const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -33253,11 +33321,16 @@ ${xml}
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
         drawContinuousStaff(context, system[staveIndex]);
         const model = score2.staves[staveIndex];
-        const hasLyric = slice.some((item) => (item.events[model.id] || []).some((event) => event.lyric));
-        if (score2.showLyrics || hasLyric) {
-          const y = lyricLineY(system, staveIndex, systemHeight, staveGap);
-          drawLyricBaseline(context, system[staveIndex], y);
-          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, lyricLook(score2));
+        const events = slice.flatMap((item) => item.events[model.id] || []);
+        const lines2 = Math.max(
+          score2.showLyrics || events.some(hasLyricText) ? 1 : 0,
+          lyricLinesOf(events),
+          score2.showLyrics ? Number(score2.lyricLine) || 1 : 0
+        );
+        for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
+          const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
+          drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
+          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
     }
@@ -33302,28 +33375,53 @@ ${xml}
     const nextTop = staveIndex + 1 < system.length ? system[staveIndex + 1][0].getYForLine(0) : stave.getY() + (systemHeight + 28 - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
     return (bottom + nextTop) / 2;
   }
-  function drawLyricBaseline(context, staves, y) {
+  function hasLyricText(event) {
+    return Boolean(event.lyric) || (event.verses || []).some(Boolean);
+  }
+  function lyricLinesOf(events) {
+    let count = 0;
+    for (const event of events) {
+      if (event.lyric) count = Math.max(count, 1);
+      (event.verses || []).forEach((text2, index) => {
+        if (text2) count = Math.max(count, index + 2);
+      });
+    }
+    return count;
+  }
+  function lyricDepthOf(score2) {
+    let depth = Math.max(score2.showLyrics ? 1 : 0, Number(score2.lyricLine) || 0);
+    for (const stave of score2.staves) {
+      for (const measure of score2.measures) {
+        depth = Math.max(depth, lyricLinesOf(measure.events[stave.id] || []));
+      }
+    }
+    return depth;
+  }
+  function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
     if (!staves.length) return;
     const first2 = staves[0];
     const last = staves[staves.length - 1];
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("data-lyric-line", "1");
+    line.setAttribute("data-lyric-line", String(lyricLine));
     line.setAttribute("x1", String(first2.getX()));
     line.setAttribute("x2", String(last.getX() + last.getWidth()));
     line.setAttribute("y1", String(y));
     line.setAttribute("y2", String(y));
-    line.setAttribute("stroke", "#c4b6a4");
+    line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
     line.setAttribute("stroke-width", "1");
     context.svg.appendChild(line);
   }
-  function drawLyricTexts(context, events, notes, y, look) {
+  function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
     for (const event of events) {
-      if (!event.lyric) continue;
+      const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
+      if (!value) continue;
       const note = notes.get(event.id);
       if (!note) continue;
       const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      text2.setAttribute("data-lyric", "1");
+      text2.setAttribute("data-lyric", String(lyricLine));
+      text2.setAttribute("data-lyric-row", String(lyricLine));
+      text2.setAttribute("data-note-id", event.id);
       text2.setAttribute("x", String(note.getAbsoluteX()));
       text2.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
       text2.setAttribute("text-anchor", "middle");
@@ -33333,7 +33431,7 @@ ${xml}
       text2.setAttribute("font-style", look.italic ? "italic" : "normal");
       text2.setAttribute("fill", look.color);
       if (look.underline) text2.setAttribute("text-decoration", "underline");
-      text2.textContent = event.lyric;
+      text2.textContent = value;
       svg.appendChild(text2);
       if (!look.highlight) continue;
       let box = null;
@@ -33470,6 +33568,7 @@ ${xml}
   var staveEl = document.querySelector("#stave");
   var dynamicEl = document.querySelector("#dynamic");
   var lyricEl = document.querySelector("#lyric");
+  var lyricLineEl = document.querySelector("#lyric-line");
   var lyricFontEl = document.querySelector("#lyric-font");
   var lyricStyleEl = document.querySelector("#lyric-style");
   var lyricFamilyEl = document.querySelector("#lyric-family");
@@ -33667,7 +33766,24 @@ ${xml}
   });
   lyricEl.addEventListener("input", () => {
     if (!ensureLyricNote()) return;
-    patchSelected("lyric", lyricEl.value);
+    const place = selected();
+    if (!place) return;
+    writeLyric(place.event, activeLyricLine(), lyricEl.value);
+    remember();
+    draw();
+  });
+  lyricLineEl.addEventListener("change", () => {
+    if (!score) return;
+    if (lyricLineEl.value === "new") score.lyricLine = nextLyricLine(score, staveId, currentVoice());
+    else score.lyricLine = Math.max(1, Number(lyricLineEl.value) || 1);
+    score.showLyrics = true;
+    remember();
+    draw();
+    if (ensureLyricNote()) {
+      lyricEl.value = readLyric(selected().event, activeLyricLine());
+      lyricEl.focus();
+      lyricEl.select();
+    }
   });
   lyricEl.addEventListener("keydown", (event) => {
     if (!score?.showLyrics) return;
@@ -33850,7 +33966,8 @@ ${xml}
     }
     staveEl.value = staveId;
     const place = selected();
-    setControl(lyricEl, place?.event.lyric || "");
+    setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
+    paintLyricLines();
     setControl(chordEl, place?.event.chord || "");
   }
   function setControl(element, value) {
@@ -34152,6 +34269,11 @@ ${xml}
         ]
       },
       { label: "Paroles", run: () => document.querySelector("[data-cmd='lyrics']")?.click() },
+      ...allows("paroles") ? [
+        { label: "Copier les paroles", run: () => copyLyrics() },
+        { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
+        { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") }
+      ] : [],
       ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
       { label: "Toutes les port\xE9es", run: () => selectAllStaves() },
       { label: "Copier", run: () => copySelection() },
@@ -34318,6 +34440,8 @@ ${xml}
     }
     if (cmd === "all-staves") return selectAllStaves();
     if (cmd === "copy") return copySelection();
+    if (cmd === "copy-lyrics") return copyLyrics();
+    if (cmd === "paste-lyrics") return pasteLyrics(value);
     if (cmd === "paste") return pasteSelection();
     if (cmd === "delete") return removeSelected();
     if (cmd === "undo") return undo();
@@ -34369,6 +34493,16 @@ ${xml}
     }
     const svg = scoreEl.querySelector("svg");
     if (!svg || !score) return;
+    const syllable = event.target?.closest?.("[data-lyric-row]");
+    if (syllable) {
+      score.lyricLine = Number(syllable.getAttribute("data-lyric-row")) || 1;
+      score.showLyrics = true;
+      follow(syllable.getAttribute("data-note-id"));
+      draw();
+      lyricEl.focus();
+      lyricEl.select();
+      return;
+    }
     const rect = svg.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -34841,7 +34975,7 @@ ${xml}
     if (!next) return;
     follow(next.event.id);
     draw();
-    lyricEl.value = next.event.lyric || "";
+    lyricEl.value = readLyric(next.event, activeLyricLine());
     lyricEl.focus();
     lyricEl.select();
   }
@@ -34859,7 +34993,7 @@ ${xml}
       return;
     }
     commit();
-    next.event.lyric = text2;
+    writeLyric(next.event, activeLyricLine(), text2);
     follow(next.event.id);
     remember();
     draw();
@@ -34941,6 +35075,100 @@ ${xml}
     const notes = selection?.allStaves ? passageNotes() : selectedNotes();
     return new Set(notes.map((note) => note.event.id));
   }
+  function activeLyricLine() {
+    return Math.max(1, Number(score?.lyricLine) || 1);
+  }
+  function currentVoice() {
+    return selected()?.event.voice || 1;
+  }
+  function paintLyricLines() {
+    if (!lyricLineEl || !score) return;
+    const voice = currentVoice();
+    const used = Math.max(activeLyricLine(), nextLyricLine(score, staveId, voice) - 1, 1);
+    const selectedValue = String(activeLyricLine());
+    lyricLineEl.replaceChildren();
+    for (let line = 1; line <= used; line += 1) {
+      const option = document.createElement("option");
+      option.value = String(line);
+      option.textContent = `Ligne ${line}`;
+      lyricLineEl.append(option);
+    }
+    const fresh = document.createElement("option");
+    fresh.value = "new";
+    fresh.textContent = "Nouvelle ligne";
+    lyricLineEl.append(fresh);
+    lyricLineEl.value = selectedValue;
+  }
+  function lyricIndexes() {
+    const notes = voiceEventsOf();
+    const chosen = selectedNotes().filter((note) => (note.event.voice || 1) === currentVoice() && !note.event.rest);
+    if (chosen.length < 2 && !selection) return null;
+    if (!chosen.length) return null;
+    const ids = new Set(chosen.map((note) => note.event.id));
+    const indexes = /* @__PURE__ */ new Set();
+    notes.forEach((event, index) => {
+      if (ids.has(event.id)) indexes.add(index);
+    });
+    return indexes.size ? indexes : null;
+  }
+  function voiceEventsOf(id = staveId, voice = currentVoice()) {
+    const notes = [];
+    score.measures.forEach((measure) => {
+      (measure.events[id] || []).forEach((event) => {
+        if (!event.rest && (event.voice || 1) === voice) notes.push(event);
+      });
+    });
+    return notes;
+  }
+  function copyLyrics() {
+    if (!score || !allows("paroles")) return;
+    const syllables = copyLyricLine(score, staveId, currentVoice(), activeLyricLine(), lyricIndexes());
+    if (!syllables.some((item) => item.text)) {
+      statusEl.textContent = "Aucune parole \xE0 copier sur cette ligne.";
+      return;
+    }
+    clipboard = { kind: "lyrics", voice: currentVoice(), line: activeLyricLine(), syllables };
+    const count = syllables.filter((item) => item.text).length;
+    statusEl.textContent = count > 1 ? `${count} paroles copi\xE9es.` : "Parole copi\xE9e.";
+  }
+  function pasteLyrics(target) {
+    if (!score || !allows("paroles")) return;
+    if (clipboard?.kind !== "lyrics") {
+      statusEl.textContent = "Copiez d'abord les paroles.";
+      return;
+    }
+    const voice = clipboard.voice || 1;
+    if (target === "voices") {
+      const others = score.staves.filter((stave) => stave.id !== staveId);
+      if (!others.length) {
+        statusEl.textContent = "Ajoutez une autre voix pour y coller les paroles.";
+        return;
+      }
+      commit();
+      score.showLyrics = true;
+      let written2 = 0;
+      for (const stave of others) {
+        const destination = voiceEventsOf(stave.id, voice).length ? voice : 1;
+        written2 += pasteLyricLine(score, stave.id, destination, clipboard.line, clipboard.syllables);
+      }
+      remember();
+      draw();
+      statusEl.textContent = !written2 ? "Ces voix n'ont pas encore de notes pour les paroles." : others.length > 1 ? `Paroles coll\xE9es sur ${others.length} autres voix.` : "Paroles coll\xE9es sur l'autre voix.";
+      return;
+    }
+    commit();
+    score.showLyrics = true;
+    const line = target === "line" ? nextLyricLine(score, staveId, voice) : activeLyricLine();
+    const written = pasteLyricLine(score, staveId, voice, line, clipboard.syllables);
+    score.lyricLine = line;
+    remember();
+    draw();
+    if (!written) {
+      statusEl.textContent = "\xC9crivez d'abord les notes, puis collez les paroles.";
+      return;
+    }
+    statusEl.textContent = target === "line" ? `Paroles coll\xE9es sur la ligne ${line} de cette voix.` : `Paroles coll\xE9es sur la ligne ${line}.`;
+  }
   function copySelection() {
     if (selection?.allStaves) {
       const span = measureSpan();
@@ -34974,6 +35202,10 @@ ${xml}
       remember();
       draw();
       statusEl.textContent = placed2.count > 1 ? `${placed2.count} mesures coll\xE9es sur toutes les port\xE9es.` : "Mesure coll\xE9e sur toutes les port\xE9es.";
+      return;
+    }
+    if (clipboard.kind === "lyrics") {
+      pasteLyrics("here");
       return;
     }
     const events = clipboard.kind === "notes" ? clipboard.events : [];
