@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LANGUAGES } from "./languages.js";
-import { activeSingers, placePitch, playedInstrument, pronounce, singerIdFor, vowelOf } from "./voice.js";
+import { activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerIdFor, SINGERS, vowelOf } from "./voice.js";
 
 test("le menu propose les langues, une seule fois chacune", () => {
   const ids = LANGUAGES.map((item) => item.id);
@@ -72,6 +72,18 @@ test("la langue choisie change la prononciation et fait chanter le texte", () =>
   const piano = { id: "p", clef: "treble", instrument: "piano" };
   assert.deepEqual(activeSingers({ staves: [piano], language: "fr", playbackInstrument: "organ" }, piano, { lyric: "la" }), ["melody"]);
   assert.deepEqual(activeSingers({ staves: [piano], language: "wo", singers: ["soprano", "bass"] }, piano, { lyric: "la" }), ["soprano", "bass"]);
+});
+
+test("chaque chanteur a une voix douce, centrée, sans vibrato large", () => {
+  for (const singer of Object.values(SINGERS)) {
+    assert.ok(singer.cents >= 8 && singer.cents <= 18);
+    assert.ok(singer.rate >= 4.4 && singer.rate <= 5.8);
+    assert.ok(singer.tilt >= 4 && singer.tilt <= 8);
+    assert.ok(Math.abs(singer.spread) <= 3);
+    const formants = formantsOf("a", singer);
+    assert.equal(formants.length, 4);
+    assert.ok(formants[0][0] > 400 && formants[0][0] < 1200);
+  }
 });
 
 test("plusieurs chanteurs peuvent chanter la même mélodie", () => {

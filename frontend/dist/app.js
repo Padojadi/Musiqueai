@@ -1404,12 +1404,12 @@
   // src/voice.js
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1.02, 1.04, 1.02], rate: 5.1, cents: 26, portamento: 0.08, spread: 0, low: 57, high: 81 },
-    solo: { label: "Solo", shift: [1.06, 1.1, 1.04], rate: 5.4, cents: 34, portamento: 0.11, spread: 6, low: 60, high: 84 },
-    soprano: { label: "Soprano", shift: [1.12, 1.16, 1.08], rate: 5.3, cents: 22, portamento: 0.07, spread: -7, low: 64, high: 81 },
-    alto: { label: "Alto", shift: [0.96, 0.98, 0.96], rate: 5, cents: 18, portamento: 0.07, spread: 5, low: 53, high: 74 },
-    tenor: { label: "T\xE9nor", shift: [0.82, 0.86, 0.84], rate: 4.8, cents: 20, portamento: 0.08, spread: -5, low: 48, high: 69 },
-    bass: { label: "Basse", shift: [0.7, 0.76, 0.74], rate: 4.4, cents: 16, portamento: 0.09, spread: 4, low: 40, high: 60 }
+    melody: { label: "M\xE9lodie", shift: [1, 1.03, 1.05, 1.04], rate: 5.3, cents: 14, portamento: 0.05, spread: 0, tilt: 6.2, warmth: 1.2, presence: 2.2, low: 57, high: 81 },
+    solo: { label: "Solo", shift: [1.02, 1.06, 1.08, 1.06], rate: 5.5, cents: 16, portamento: 0.055, spread: 0, tilt: 6.6, warmth: 0.8, presence: 2.6, low: 60, high: 84 },
+    soprano: { label: "Soprano", shift: [1.06, 1.1, 1.12, 1.08], rate: 5.6, cents: 13, portamento: 0.045, spread: -2, tilt: 7, warmth: 0, presence: 3, low: 64, high: 81 },
+    alto: { label: "Alto", shift: [0.98, 1, 1.02, 1], rate: 5.1, cents: 12, portamento: 0.05, spread: 2, tilt: 5.6, warmth: 2, presence: 1.6, low: 53, high: 74 },
+    tenor: { label: "T\xE9nor", shift: [0.9, 0.94, 0.96, 0.95], rate: 4.9, cents: 13, portamento: 0.055, spread: -2, tilt: 5.2, warmth: 2.6, presence: 1.4, low: 48, high: 69 },
+    bass: { label: "Basse", shift: [0.84, 0.88, 0.92, 0.94], rate: 4.6, cents: 10, portamento: 0.06, spread: 2, tilt: 4.4, warmth: 3.2, presence: 0.8, low: 40, high: 60 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -4086,14 +4086,15 @@ ${xml}
     ctx.__lutrinNoise = noiseBuffer;
     return noiseBuffer;
   }
-  function glottalWave(ctx) {
-    if (ctx.__lutrinVoice) return ctx.__lutrinVoice;
-    const size = 64;
+  function glottalWave(ctx, tilt = 6) {
+    const key = `__lutrinVoice${tilt}`;
+    if (ctx[key]) return ctx[key];
+    const size = 96;
     const real = new Float32Array(size);
     const imag = new Float32Array(size);
-    for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / 14) / Math.sqrt(n);
-    ctx.__lutrinVoice = ctx.createPeriodicWave(real, imag);
-    return ctx.__lutrinVoice;
+    for (let n = 1; n < size; n += 1) imag[n] = Math.exp(-n / tilt) / n;
+    ctx[key] = ctx.createPeriodicWave(real, imag);
+    return ctx[key];
   }
   function phonePlan(phones, duration) {
     const list = phones.length ? [...phones] : [{ kind: "vowel", vowel: "a" }];
@@ -4132,86 +4133,119 @@ ${xml}
     if (!target || !Number.isFinite(when)) return;
     const master = ctx.createGain();
     master.connect(dest);
-    env(master, when, peak * 0.62, 0.045, 0.98, duration);
+    env(master, when, peak * 0.68, 0.04, 0.96, duration);
     const osc = ctx.createOscillator();
-    osc.setPeriodicWave(glottalWave(ctx));
-    const glide = Math.min(0.16, Math.max(0.05, slurred ? singer.portamento : 0.06));
-    const from = audibleFrequency(ctx, fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.03) || target;
+    osc.setPeriodicWave(glottalWave(ctx, singer.tilt || 6));
+    const glide = Math.min(0.09, Math.max(0.016, slurred ? singer.portamento : 0.026));
+    const from = audibleFrequency(ctx, fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.012) || target;
     osc.frequency.setValueAtTime(from, when);
     osc.frequency.exponentialRampToValueAtTime(target, when + glide);
     osc.detune.setValueAtTime(singer.spread || 0, when);
+    const bright = ctx.createOscillator();
+    bright.setPeriodicWave(glottalWave(ctx, Math.min(12, (singer.tilt || 6) + 4.5)));
+    bright.frequency.setValueAtTime(from, when);
+    bright.frequency.exponentialRampToValueAtTime(target, when + glide);
+    bright.detune.setValueAtTime(singer.spread || 0, when);
     const lfo = ctx.createOscillator();
     const depth = ctx.createGain();
     lfo.frequency.value = singer.rate;
     depth.gain.setValueAtTime(0, when);
-    depth.gain.linearRampToValueAtTime(singer.cents * 0.85, when + Math.min(0.28, duration * 0.45));
+    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.7, Math.max(0.28, duration * 0.62)));
     lfo.connect(depth);
     depth.connect(osc.detune);
+    depth.connect(bright.detune);
     const fundamental = ctx.createOscillator();
     fundamental.type = "sine";
     fundamental.frequency.setValueAtTime(from, when);
     fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
     depth.connect(fundamental.detune);
     const fundamentalGain = ctx.createGain();
-    setAt(fundamentalGain.gain, 0.28, when);
+    setAt(fundamentalGain.gain, 0.42, when);
     fundamental.connect(fundamentalGain);
     fundamentalGain.connect(master);
-    const body = ctx.createBiquadFilter();
-    body.type = "lowpass";
-    body.frequency.value = 3800;
-    body.Q.value = 0.4;
-    osc.connect(body);
-    let tail = body;
-    const peaks = [0, 1, 2].map(() => {
-      const peak2 = ctx.createBiquadFilter();
-      peak2.type = "peaking";
-      peak2.frequency.value = 800;
-      peak2.Q.value = 1.3;
-      peak2.gain.value = 1;
-      tail.connect(peak2);
-      tail = peak2;
-      return peak2;
+    const formants = ctx.createGain();
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = "lowpass";
+    warmth.frequency.value = 1500;
+    warmth.Q.value = 0.45;
+    const warmthGain = ctx.createGain();
+    warmthGain.gain.value = 0.26;
+    osc.connect(warmth);
+    warmth.connect(warmthGain);
+    warmthGain.connect(formants);
+    const shine = ctx.createGain();
+    shine.gain.value = 0.62;
+    bright.connect(shine);
+    const peaks = [1, 0.72, 0.42, 0.2].map((mix, index) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 700;
+      filter.Q.value = 6;
+      const gain = ctx.createGain();
+      gain.gain.value = mix;
+      (index === 0 ? osc : shine).connect(filter);
+      filter.connect(gain);
+      gain.connect(formants);
+      return { filter, gain, mix };
     });
+    const presence = ctx.createBiquadFilter();
+    presence.type = "peaking";
+    presence.frequency.value = 2900;
+    presence.Q.value = 0.65;
+    presence.gain.value = singer.presence || 0;
+    const chest = ctx.createBiquadFilter();
+    chest.type = "lowshelf";
+    chest.frequency.value = 240;
+    chest.gain.value = singer.warmth || 0;
+    const air = ctx.createBiquadFilter();
+    air.type = "highshelf";
+    air.frequency.value = 4800;
+    air.gain.value = Math.max(0, (singer.presence || 0) * 0.45);
+    formants.connect(presence);
+    presence.connect(chest);
+    chest.connect(air);
     const throat = ctx.createGain();
-    tail.connect(throat);
+    air.connect(throat);
     throat.connect(master);
     const noise2 = ctx.createBufferSource();
     noise2.buffer = breathNoise(ctx);
     noise2.loop = true;
     const noiseFilter = ctx.createBiquadFilter();
     noiseFilter.type = "bandpass";
-    noiseFilter.Q.value = 0.8;
+    noiseFilter.Q.value = 0.7;
     const noiseGain = ctx.createGain();
-    setAt(noiseGain.gain, 1e-4, when);
+    setAt(noiseGain.gain, 0.035, when);
     noise2.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
     noiseGain.connect(master);
-    setAt(throat.gain, 0.7, when);
+    setAt(throat.gain, 0.82, when);
     for (const step of phonePlan(pronounce(lyric, language), duration)) {
       const start = when + step.at;
       const phone2 = step.phone;
       const vowel = phone2.vowel || (phone2.kind === "nasal" || phone2.kind === "uvular" ? "an" : "a");
-      const formants = formantsOf(vowel, singer);
+      const bands = formantsOf(vowel, singer);
       const voice = voicedPhone(phone2);
       const rough = phone2.kind === "uvular" || phone2.id === "r";
-      setAt(throat.gain, voice ? 0.72 : 0.06, start);
-      setAt(fundamentalGain.gain, voice ? 0.28 : 0.03, start);
-      peaks.forEach((filter, index) => {
-        const row = formants[index] || formants[0];
-        setAt(filter.frequency, Math.max(90, row[0]), start);
-        setAt(filter.Q, Math.min(10, Math.max(3, (row[1] || 6) * 0.7)), start);
-        setAt(filter.gain, 5 + (row[2] || 0.4) * 12, start);
+      setAt(throat.gain, voice ? 0.9 : 0.08, start);
+      setAt(fundamentalGain.gain, voice ? 0.46 : 0.04, start);
+      peaks.forEach((band, index) => {
+        const row = bands[index] || bands[0];
+        setAt(band.filter.frequency, Math.max(140, row[0]), start);
+        setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
+        setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.2) * (0.55 + (row[2] || 0.3)), start);
       });
       const burst = phone2.kind === "plosive" || phone2.kind === "affricate" || phone2.kind === "fricative";
-      const color = rough ? 1500 : phone2.id === "s" || phone2.id === "f" ? 6200 : phone2.id === "sh" || phone2.id === "ch" ? 3200 : phone2.id === "j" ? 2200 : 1800;
+      const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6400 : phone2.id === "sh" || phone2.id === "ch" ? 3400 : phone2.id === "j" ? 2100 : 4600;
       setAt(noiseFilter.frequency, color, start);
-      setAt(noiseGain.gain, rough ? 0.07 : burst && !voice ? 0.22 : voice ? 0.02 : 0.12, start);
+      setAt(noiseGain.gain, rough ? 0.035 : burst && !voice ? 0.13 : voice ? 8e-3 : 0.07, start);
     }
     const stop = when + duration + 0.12;
     lfo.start(when);
     lfo.stop(stop);
     osc.start(when);
     osc.stop(stop);
+    bright.start(when);
+    bright.stop(stop);
     fundamental.start(when);
     fundamental.stop(stop);
     noise2.start(when);

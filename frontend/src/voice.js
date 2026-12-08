@@ -5,12 +5,12 @@ export { pronounce, vowelOf } from "./pronounce.js";
 export const SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
 
 export const SINGERS = {
-  melody: { label: "Mélodie", shift: [1.02, 1.04, 1.02], rate: 5.1, cents: 26, portamento: 0.08, spread: 0, low: 57, high: 81 },
-  solo: { label: "Solo", shift: [1.06, 1.1, 1.04], rate: 5.4, cents: 34, portamento: 0.11, spread: 6, low: 60, high: 84 },
-  soprano: { label: "Soprano", shift: [1.12, 1.16, 1.08], rate: 5.3, cents: 22, portamento: 0.07, spread: -7, low: 64, high: 81 },
-  alto: { label: "Alto", shift: [0.96, 0.98, 0.96], rate: 5, cents: 18, portamento: 0.07, spread: 5, low: 53, high: 74 },
-  tenor: { label: "Ténor", shift: [0.82, 0.86, 0.84], rate: 4.8, cents: 20, portamento: 0.08, spread: -5, low: 48, high: 69 },
-  bass: { label: "Basse", shift: [0.7, 0.76, 0.74], rate: 4.4, cents: 16, portamento: 0.09, spread: 4, low: 40, high: 60 },
+  melody: { label: "Mélodie", shift: [1, 1.03, 1.05, 1.04], rate: 5.3, cents: 14, portamento: 0.05, spread: 0, tilt: 6.2, warmth: 1.2, presence: 2.2, low: 57, high: 81 },
+  solo: { label: "Solo", shift: [1.02, 1.06, 1.08, 1.06], rate: 5.5, cents: 16, portamento: 0.055, spread: 0, tilt: 6.6, warmth: 0.8, presence: 2.6, low: 60, high: 84 },
+  soprano: { label: "Soprano", shift: [1.06, 1.1, 1.12, 1.08], rate: 5.6, cents: 13, portamento: 0.045, spread: -2, tilt: 7, warmth: 0, presence: 3, low: 64, high: 81 },
+  alto: { label: "Alto", shift: [0.98, 1, 1.02, 1], rate: 5.1, cents: 12, portamento: 0.05, spread: 2, tilt: 5.6, warmth: 2, presence: 1.6, low: 53, high: 74 },
+  tenor: { label: "Ténor", shift: [0.9, 0.94, 0.96, 0.95], rate: 4.9, cents: 13, portamento: 0.055, spread: -2, tilt: 5.2, warmth: 2.6, presence: 1.4, low: 48, high: 69 },
+  bass: { label: "Basse", shift: [0.84, 0.88, 0.92, 0.94], rate: 4.6, cents: 10, portamento: 0.06, spread: 2, tilt: 4.4, warmth: 3.2, presence: 0.8, low: 40, high: 60 },
 };
 
 const FORMANTS = {
