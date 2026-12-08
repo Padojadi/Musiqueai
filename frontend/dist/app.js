@@ -3554,6 +3554,11 @@ ${xml}
     tone(ctx, dest, lower, when + 0.12, 0.06, peak * 0.75, instrument);
     tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
   }
+  var OFFLINE_LIMIT = 90;
+  function offlineSeconds(total) {
+    if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
+    return Math.min(OFFLINE_LIMIT, total + 0.5);
+  }
   function stampOf(score2) {
     if (!score2) return "";
     let text2 = [
@@ -3647,6 +3652,14 @@ ${xml}
     warm(score2) {
       const stamp = stampOf(score2);
       if (!stamp || this.warmStamp === stamp && this.warmUrl || this.warmTask === stamp) return;
+      let total = 0;
+      try {
+        const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
+        total = buildTimeline(score2).total * (60 / tempo / 96);
+      } catch {
+        return;
+      }
+      if (!offlineSeconds(total)) return;
       this.warmTask = stamp;
       this.renderToBuffer(score2).then((buffer) => {
         if (this.warmTask !== stamp) return;
@@ -3755,11 +3768,15 @@ ${xml}
       this.origin = this.context.currentTime + 0.05 - fromSeconds;
       this.state = "playing";
       this.mode = "live";
-      this.schedule(fromSeconds);
-      if (!this.voiced) {
+      const audible = (this.timeline.items || []).some((item) => item.event && !item.event.rest && (item.event.pitches || []).length);
+      if (!audible) {
         this.stop(false);
         return;
       }
+      const slice = 8;
+      this.phraseMemory = /* @__PURE__ */ new Map();
+      this.schedule(fromSeconds, fromSeconds + slice);
+      this.queueSchedule(fromSeconds + slice, generation);
       this.armEnd();
       this.tick();
       try {
@@ -3784,7 +3801,8 @@ ${xml}
       const unit = 60 / tempo / 96;
       const total = timeline.total * unit;
       if (!(total > 0) || !Number.isFinite(total)) return null;
-      const seconds = Math.min(900, Math.max(0.2, total + 0.5));
+      const seconds = offlineSeconds(total);
+      if (!seconds) return null;
       const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
       const master = offline.createGain();
       master.gain.value = 1;
@@ -3810,12 +3828,15 @@ ${xml}
       this.score = score2;
       this.fromSeconds = 0;
       let voiced = 0;
+      const savedMemory = this.phraseMemory;
+      this.phraseMemory = /* @__PURE__ */ new Map();
       try {
-        this.schedule(0);
+        this.schedule(0, seconds);
         voiced = this.voiced;
       } catch {
         voiced = 0;
       }
+      this.phraseMemory = savedMemory;
       Object.assign(this, previous);
       if (!voiced) return null;
       return offline.startRendering();
@@ -3882,7 +3903,18 @@ ${xml}
         }, delay);
       }
     }
-    schedule(fromSeconds) {
+    queueSchedule(at, generation) {
+      window.clearTimeout(this.later);
+      const step = 8;
+      const run = () => {
+        if ((this.generation || 0) !== generation || this.state !== "playing" || this.mode !== "live") return;
+        this.schedule(at, at + step);
+        at += step;
+        if (at < this.total) this.later = window.setTimeout(run, 40);
+      };
+      if (at < this.total) this.later = window.setTimeout(run, 40);
+    }
+    schedule(fromSeconds, untilSeconds = Infinity) {
       const { context } = this;
       let plan;
       try {
@@ -3890,13 +3922,13 @@ ${xml}
       } catch {
         plan = this.timeline.items.map((item) => ({ ...item, skip: false, soundEnd: item.start + item.duration }));
       }
-      const memory = /* @__PURE__ */ new Map();
+      const memory = this.phraseMemory || /* @__PURE__ */ new Map();
       for (const item of plan) {
         if (item.skip || item.event.rest) continue;
         try {
           const start = item.start * this.unit;
           const end = item.soundEnd * this.unit;
-          if (end < fromSeconds) continue;
+          if (end < fromSeconds || start >= untilSeconds) continue;
           const when = this.origin + start;
           if (!Number.isFinite(when)) continue;
           const seconds = Math.max(0.05, end - start);
@@ -3955,7 +3987,7 @@ ${xml}
         const beats = Math.round(measureLength(this.score) / this.timeline.beat);
         for (let index = 0; index < beats; index += 1) {
           const at = mark.start * this.unit + index * beat;
-          if (at < fromSeconds) continue;
+          if (at < fromSeconds || at >= untilSeconds) continue;
           try {
             click(context, this.master, this.origin + at, index === 0 ? 1800 : 1200, index === 0 ? 0.18 : 0.1);
           } catch {
@@ -4015,6 +4047,7 @@ ${xml}
     stop(notify = true) {
       this.generation = (this.generation || 0) + 1;
       window.clearTimeout(this.timer);
+      window.clearTimeout(this.later);
       window.cancelAnimationFrame(this.frame);
       if (this.output) {
         this.output.onended = null;
@@ -33755,6 +33788,7 @@ ${xml}
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var soundTimer = 0;
+  var soundIdle = 0;
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
   var scoreEl = document.querySelector("#score");
@@ -35753,9 +35787,16 @@ ${xml}
   }
   function scheduleSound() {
     window.clearTimeout(soundTimer);
+    if (soundIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(soundIdle);
+    soundIdle = 0;
     soundTimer = window.setTimeout(() => {
-      if (score) player.warm(score);
-    }, 120);
+      const run = () => {
+        soundIdle = 0;
+        if (score) player.warm(score);
+      };
+      if (typeof window.requestIdleCallback === "function") soundIdle = window.requestIdleCallback(run, { timeout: 1500 });
+      else run();
+    }, 600);
   }
   function remember() {
     const scores = loadLibrary();

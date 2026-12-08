@@ -72,6 +72,7 @@ const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 let soundTimer = 0;
+let soundIdle = 0;
 player.volume = 0.9;
 
 const songsEl = document.querySelector("#songs");
@@ -2056,9 +2057,16 @@ function restoreCursor() {
 
 function scheduleSound() {
   window.clearTimeout(soundTimer);
+  if (soundIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(soundIdle);
+  soundIdle = 0;
   soundTimer = window.setTimeout(() => {
-    if (score) player.warm(score);
-  }, 120);
+    const run = () => {
+      soundIdle = 0;
+      if (score) player.warm(score);
+    };
+    if (typeof window.requestIdleCallback === "function") soundIdle = window.requestIdleCallback(run, { timeout: 1500 });
+    else run();
+  }, 600);
 }
 
 function remember() {
