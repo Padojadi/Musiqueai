@@ -219,7 +219,7 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   const chestPeak = ctx.createBiquadFilter();
   chestPeak.type = "peaking";
   chestPeak.frequency.value = singer.chestHz || 500;
-  chestPeak.Q.value = 2.4;
+  chestPeak.Q.value = singer.chestQ || 2.4;
   chestPeak.gain.value = (singer.chest || 0) * 9;
   osc.connect(chestPeak);
   const warmth = ctx.createBiquadFilter();
@@ -295,7 +295,7 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
       const row = bands[index] || bands[0];
       setAt(band.filter.frequency, Math.max(140, row[0]), start);
       setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-      setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.2) * (0.55 + (row[2] || 0.3)), start);
+      setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.2) * (0.55 + (row[2] || 0.3)) * (singer.vowel ?? 1), start);
     });
     const burst = phone.kind === "plosive" || phone.kind === "affricate" || phone.kind === "fricative";
     const color = rough ? 1400 : phone.id === "s" || phone.id === "f" ? 6400 : phone.id === "sh" || phone.id === "ch" ? 3400 : phone.id === "j" ? 2100 : 4600;

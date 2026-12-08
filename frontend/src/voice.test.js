@@ -76,9 +76,9 @@ test("la langue choisie change la prononciation et fait chanter le texte", () =>
 
 test("chaque chanteur a une voix douce, centrée, sans vibrato large", () => {
   for (const singer of Object.values(SINGERS)) {
-    assert.ok(singer.cents >= 16 && singer.cents <= 26);
-    assert.ok(singer.rate >= 6 && singer.rate <= 7.2);
-    assert.ok(singer.tilt >= 6 && singer.tilt <= 12);
+    assert.ok(singer.cents >= 6 && singer.cents <= 12);
+    assert.ok(singer.rate >= 4.4 && singer.rate <= 5.4);
+    assert.ok(singer.tilt >= 5.8 && singer.tilt <= 8);
     assert.ok(Math.abs(singer.spread) <= 3);
     const formants = formantsOf("a", singer);
     assert.equal(formants.length, 4);
