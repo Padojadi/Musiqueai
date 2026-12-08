@@ -5,12 +5,12 @@ export { pronounce, vowelOf } from "./pronounce.js";
 export const SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
 
 export const SINGERS = {
-  melody: { label: "Mélodie", shift: [1, 1.02, 1.04, 1.02], rate: 5.1, cents: 9, portamento: 0.04, spread: 0, tilt: 6.4, chest: 0.7, chestHz: 630, warmth: 0.4, presence: 1.1, sine: 0.5, body: 0.12, shine: 0.22, breath: 0.002, warmHz: 680, rolloff: 4000, vowel: 0.85, low: 55, high: 76 },
-  solo: { label: "Solo", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 10, portamento: 0.04, spread: 0, tilt: 6.6, chest: 0.65, chestHz: 640, warmth: 0.3, presence: 1.5, sine: 0.48, body: 0.12, shine: 0.26, breath: 0.002, warmHz: 700, rolloff: 4200, vowel: 0.9, low: 57, high: 77 },
-  soprano: { label: "Soprano", shift: [1.05, 1.08, 1.1, 1.06], rate: 5, cents: 8, portamento: 0.036, spread: -2, tilt: 6, chest: 0, chestHz: 1000, warmth: 0, presence: 1.5, sine: 0.56, body: 0.08, shine: 0.22, breath: 0.002, warmHz: 600, rolloff: 4800, vowel: 1, low: 64, high: 78 },
-  alto: { label: "Alto", shift: [0.98, 1, 1.02, 1], rate: 4.8, cents: 9, portamento: 0.042, spread: 2, tilt: 6.2, chest: 0, chestHz: 780, warmth: 1.2, presence: 0.5, sine: 0.56, body: 0.12, shine: 0.22, breath: 0.003, warmHz: 680, rolloff: 3400, vowel: 0.9, low: 59, high: 70 },
-  tenor: { label: "Ténor", shift: [0.78, 0.88, 0.96, 0.94], rate: 4.9, cents: 10, portamento: 0.046, spread: -2, tilt: 6.8, chest: 0.22, chestHz: 520, warmth: 1.6, presence: 0.4, sine: 0.4, body: 0.18, shine: 0.24, breath: 0.003, warmHz: 660, rolloff: 3200, vowel: 0.9, low: 48, high: 69 },
-  bass: { label: "Basse", shift: [0.52, 0.66, 0.78, 0.82], rate: 4.6, cents: 7, portamento: 0.05, spread: 2, tilt: 6, chest: 1, chestHz: 240, chestQ: 1.3, warmth: 2.2, presence: 0, sine: 0.22, body: 0.18, shine: 0.04, breath: 0.001, warmHz: 280, rolloff: 520, vowel: 0.18, low: 38, high: 52 },
+  melody: { label: "Mélodie", shift: [1.02, 1.04, 1.06, 1.03], rate: 6.5, cents: 22, portamento: 0.04, spread: 0, tilt: 7.2, chest: 0.08, chestHz: 800, warmth: 0.6, presence: 1.6, sine: 0.42, body: 0.2, shine: 0.58, breath: 0.004, warmHz: 880, rolloff: 4800, low: 57, high: 81 },
+  solo: { label: "Solo", shift: [1.02, 1.05, 1.07, 1.04], rate: 6.6, cents: 23, portamento: 0.04, spread: 0, tilt: 7.4, chest: 0.06, chestHz: 820, warmth: 0.4, presence: 2.1, sine: 0.4, body: 0.18, shine: 0.62, breath: 0.004, warmHz: 900, rolloff: 5000, low: 60, high: 84 },
+  soprano: { label: "Soprano", shift: [1.03, 1.06, 1.08, 1.05], rate: 6.7, cents: 22, portamento: 0.038, spread: -2, tilt: 7.3, chest: 0.06, chestHz: 840, warmth: 0.3, presence: 1.9, sine: 0.4, body: 0.18, shine: 0.6, breath: 0.004, warmHz: 880, rolloff: 5000, low: 64, high: 84 },
+  alto: { label: "Alto", shift: [0.96, 0.98, 1, 0.98], rate: 6.4, cents: 20, portamento: 0.045, spread: 2, tilt: 6.4, chest: 0.4, chestHz: 600, warmth: 1.8, presence: 0.7, sine: 0.4, body: 0.22, shine: 0.36, breath: 0.005, warmHz: 760, rolloff: 3600, low: 53, high: 74 },
+  tenor: { label: "Ténor", shift: [0.52, 0.84, 0.94, 0.92], rate: 6.6, cents: 22, portamento: 0.05, spread: -2, tilt: 6.4, chest: 1, chestHz: 330, warmth: 2.2, presence: 0.2, sine: 0.18, body: 0.22, shine: 0.26, breath: 0.003, warmHz: 400, rolloff: 2800, low: 48, high: 69 },
+  bass: { label: "Basse", shift: [0.52, 0.7, 0.84, 0.86], rate: 6.3, cents: 18, portamento: 0.055, spread: 2, tilt: 6.1, chest: 1, chestHz: 200, warmth: 3.2, presence: 0, sine: 0.16, body: 0.26, shine: 0.16, breath: 0.002, warmHz: 280, rolloff: 2000, low: 38, high: 55 },
 };
 
 const FORMANTS = {
