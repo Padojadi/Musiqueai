@@ -259,6 +259,10 @@ dialog li span { flex: 1 1 160px; }
   border-radius: 8px;
   min-height: 34px;
 }
+.menu .shortcut {
+  color: var(--muted);
+  font-size: 0.82em;
+}
 .menu .submenu { display: none; margin: 0 0 4px 10px; }
 .menu .open > .submenu { display: block; }
 

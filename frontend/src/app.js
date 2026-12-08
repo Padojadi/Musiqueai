@@ -649,6 +649,12 @@ function openMenu(x, y, items) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = item.label;
+      if (item.shortcut) {
+        const shortcut = document.createElement("span");
+        shortcut.className = "shortcut";
+        shortcut.textContent = item.shortcut;
+        button.append(shortcut);
+      }
       button.addEventListener("click", (event) => {
         event.stopPropagation();
         closeMenu();
@@ -788,8 +794,8 @@ function writingMenu() {
     ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
-    { label: "Copier", run: () => copySelection() },
-    { label: "Coller", run: () => pasteSelection() },
+    { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
+    { label: "Coller", shortcut: "Ctrl+V", run: () => pasteSelection() },
     { label: "Effacer", run: () => removeSelected() },
     { label: "Annuler", run: () => undo() },
     { label: "Rétablir", run: () => redo() },
@@ -960,10 +966,6 @@ function onClick(event) {
     return;
   }
   if (cmd === "all-staves") return selectAllStaves();
-  if (cmd === "copy") return copySelection();
-  if (cmd === "copy-lyrics") return copyLyrics();
-  if (cmd === "paste-lyrics") return pasteLyrics(value);
-  if (cmd === "paste") return pasteSelection();
   if (cmd === "delete") return removeSelected();
   if (cmd === "undo") return undo();
   if (cmd === "redo") return redo();
