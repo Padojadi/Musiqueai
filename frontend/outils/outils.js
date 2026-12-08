@@ -16503,6 +16503,10 @@
       item.boost = boost.get(key) || 0;
     }
   }
+  function cloneScore(score) {
+    if (typeof structuredClone === "function") return structuredClone(score);
+    return JSON.parse(JSON.stringify(score));
+  }
   function exportMusicXml(score) {
     const divisions = 24;
     const stepName = { c: "C", d: "D", e: "E", f: "F", g: "G", a: "A", b: "B" };
@@ -16875,7 +16879,7 @@
     return { duration: "q", dots: 0 };
   }
   function arrangeScore(score) {
-    const copy = structuredClone(score);
+    const copy = cloneScore(score);
     const key = copy.keySignature || "C";
     const meter = copy.timeSignature || "4/4";
     const specs = [
@@ -16914,7 +16918,7 @@
     return copy;
   }
   function extendScore(score) {
-    const copy = structuredClone(score);
+    const copy = cloneScore(score);
     const meter = copy.timeSignature || "4/4";
     const key = copy.keySignature || "C";
     const lead = copy.staves[0];
@@ -16935,7 +16939,7 @@
     return copy;
   }
   function simplifyScore(score) {
-    const copy = structuredClone(score);
+    const copy = cloneScore(score);
     for (const measure of copy.measures) {
       for (const stave of copy.staves) {
         const events = measure.events[stave.id] || [];
@@ -17777,27 +17781,39 @@
     }
     return found;
   }
+  function objectBody(raw, id) {
+    const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+    if (!found) return "";
+    const start = found.index + found[0].length;
+    const end = raw.indexOf("endobj", start);
+    return raw.slice(start, end < 0 ? Math.min(raw.length, start + 48) : end);
+  }
+  function lengthOf(dict, raw) {
+    const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
+    if (indirect) {
+      const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+      if (value) return Number(value[1]);
+    }
+    const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
+    return direct ? Number(direct[1]) : 0;
+  }
   function streamPayloads(bytes) {
     const raw = latin1(bytes);
     const payloads = [];
-    const marked = /\/Length\s+(\d+)(?!\s+\d)([\s\S]{0,240}?)stream\r?\n/g;
-    let match = marked.exec(raw);
+    const marker = /stream\r?\n/g;
+    let match = marker.exec(raw);
     while (match) {
-      const length = Number(match[1]);
-      const dict = match[2] || "";
+      const dict = raw.slice(Math.max(0, match.index - 500), match.index);
       const start = match.index + match[0].length;
-      if (length > 0 && start + length <= bytes.length && !/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
-        payloads.push(bytes.subarray(start, start + length));
+      if (!/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) {
+        const length = lengthOf(dict, raw);
+        if (length > 0 && start + length <= bytes.length) payloads.push(bytes.subarray(start, start + length));
+        else {
+          const end = raw.indexOf("endstream", start);
+          if (end > start && end - start <= 2e6) payloads.push(bytes.subarray(start, end));
+        }
       }
-      match = marked.exec(raw);
-    }
-    if (payloads.length) return payloads;
-    const loose = raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g);
-    for (const stream of loose) {
-      const dict = raw.slice(Math.max(0, stream.index - 400), stream.index);
-      if (/\/(?:Subtype\s*\/Image|DCTDecode|JPXDecode|CCITTFaxDecode)/.test(dict)) continue;
-      const payload = bytesOf2(stream[1].replace(/^\r?\n/, "").replace(/\r?\n$/, ""));
-      if (payload.length && payload.length <= 8e6) payloads.push(payload);
+      match = marker.exec(raw);
     }
     return payloads;
   }
@@ -17845,11 +17861,6 @@
     const chars = new Array(bytes.length);
     for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
     return chars.join("");
-  }
-  function bytesOf2(text) {
-    const out = new Uint8Array(text.length);
-    for (let index = 0; index < text.length; index += 1) out[index] = text.charCodeAt(index) & 255;
-    return out;
   }
   async function scoreFromXml(xml) {
     if (!xml) return null;
@@ -19845,7 +19856,7 @@ Refrain : ${found.chorus.join(" / ") || "aucune ligne r\xE9p\xE9t\xE9e"}`, resul
     }
     if (used) score.measures.push(measure);
     if (!score.measures.length) score.measures.push(blankMeasure(score));
-    score.measures.at(-1).endBar = "final";
+    score.measures[score.measures.length - 1].endBar = "final";
     return score;
   }
   async function visuals(tool2, form, input, result, status) {
@@ -19905,7 +19916,7 @@ Refrain : ${found.chorus.join(" / ") || "aucune ligne r\xE9p\xE9t\xE9e"}`, resul
       })];
       score.measures.push(measure);
     }
-    score.measures.at(-1).endBar = "final";
+    score.measures[score.measures.length - 1].endBar = "final";
     return score;
   }
   function showRoll(score, result, status) {

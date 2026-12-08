@@ -391,11 +391,13 @@ function paintSongs() {
   }
 }
 
+let accountSync = Promise.resolve();
+
 function boot() {
   const scores = loadLibrary();
   openScore(scores[0] || createScore());
   takeInbox();
-  restoreAccount();
+  accountSync = restoreAccount();
 }
 
 function snapshotSession() {
@@ -517,6 +519,10 @@ function draw() {
   paintPiano();
   markButtons();
   if (!pinnedStatus) statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+  const caret = scoreEl.querySelector("[data-caret]");
+  if (!caret) return;
+  const box = caret.getBoundingClientRect();
+  if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
 }
 
 function passageLabel() {
@@ -788,14 +794,25 @@ function insertHere(count) {
   statusEl.textContent = count > 1 ? `${count} mesures insérées.` : "Mesure insérée.";
 }
 
+function scorePoint(svg, clientX, clientY) {
+  const rect = svg.getBoundingClientRect();
+  const box = svg.viewBox?.baseVal;
+  const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+  const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+  return {
+    x: (clientX - rect.left) * (rect.width ? width / rect.width : 1),
+    y: (clientY - rect.top) * (rect.height ? height / rect.height : 1),
+  };
+}
+
 function onContextMenu(event) {
   if (!score || !allows("ecrire")) return;
   event.preventDefault();
   const svg = scoreEl.querySelector("svg");
   menuMeasure = cursor.measureIndex;
   if (svg) {
-    const rect = svg.getBoundingClientRect();
-    const hit = hitAt(hits, event.clientX - rect.left, event.clientY - rect.top);
+    const point = scorePoint(svg, event.clientX, event.clientY);
+    const hit = hitAt(hits, point.x, point.y);
     if (hit?.kind === "note") {
       follow(hit.id);
       menuMeasure = hit.measureIndex;
@@ -803,7 +820,7 @@ function onContextMenu(event) {
     } else if (hit) {
       staveId = hit.staveId;
       menuMeasure = hit.measureIndex;
-      const index = hit.slots.findIndex((slot) => slot.x > event.clientX - rect.left);
+      const index = hit.slots.findIndex((slot) => slot.x > point.x);
       cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
       selectedId = null;
       selection = null;
@@ -995,9 +1012,9 @@ function onScore(event) {
     lyricEl.select();
     return;
   }
-  const rect = svg.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
+  const point = scorePoint(svg, event.clientX, event.clientY);
+  const x = point.x;
+  const y = point.y;
   const marked = event.target?.closest?.("[data-note-id]");
   const pitchIndex = pitchIndexAt(event.clientX, event.clientY, event.target);
   const markedHit = marked
@@ -1802,8 +1819,7 @@ let drag = null;
 function pointerPoint(event) {
   const svg = scoreEl.querySelector("svg");
   if (!svg) return null;
-  const rect = svg.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  return scorePoint(svg, event.clientX, event.clientY);
 }
 
 function indexFromHit(hit, x) {
@@ -2070,6 +2086,16 @@ function remember() {
   else scores.unshift(next);
   saveLibrary(scores.slice(0, 30));
   paintSongs();
+  queueAccountSave();
+}
+
+let accountTimer = 0;
+
+function queueAccountSave() {
+  window.clearTimeout(accountTimer);
+  accountTimer = window.setTimeout(() => {
+    accountSync.then(() => uploadAccount(false)).catch(() => {});
+  }, 700);
 }
 
 function loadLibrary() {
@@ -2093,13 +2119,18 @@ function worthKeeping(item) {
 }
 
 async function saveAccount() {
+  await accountSync;
   if (score) remember();
+  await uploadAccount(true);
+}
+
+async function uploadAccount(announce) {
   const scores = loadLibrary().filter(worthKeeping).slice(0, 30);
   if (!scores.length) {
-    pinStatus("Rien à sauvegarder pour l'instant.");
+    if (announce) pinStatus("Rien à sauvegarder pour l'instant.");
     return;
   }
-  pinStatus("Sauvegarde…");
+  if (announce) pinStatus("Sauvegarde…");
   try {
     const response = await fetch("/api/scores", {
       method: "PUT",
@@ -2109,13 +2140,14 @@ async function saveAccount() {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      pinStatus(payload.error || "Sauvegarde impossible.");
+      if (announce) pinStatus(payload.error || "Sauvegarde impossible.");
       return;
     }
+    if (!announce) return;
     const count = payload.saved || scores.length;
     pinStatus(`${count} partition${count > 1 ? "s" : ""} sauvegardée${count > 1 ? "s" : ""} sur votre compte. Elles suivent votre connexion, même sur un autre ordinateur.`);
   } catch {
-    pinStatus("Sauvegarde impossible.");
+    if (announce) pinStatus("Sauvegarde impossible.");
   }
 }
 

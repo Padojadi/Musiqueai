@@ -20,6 +20,10 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   const exampleHits = renderScore(host, example, { selectedId: example.measures[0].events[example.staves[0].id][0].id, width: 1100 });
   const svg = host.querySelector("svg");
   assert.ok(svg);
+  assert.match(svg.style.width, /^\d+px$/);
+  assert.match(svg.style.height, /^\d+px$/);
+  assert.match(svg.getAttribute("viewBox"), /^0 0 \d+ \d+$/);
+  assert.ok(Number(svg.style.height.replace("px", "")) > 80);
   assert.ok(svg.querySelectorAll("path").length > 20);
   assert.equal(exampleHits.filter((hit) => hit.kind === "note").length, example.measures.flatMap((measure) => measure.events[example.staves[0].id]).length);
 
