@@ -123,6 +123,16 @@ function timbreOf(instrument) {
   return TIMBRES[instrument] || TIMBRES.piano;
 }
 
+function breathNoise(ctx) {
+  if (ctx.__lutrinNoise) return ctx.__lutrinNoise;
+  const noiseLength = Math.max(1, Math.floor((ctx.sampleRate || 44100) * 0.2));
+  const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate || 44100);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
+  ctx.__lutrinNoise = noiseBuffer;
+  return noiseBuffer;
+}
+
 function glottalWave(ctx) {
   if (ctx.__lutrinVoice) return ctx.__lutrinVoice;
   const size = 64;
@@ -221,12 +231,8 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   const throat = ctx.createGain();
   tail.connect(throat);
   throat.connect(master);
-  const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
-  const noiseBuffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
-  const noiseData = noiseBuffer.getChannelData(0);
-  for (let index = 0; index < noiseLength; index += 1) noiseData[index] = Math.random() * 2 - 1;
   const noise = ctx.createBufferSource();
-  noise.buffer = noiseBuffer;
+  noise.buffer = breathNoise(ctx);
   noise.loop = true;
   const noiseFilter = ctx.createBiquadFilter();
   noiseFilter.type = "bandpass";
@@ -358,8 +364,8 @@ function scheduleOrnament(ctx, dest, item, when, seconds, freq, peak, instrument
   tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
 }
 
-// Au-delà, le rendu hors ligne (jusqu'à 15 minutes auparavant) fige l'onglet.
-export const OFFLINE_LIMIT = 90;
+// Au-delà de six minutes, on ne fabrique pas le fichier : un rendu d'un quart d'heure figeait la page.
+export const OFFLINE_LIMIT = 360;
 
 export function offlineSeconds(total) {
   if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
@@ -467,18 +473,24 @@ export class Performance {
       const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
       total = buildTimeline(score).total * ((60 / tempo) / 96);
     } catch {
+      this.warmTask = null;
       return;
     }
-    if (!offlineSeconds(total)) return;
-    this.warmTask = stamp;
-    this.renderToBuffer(score).then((buffer) => {
-      if (this.warmTask !== stamp) return;
+    if (!offlineSeconds(total)) {
       this.warmTask = null;
-      if (!buffer) return;
+      return;
+    }
+    this.warmTask = stamp;
+    this.warmPromise = this.renderToBuffer(score, stamp).then((buffer) => {
+      if (this.warmTask !== stamp) return null;
+      this.warmTask = null;
+      if (!buffer) return null;
       this.keepWarm(stamp, buffer);
       if (typeof this.onready === "function") this.onready();
+      return buffer;
     }).catch(() => {
       if (this.warmTask === stamp) this.warmTask = null;
+      return null;
     });
   }
 
@@ -586,26 +598,43 @@ export class Performance {
       this.stop(false);
       return;
     }
-    const slice = 8;
+    const slice = 3;
     this.phraseMemory = new Map();
     this.schedule(fromSeconds, fromSeconds + slice);
     this.queueSchedule(fromSeconds + slice, generation);
     this.armEnd();
     this.tick();
-    try {
-      const buffer = await this.renderToBuffer(score);
-      if (!buffer || this.generation !== generation || this.state !== "playing") return;
+    const adopt = (buffer) => {
+      if (!buffer || this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
       const url = this.keepWarm(stamp, buffer);
-      if (this.mode === "file") return;
-      const heard = Math.max(0, this.context.currentTime - this.origin - fromSeconds);
-      await this.useFile(url, fromSeconds, heard, generation);
-    } catch {
-      /* le flux ouvert par le clic continue */
-    }
-    if (this.mode !== "file") this.blocked = Boolean(this.output?.paused);
+      const heard = Math.max(0, (this.context?.currentTime || 0) - this.origin - fromSeconds);
+      this.useFile(url, fromSeconds, heard, generation).catch(() => {});
+    };
+    const ready = this.warmPromise && this.warmTask === stamp ? this.warmPromise : null;
+    if (ready) ready.then(adopt);
+    else window.setTimeout(() => {
+      if (this.generation !== generation || this.mode === "file") return;
+      this.warm(score);
+      if (this.warmPromise && this.warmTask === stamp) this.warmPromise.then(adopt);
+    }, 40);
   }
 
-  async renderToBuffer(score) {
+  playbackState() {
+    return {
+      context: this.context,
+      master: this.master,
+      origin: this.origin,
+      voiced: this.voiced,
+      timeline: this.timeline,
+      unit: this.unit,
+      total: this.total,
+      score: this.score,
+      fromSeconds: this.fromSeconds,
+      phraseMemory: this.phraseMemory,
+    };
+  }
+
+  async renderToBuffer(score, token = "") {
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     let timeline;
     try {
@@ -622,79 +651,83 @@ export class Performance {
     const master = offline.createGain();
     master.gain.value = 1;
     master.connect(offline.destination);
-    const previous = {
-      context: this.context,
-      master: this.master,
-      origin: this.origin,
-      voiced: this.voiced,
-      timeline: this.timeline,
-      unit: this.unit,
-      total: this.total,
-      score: this.score,
-      fromSeconds: this.fromSeconds,
+    const host = {
+      context: offline,
+      master,
+      origin: 0.03,
+      voiced: 0,
+      timeline,
+      unit,
+      total,
+      score,
+      fromSeconds: 0,
+      phraseMemory: new Map(),
     };
-    this.context = offline;
-    this.master = master;
-    this.origin = 0.03;
-    this.voiced = 0;
-    this.timeline = timeline;
-    this.unit = unit;
-    this.total = total;
-    this.score = score;
-    this.fromSeconds = 0;
-    let voiced = 0;
-    const savedMemory = this.phraseMemory;
-    this.phraseMemory = new Map();
+    let applied = false;
+    const leave = () => {
+      if (!applied) return;
+      Object.assign(this, host.saved);
+      applied = false;
+    };
     try {
-      this.schedule(0, seconds);
-      voiced = this.voiced;
+      const step = 3;
+      for (let at = 0; at < seconds; at += step) {
+        if (token && this.warmTask !== token) return null;
+        host.saved = this.playbackState();
+        Object.assign(this, host);
+        applied = true;
+        this.schedule(at, Math.min(seconds, at + step));
+        host.voiced = this.voiced;
+        leave();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
     } catch {
-      voiced = 0;
+      leave();
+      return null;
+    } finally {
+      leave();
     }
-    this.phraseMemory = savedMemory;
-    Object.assign(this, previous);
-    if (!voiced) return null;
+    if (token && this.warmTask !== token) return null;
+    if (!host.voiced) return null;
     return offline.startRendering();
   }
 
   async useFile(url, fromSeconds, heard, generation) {
-    const next = document.createElement("audio");
-    next.setAttribute("playsinline", "");
-    next.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.02;pointer-events:none";
-    next.src = url;
-    next.volume = this.level();
-    next.loop = Boolean(this.score?.loop) && fromSeconds === 0;
-    document.body.append(next);
+    const output = this.output || this.ensureOutput();
+    const stream = this.liveStream;
+    output.onended = null;
+    output.volume = this.level();
+    output.loop = Boolean(this.score?.loop) && fromSeconds === 0;
     try {
+      output.pause();
+      output.srcObject = null;
+      output.src = url;
       await new Promise((resolve, reject) => {
-        next.addEventListener("loadedmetadata", () => resolve(), { once: true });
-        next.addEventListener("error", () => reject(new Error("audio")), { once: true });
+        output.addEventListener("loadedmetadata", () => resolve(), { once: true });
+        output.addEventListener("error", () => reject(new Error("audio")), { once: true });
       });
-      if (this.generation !== generation || this.state !== "playing" || this.mode === "file") {
-        next.remove();
-        return;
-      }
-      const startAt = Math.min(Math.max(0, heard), Math.max(0, (next.duration || 0) - 0.05));
-      if (startAt > 0) next.currentTime = startAt;
-      await next.play();
+      if (this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
+      const startAt = Math.min(Math.max(0, heard), Math.max(0, (output.duration || 0) - 0.05));
+      if (startAt > 0) output.currentTime = startAt;
+      await output.play();
     } catch {
-      next.remove();
-      this.blocked = Boolean(this.output?.paused);
+      try {
+        output.src = "";
+        if (stream) output.srcObject = stream;
+        const again = output.play();
+        if (again && typeof again.catch === "function") again.catch(() => {});
+      } catch {
+        /* le flux ouvert par le clic continue */
+      }
+      this.blocked = Boolean(output.paused);
       return;
     }
-    const previous = this.output;
-    if (previous && previous !== next) {
-      previous.onended = null;
-      previous.pause();
-      previous.srcObject = null;
-      previous.remove();
-    }
-    this.output = next;
+    this.output = output;
     this.mode = "file";
     this.fromSeconds = fromSeconds;
     window.clearTimeout(this.timer);
-    next.onended = () => {
-      if (this.mode === "file" && next === this.output && !next.loop) this.stop(true);
+    output.onended = () => {
+      if (this.mode === "file" && output === this.output && !output.loop) this.stop(true);
     };
     if (this.master) {
       try {
@@ -724,14 +757,14 @@ export class Performance {
 
   queueSchedule(at, generation) {
     window.clearTimeout(this.later);
-    const step = 8;
+    const step = 3;
     const run = () => {
       if ((this.generation || 0) !== generation || this.state !== "playing" || this.mode !== "live") return;
       this.schedule(at, at + step);
       at += step;
-      if (at < this.total) this.later = window.setTimeout(run, 40);
+      if (at < this.total) this.later = window.setTimeout(run, 220);
     };
-    if (at < this.total) this.later = window.setTimeout(run, 40);
+    if (at < this.total) this.later = window.setTimeout(run, 220);
   }
 
   schedule(fromSeconds, untilSeconds = Infinity) {

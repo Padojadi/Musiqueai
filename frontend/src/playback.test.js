@@ -3,7 +3,7 @@ import test from "node:test";
 import { OFFLINE_LIMIT, offlineSeconds } from "./playback.js";
 import { addMeasure, buildTimeline, createScore } from "./score.js";
 
-test("un morceau de plus d'une minute et demie n'est plus rendu hors ligne", () => {
+test("un morceau de plus de six minutes n'est plus rendu hors ligne", () => {
   assert.equal(offlineSeconds(30), 30.5);
   assert.equal(offlineSeconds(OFFLINE_LIMIT), OFFLINE_LIMIT);
   assert.equal(offlineSeconds(OFFLINE_LIMIT + 0.01), 0);

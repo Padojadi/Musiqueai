@@ -76,6 +76,16 @@ test("un PDF qui contient le MusicXML se chante, une image seule non", async () 
   ]);
   const fromRaw = await importPdf(compressed);
   assert.equal(fromRaw.title, "Chant du soir");
+  const indirect = Buffer.concat([
+    Buffer.from("%PDF-1.4\n2 0 obj\n"),
+    Buffer.from(String(raw.length)),
+    Buffer.from("\nendobj\n1 0 obj\n<< /Filter /FlateDecode /Length 2 0 R >>\nstream\n"),
+    raw,
+    Buffer.from("\nendstream\nendobj\n%%EOF"),
+  ]);
+  const fromIndirect = await importPdf(indirect);
+  assert.equal(fromIndirect.title, "Chant du soir");
+  assert.equal(fromIndirect.measures[0].events[fromIndirect.staves[0].id][0].lyric, "la");
   const wrapped = attachScore(buildPdf([{ width: 2, height: 1, jpeg: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]) }]), xml);
   const fromLutrin = await importPdf(wrapped);
   assert.equal(fromLutrin.title, "Chant du soir");
