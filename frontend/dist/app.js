@@ -1404,12 +1404,12 @@
   // src/voice.js
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1.02, 1.04, 1.06, 1.03], rate: 6.5, cents: 22, portamento: 0.04, spread: 0, tilt: 7.2, chest: 0.08, chestHz: 800, warmth: 0.6, presence: 1.6, sine: 0.42, body: 0.2, shine: 0.58, breath: 4e-3, warmHz: 880, rolloff: 4800, low: 57, high: 81 },
-    solo: { label: "Solo", shift: [1.02, 1.05, 1.07, 1.04], rate: 6.6, cents: 23, portamento: 0.04, spread: 0, tilt: 7.4, chest: 0.06, chestHz: 820, warmth: 0.4, presence: 2.1, sine: 0.4, body: 0.18, shine: 0.62, breath: 4e-3, warmHz: 900, rolloff: 5e3, low: 60, high: 84 },
-    soprano: { label: "Soprano", shift: [1.03, 1.06, 1.08, 1.05], rate: 6.7, cents: 22, portamento: 0.038, spread: -2, tilt: 7.3, chest: 0.06, chestHz: 840, warmth: 0.3, presence: 1.9, sine: 0.4, body: 0.18, shine: 0.6, breath: 4e-3, warmHz: 880, rolloff: 5e3, low: 64, high: 84 },
-    alto: { label: "Alto", shift: [0.96, 0.98, 1, 0.98], rate: 6.4, cents: 20, portamento: 0.045, spread: 2, tilt: 6.4, chest: 0.4, chestHz: 600, warmth: 1.8, presence: 0.7, sine: 0.4, body: 0.22, shine: 0.36, breath: 5e-3, warmHz: 760, rolloff: 3600, low: 53, high: 74 },
-    tenor: { label: "T\xE9nor", shift: [0.52, 0.84, 0.94, 0.92], rate: 6.6, cents: 22, portamento: 0.05, spread: -2, tilt: 6.4, chest: 1, chestHz: 330, warmth: 2.2, presence: 0.2, sine: 0.18, body: 0.22, shine: 0.26, breath: 3e-3, warmHz: 400, rolloff: 2800, low: 48, high: 69 },
-    bass: { label: "Basse", shift: [0.52, 0.7, 0.84, 0.86], rate: 6.3, cents: 18, portamento: 0.055, spread: 2, tilt: 6.1, chest: 1, chestHz: 200, warmth: 3.2, presence: 0, sine: 0.16, body: 0.26, shine: 0.16, breath: 2e-3, warmHz: 280, rolloff: 2e3, low: 38, high: 55 }
+    melody: { label: "M\xE9lodie", shift: [1, 1.02, 1.04, 1.02], rate: 5.2, cents: 13, portamento: 0.045, spread: 0, tilt: 6.2, chest: 0.12, chestHz: 680, warmth: 0.8, presence: 0.8, sine: 0.32, body: 0.22, shine: 0.55, breath: 3e-3, warmHz: 980, rolloff: 4600, low: 55, high: 76 },
+    solo: { label: "Solo", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 14, portamento: 0.042, spread: 0, tilt: 6.4, chest: 0.08, chestHz: 720, warmth: 0.4, presence: 1.1, sine: 0.3, body: 0.2, shine: 0.58, breath: 3e-3, warmHz: 1040, rolloff: 4800, low: 57, high: 77 },
+    soprano: { label: "Soprano", shift: [1.04, 1.07, 1.08, 1.05], rate: 5.1, cents: 12, portamento: 0.038, spread: -1, tilt: 5.6, chest: 0.04, chestHz: 900, warmth: 0.2, presence: 0.7, sine: 0.4, body: 0.16, shine: 0.48, breath: 2e-3, warmHz: 1100, rolloff: 5e3, low: 64, high: 78 },
+    alto: { label: "Alto", shift: [0.97, 0.99, 1.01, 1], rate: 5, cents: 12, portamento: 0.048, spread: 1, tilt: 5.8, chest: 0.22, chestHz: 520, warmth: 1.6, presence: 0.4, sine: 0.3, body: 0.26, shine: 0.46, breath: 3e-3, warmHz: 860, rolloff: 4e3, low: 58, high: 71 },
+    tenor: { label: "T\xE9nor", shift: [0.96, 0.98, 1, 0.98], rate: 5.1, cents: 13, portamento: 0.05, spread: -1, tilt: 6.6, chest: 0.28, chestHz: 420, warmth: 1.5, presence: 0.35, sine: 0.26, body: 0.24, shine: 0.44, breath: 3e-3, warmHz: 920, rolloff: 3800, low: 48, high: 69 },
+    bass: { label: "Basse", shift: [0.9, 0.94, 0.97, 0.96], rate: 4.8, cents: 11, portamento: 0.055, spread: 1, tilt: 5.4, chest: 0.4, chestHz: 230, warmth: 2.2, presence: 0, sine: 0.28, body: 0.28, shine: 0.36, breath: 2e-3, warmHz: 720, rolloff: 3200, low: 38, high: 55 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -4143,7 +4143,7 @@ ${xml}
     osc.frequency.exponentialRampToValueAtTime(target, when + glide);
     osc.detune.setValueAtTime(singer.spread || 0, when);
     const bright = ctx.createOscillator();
-    bright.setPeriodicWave(glottalWave(ctx, Math.min(14, (singer.tilt || 6) + 3.5), Math.max(0, (singer.chest || 0) - 0.35)));
+    bright.setPeriodicWave(glottalWave(ctx, Math.min(11, (singer.tilt || 6) + 2.2), 0));
     bright.frequency.setValueAtTime(from, when);
     bright.frequency.exponentialRampToValueAtTime(target, when + glide);
     bright.detune.setValueAtTime(singer.spread || 0, when);
@@ -4238,13 +4238,13 @@ ${xml}
       const bands = formantsOf(vowel, singer);
       const voice = voicedPhone(phone2);
       const rough = phone2.kind === "uvular" || phone2.id === "r";
-      setAt(throat.gain, voice ? 0.9 : 0.08, start);
+      setAt(throat.gain, voice ? 0.7 : 0.08, start);
       setAt(fundamentalGain.gain, voice ? singer.sine ?? 0.34 : 0.04, start);
       peaks.forEach((band, index) => {
         const row = bands[index] || bands[0];
         setAt(band.filter.frequency, Math.max(140, row[0]), start);
         setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-        setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.2) * (0.55 + (row[2] || 0.3)), start);
+        setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.22) * (0.68 + (row[2] || 0.3)), start);
       });
       const burst = phone2.kind === "plosive" || phone2.kind === "affricate" || phone2.kind === "fricative";
       const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6400 : phone2.id === "sh" || phone2.id === "ch" ? 3400 : phone2.id === "j" ? 2100 : 4600;
