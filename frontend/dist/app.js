@@ -3575,7 +3575,7 @@ ${xml}
     tone(ctx, dest, lower, when + 0.12, 0.06, peak * 0.75, instrument);
     tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
   }
-  var OFFLINE_LIMIT = 360;
+  var OFFLINE_LIMIT = 15;
   function offlineSeconds(total) {
     if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
     return Math.min(OFFLINE_LIMIT, total + 0.5);
@@ -3806,20 +3806,6 @@ ${xml}
       this.queueSchedule(fromSeconds + slice, generation);
       this.armEnd();
       this.tick();
-      const adopt = (buffer) => {
-        if (!buffer || this.generation !== generation || this.state !== "playing" || this.mode === "file") return;
-        const url = this.keepWarm(stamp, buffer);
-        const heard = Math.max(0, (this.context?.currentTime || 0) - this.origin - fromSeconds);
-        this.useFile(url, fromSeconds, heard, generation).catch(() => {
-        });
-      };
-      const ready = this.warmPromise && this.warmTask === stamp ? this.warmPromise : null;
-      if (ready) ready.then(adopt);
-      else window.setTimeout(() => {
-        if (this.generation !== generation || this.mode === "file") return;
-        this.warm(score2);
-        if (this.warmPromise && this.warmTask === stamp) this.warmPromise.then(adopt);
-      }, 40);
     }
     playbackState() {
       return {
@@ -33836,7 +33822,6 @@ ${xml}
   var LIBRARY = "lutrin.library.v1";
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
-  var soundTimer = 0;
   var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
@@ -35840,12 +35825,6 @@ ${xml}
     remember();
     draw();
   }
-  function scheduleSound() {
-    window.clearTimeout(soundTimer);
-    soundTimer = window.setTimeout(() => {
-      if (score) player.warm(score);
-    }, 200);
-  }
   function remember() {
     score.updated = Date.now();
     const scores = loadLibrary();
@@ -35855,7 +35834,6 @@ ${xml}
     else scores.unshift(next);
     saveLibrary(scores.slice(0, 30));
     paintSongs();
-    scheduleSound();
   }
   function loadLibrary() {
     try {
