@@ -194,7 +194,7 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   osc.frequency.exponentialRampToValueAtTime(target, when + glide);
   osc.detune.setValueAtTime(singer.spread || 0, when);
   const bright = ctx.createOscillator();
-  bright.setPeriodicWave(glottalWave(ctx, Math.min(14, (singer.tilt || 6) + 3.5), Math.max(0, (singer.chest || 0) - 0.35)));
+  bright.setPeriodicWave(glottalWave(ctx, Math.min(11, (singer.tilt || 6) + 2.2), 0));
   bright.frequency.setValueAtTime(from, when);
   bright.frequency.exponentialRampToValueAtTime(target, when + glide);
   bright.detune.setValueAtTime(singer.spread || 0, when);
@@ -289,13 +289,13 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     const bands = formantsOf(vowel, singer);
     const voice = voicedPhone(phone);
     const rough = phone.kind === "uvular" || phone.id === "r";
-    setAt(throat.gain, voice ? 0.9 : 0.08, start);
+    setAt(throat.gain, voice ? 0.7 : 0.08, start);
     setAt(fundamentalGain.gain, voice ? (singer.sine ?? 0.34) : 0.04, start);
     peaks.forEach((band, index) => {
       const row = bands[index] || bands[0];
       setAt(band.filter.frequency, Math.max(140, row[0]), start);
       setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-      setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.2) * (0.55 + (row[2] || 0.3)), start);
+      setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.22) * (0.68 + (row[2] || 0.3)), start);
     });
     const burst = phone.kind === "plosive" || phone.kind === "affricate" || phone.kind === "fricative";
     const color = rough ? 1400 : phone.id === "s" || phone.id === "f" ? 6400 : phone.id === "sh" || phone.id === "ch" ? 3400 : phone.id === "j" ? 2100 : 4600;
