@@ -156,6 +156,7 @@ export function createScore() {
     timeSignature: "4/4",
     keySignature: "C",
     instrument: "piano",
+    language: "fr",
     metronome: false,
     loop: false,
     staves: [{ id: staveId, clef: "treble", name: "Mélodie", instrument: "melody", part: "melody" }],

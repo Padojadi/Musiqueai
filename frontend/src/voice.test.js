@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LANGUAGES } from "./languages.js";
 import { activeSingers, placePitch, playedInstrument, pronounce, singerIdFor, vowelOf } from "./voice.js";
+
+test("le menu propose les langues, une seule fois chacune", () => {
+  const ids = LANGUAGES.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.length >= 100);
+  assert.ok(LANGUAGES.some((item) => item.id === "fr" && item.label === "Français"));
+  assert.ok(LANGUAGES.some((item) => item.id === "wo" && item.group === "Afrique"));
+  assert.ok(LANGUAGES.some((item) => item.id === "ja"));
+});
 
 test("le texte chanté choisit sa voyelle", () => {
   assert.equal(vowelOf("la"), "a");
@@ -30,6 +40,8 @@ test("le refrain français prononce les nasales, le r et soleil", () => {
   assert.doesNotMatch(marks("ciel"), /ch/);
   assert.match(marks("ciao"), /ch/);
   assert.deepEqual(marks("matin").split(" "), ["m", "a", "t", "in"]);
+  assert.equal(vowelOf("eau"), "o");
+  assert.deepEqual(marks("nuit").split(" "), ["n", "u", "i"]);
 });
 
 test("les chanteurs lisent plusieurs écritures", () => {
@@ -44,6 +56,22 @@ test("les chanteurs lisent plusieurs écritures", () => {
   assert.ok(pronounce("مرحبا").length >= 4);
   assert.ok(pronounce("שלום").some((item) => item.kind === "vowel"));
   assert.ok(pronounce("爱").some((item) => item.vowel === "a"));
+});
+
+test("la langue choisie change la prononciation et fait chanter le texte", () => {
+  const marks = (text, language) => pronounce(text, language).map((item) => item.id || item.vowel).join(" ");
+  assert.match(marks("cielo", "it"), /^ch/);
+  assert.match(marks("che", "it"), /^k/);
+  assert.ok(pronounce("noche", "es").some((item) => item.kind === "affricate" && item.id === "ch"));
+  assert.match(marks("the", "en"), /^th/);
+  assert.match(marks("ich", "de"), /sh/);
+  assert.match(marks("Bach", "de"), /h/);
+  assert.ok(pronounce("gratia", "la").some((item) => item.id === "ts"));
+  assert.match(marks("não", "pt"), /on/);
+  assert.match(marks("szkoła", "pl"), /sh/);
+  const piano = { id: "p", clef: "treble", instrument: "piano" };
+  assert.deepEqual(activeSingers({ staves: [piano], language: "fr", playbackInstrument: "organ" }, piano, { lyric: "la" }), ["melody"]);
+  assert.deepEqual(activeSingers({ staves: [piano], language: "wo", singers: ["soprano", "bass"] }, piano, { lyric: "la" }), ["soprano", "bass"]);
 });
 
 test("plusieurs chanteurs peuvent chanter la même mélodie", () => {

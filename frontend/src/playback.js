@@ -177,7 +177,7 @@ function voicedPhone(phone) {
   return false;
 }
 
-export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred) {
+export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred, language = "fr") {
   const singer = SINGERS[singerId] || SINGERS.melody;
   const target = audibleFrequency(ctx, placePitch(freq, singerId));
   if (!target || !Number.isFinite(when)) return;
@@ -238,7 +238,7 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   noiseFilter.connect(noiseGain);
   noiseGain.connect(master);
   setAt(throat.gain, 0.7, when);
-  for (const step of phonePlan(pronounce(lyric), duration)) {
+  for (const step of phonePlan(pronounce(lyric, language), duration)) {
     const start = when + step.at;
     const phone = step.phone;
     const vowel = phone.vowel || (phone.kind === "nasal" || phone.kind === "uvular" ? "an" : "a");
@@ -865,12 +865,13 @@ export class Performance {
         const singers = activeSingers(this.score, stave, item.event);
         const share = peak / Math.sqrt(Math.max(1, singers.length));
         const rawLyric = lyricToSing(this.score, item.event);
+        const language = this.score.language || "fr";
         const sung = new Map();
         for (const singer of singers) {
           const lyricKey = `${item.staveId}:${singer}:words`;
           const previous = memory.get(lyricKey);
           const text = holdLyric(rawLyric) ? (previous?.vowel || "a") : rawLyric;
-          if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text) });
+          if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text, language) });
           sung.set(singer, text);
         }
         (item.event.pitches || []).forEach((pitch, pitchIndex) => {
@@ -899,6 +900,7 @@ export class Performance {
                 sung.get(singer) || "",
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),
+                language,
               );
             } catch {
               try {
