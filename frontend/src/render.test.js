@@ -25,6 +25,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.match(svg.getAttribute("viewBox"), /^0 0 \d+ \d+$/);
   assert.ok(Number(svg.style.height.replace("px", "")) > 80);
   assert.ok(svg.querySelectorAll("path").length > 20);
+  assert.ok(svg.querySelectorAll("[data-system]").length >= 1);
   assert.equal(exampleHits.filter((hit) => hit.kind === "note").length, example.measures.flatMap((measure) => measure.events[example.staves[0].id]).length);
 
   const score = createScore();

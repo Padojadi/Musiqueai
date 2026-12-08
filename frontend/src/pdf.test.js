@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pageBreaks } from "./pdf.js";
+
+test("les pages du PDF coupent entre les systèmes", () => {
+  const spans = [
+    { top: 0, height: 400 },
+    { top: 400, height: 400 },
+    { top: 800, height: 400 },
+  ];
+  const pages = pageBreaks(spans, 700);
+  assert.equal(pages.length, 3);
+  assert.deepEqual(pages[0], { top: 0, height: 400 });
+  assert.deepEqual(pages[1], { top: 400, height: 400 });
+  assert.ok(pages.every((page) => page.height <= 700));
+  const packed = pageBreaks([
+    { top: 0, height: 300 },
+    { top: 300, height: 300 },
+    { top: 600, height: 300 },
+  ], 700);
+  assert.equal(packed.length, 2);
+  assert.deepEqual(packed[0], { top: 0, height: 600 });
+  assert.deepEqual(packed[1], { top: 600, height: 300 });
+});
