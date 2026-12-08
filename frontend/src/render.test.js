@@ -215,4 +215,43 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(composer.getAttribute("text-anchor"), "end");
   assert.ok(Number(composer.getAttribute("x")) > Number(title.getAttribute("x")));
   assert.ok(Number(arranger.getAttribute("y")) > Number(composer.getAttribute("y")));
+
+  const rested = createScore();
+  rested.measures = rested.measures.slice(0, 2);
+  const lower = addStave(rested, "bass");
+  insertEvent(rested, rested.staves[0].id, 0, 0, makeEvent({ rest: true, duration: "h" }));
+  insertEvent(rested, lower, 0, 0, makeEvent({ rest: true, duration: "q" }));
+  insertEvent(rested, lower, 0, 1, makeEvent({ rest: true, duration: "w", voice: 2 }));
+  renderScore(host, rested, { width: 900 });
+  const restStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const restHeads = [...host.querySelectorAll("[data-rest] .vf-notehead path")].map((path) => {
+    const match = path.getAttribute("d").match(/[ML]\s*[\d.]+\s+([\d.]+)/);
+    return match ? Number(match[1]) : NaN;
+  });
+  assert.equal(host.querySelectorAll("[data-rest]").length >= 3, true);
+  assert.ok(restHeads.some((y) => y > restStaff[0] && y < restStaff[4]));
+  assert.ok(restHeads.some((y) => y > restStaff[5] && y < restStaff[9] + 16));
+
+  const writing = createScore();
+  writing.showLyrics = true;
+  writing.lyricLine = 2;
+  writing.measures = writing.measures.slice(0, 2);
+  insertEvent(writing, writing.staves[0].id, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 5 }],
+    duration: "q",
+    lyric: "Au",
+    verses: ["Dans"],
+  }));
+  renderScore(host, writing, {
+    width: 900,
+    cursor: { staveId: writing.staves[0].id, measureIndex: 0, eventIndex: 1 },
+  });
+  const writingStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const caret = host.querySelector("[data-caret-lyric]");
+  assert.ok(caret);
+  const caretTop = Number(caret.getAttribute("y1"));
+  const caretBottom = Number(caret.getAttribute("y2"));
+  assert.ok(caretTop > writingStaff[4]);
+  assert.ok(caretBottom - caretTop < 40);
+  assert.ok(caretBottom > caretTop);
 });
