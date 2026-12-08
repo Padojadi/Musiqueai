@@ -29,7 +29,7 @@
       var input = document.createElement("input");
       input.type = "file";
       input.accept = ".pdf,application/pdf,.musicxml,.xml,.mxl,.mid,.midi";
-      input.style.cssText = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0";
+      input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden";
       var button = document.createElement("button");
       button.id = "import-pdf";
       button.type = "button";
@@ -39,9 +39,12 @@
       button.addEventListener("click", function () { input.click(); });
       input.addEventListener("change", function () {
         var file = input.files && input.files[0];
-        input.value = "";
         if (!file) return;
-        file.arrayBuffer().then(function (buffer) {
+        var blob = file.slice(0, file.size, file.type || "application/octet-stream");
+        var name = file.name;
+        button.textContent = "Lecture du fichier…";
+        blob.arrayBuffer().then(function (buffer) {
+          input.value = "";
           return new Promise(function (resolve, reject) {
             var request = indexedDB.open("lutrin-inbox", 1);
             request.onupgradeneeded = function () {
@@ -50,13 +53,18 @@
             request.onerror = function () { reject(request.error); };
             request.onsuccess = function () {
               var tx = request.result.transaction("files", "readwrite");
-              tx.objectStore("files").put({ name: file.name, bytes: buffer }, "pdf");
+              tx.objectStore("files").put({ name: name, bytes: buffer }, "pdf");
               tx.oncomplete = function () { resolve(); };
               tx.onerror = function () { reject(tx.error); };
             };
           });
         }).then(function () {
+          button.textContent = "Ouverture…";
           location.href = "/ecrire/";
+        }).catch(function () {
+          input.value = "";
+          button.textContent = "Fichier illisible";
+          setTimeout(function () { button.textContent = "Importer un PDF"; }, 4000);
         });
       });
       document.getElementById("write-score").after(button);

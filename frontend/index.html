@@ -131,7 +131,7 @@
         <button type="button" data-cmd="export" data-module="exporter" data-value="pdf" title="PDF">PDF</button>
         <button type="button" data-cmd="export" data-module="exporter" data-value="midi" title="MIDI">MIDI</button>
         <button type="button" data-cmd="import" data-module="importer" title="Importer JSON, MusicXML, MIDI ou PDF">↥</button>
-        <input id="file" type="file" accept=".json,.xml,.musicxml,.mid,.midi,.pdf,application/json,application/xml,audio/midi,application/pdf" hidden>
+        <input id="file" class="file-picker" type="file" accept=".json,.xml,.musicxml,.mxl,.mid,.midi,.pdf,application/json,application/xml,audio/midi,application/pdf">
       </div>
     </div>
   </details>
@@ -201,6 +201,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=42"></script>
+  <script src="dist/app.js?v=43"></script>
 </body>
 </html>

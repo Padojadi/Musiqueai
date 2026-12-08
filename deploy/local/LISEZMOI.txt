@@ -1,0 +1,20 @@
+Lutrin — copie locale
+
+Double-cliquez « Lancer Lutrin.command » (Mac) ou « lancer-lutrin.sh » (Linux).
+Le navigateur s’ouvre sur http://127.0.0.1:8791/connexion
+
+La page d’accueil est l’atelier. L’éditeur est sur /ecrire/.
+Le compte est celui du site : même identifiant, même mot de passe.
+Les partitions enregistrées sont dans data/scores/.
+
+Sur un autre Mac, ouvrez le fichier Lutrin.dmg, puis double-cliquez
+« Installer Lutrin.command ». L’application se copie dans
+/Users/pauldodiouf/Padojadi-apps si ce dossier existe, sinon dans
+votre dossier personnel Padojadi-apps, puis elle démarre.
+
+Le disque d’installation contient Node.js pour Mac (Apple silicon et Intel).
+Rien d’autre n’est à installer.
+
+Si macOS refuse d’ouvrir Lutrin, faites un clic droit sur l’application,
+choisissez Ouvrir, puis Ouvrir encore. L’application n’est pas signée
+par Apple.

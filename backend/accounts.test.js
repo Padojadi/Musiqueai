@@ -71,6 +71,14 @@ test("la page et l'éditeur exigent le cookie", async () => {
   const editor = await fetch(`${base}/ecrire/`, { headers: { Cookie: session } });
   assert.equal(editor.status, 200);
   assert.match(await editor.text(), /Écrire une partition/);
+  const assets = await fetch(`${base}/assets/index-legato.js`, { headers: { Cookie: session } });
+  assert.equal(assets.status, 200);
+  assert.match(assets.headers.get("content-type") || "", /javascript/);
+  const lockedAssets = await fetch(`${base}/assets/index-legato.js`);
+  assert.equal(lockedAssets.status, 401);
+  const tools = await fetch(`${base}/outils/`, { headers: { Cookie: session } });
+  assert.equal(tools.status, 200);
+  assert.match(await tools.text(), /Outils/);
   const check = await fetch(`${base}/auth/check`, { headers: { Cookie: session } });
   assert.equal(check.status, 204);
   const lockedScores = await fetch(`${base}/api/scores`);

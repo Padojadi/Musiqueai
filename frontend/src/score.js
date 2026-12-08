@@ -43,6 +43,26 @@ export function readLyric(event, line = 1) {
   return event.verses?.[index - 1] || "";
 }
 
+function lyricHold(text) {
+  return /^[-–—_]+$/.test(String(text || "").trim());
+}
+
+/** Syllabe que les chanteurs disent. Un tiret prolonge la voyelle précédente. */
+export function lyricToSing(score, event) {
+  if (!event) return "";
+  const line = Math.max(1, Number(score?.lyricLine) || 1);
+  const chosen = readLyric(event, line);
+  if (lyricHold(chosen)) return String(chosen).trim();
+  if (String(chosen || "").trim()) return String(chosen).trim();
+  if (lyricHold(event.lyric)) return String(event.lyric).trim();
+  if (String(event.lyric || "").trim()) return String(event.lyric).trim();
+  for (const verse of event.verses || []) {
+    if (lyricHold(verse)) return String(verse).trim();
+    if (String(verse || "").trim()) return String(verse).trim();
+  }
+  return "";
+}
+
 export function writeLyric(event, line, text) {
   const index = Math.max(1, Number(line) || 1) - 1;
   const value = text == null ? "" : String(text);

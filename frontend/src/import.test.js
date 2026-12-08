@@ -152,3 +152,11 @@ test("plusieurs lignes de paroles MusicXML restent séparées", () => {
   assert.equal(event.lyric, "Au");
   assert.deepEqual(event.verses, ["Dans"]);
 });
+
+test("un MusicXML UTF-16 est lu", async () => {
+  const xml = exportMusicXml(sungScore());
+  const utf16 = Buffer.from(`\uFEFF${xml}`, "utf16le");
+  const imported = await importDocument("chant.xml", utf16);
+  assert.equal(imported.title, "Chant du soir");
+  assert.equal(imported.measures[0].events[imported.staves[0].id][0].lyric, "la");
+});

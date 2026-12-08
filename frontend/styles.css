@@ -65,15 +65,13 @@ button { cursor: pointer; }
 .bar label.import-pdf:hover, .bar label.import-pdf:focus-visible,
 .bar a.import-pdf:hover, .bar a.import-pdf:focus-visible { background: var(--wax); color: #fffaf2; }
 .file-picker {
-  position: absolute;
+  position: fixed;
+  left: 0;
+  top: 0;
   width: 1px;
   height: 1px;
-  padding: 0;
-  margin: -1px;
+  opacity: 0;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .toolbar button, .bar button, .key {

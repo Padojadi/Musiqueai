@@ -26,6 +26,10 @@ test("le refrain français prononce les nasales, le r et soleil", () => {
   assert.ok(joined.some((item) => item.kind === "uvular" && item.id === "r"));
   assert.match(marks("rejoint"), /in/);
   assert.match(marks("Royaume"), /r/);
+  assert.match(marks("ciel"), /^s/);
+  assert.doesNotMatch(marks("ciel"), /ch/);
+  assert.match(marks("ciao"), /ch/);
+  assert.deepEqual(marks("matin").split(" "), ["m", "a", "t", "in"]);
 });
 
 test("les chanteurs lisent plusieurs écritures", () => {

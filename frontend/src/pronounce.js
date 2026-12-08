@@ -120,9 +120,16 @@ function closedAfter(slice, letters) {
 
 function takeLatin(text, index, phones) {
   const slice = text.slice(index, index + 4).toLowerCase();
-  if ((slice.startsWith("c") && "ei".includes(slice[1] || "")) || (slice[0] === "g" && "ei".includes(slice[1] || ""))) {
-    const soft = slice[0] === "c" ? "ch" : "j";
-    phones.push(phone("affricate", soft));
+  if (slice[0] === "c" && "eiy".includes(slice[1] || "")) {
+    if (slice[1] === "i" && "aou".includes(slice[2] || "")) {
+      phones.push(phone("affricate", "ch"));
+      return 2;
+    }
+    phones.push(phone("fricative", "s"));
+    return 1;
+  }
+  if (slice[0] === "g" && "eiy".includes(slice[1] || "")) {
+    phones.push(phone("affricate", "j"));
     if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
     return 1;
   }
