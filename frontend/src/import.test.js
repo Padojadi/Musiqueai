@@ -82,6 +82,22 @@ test("un PDF qui contient le MusicXML se chante, une image seule non", async () 
   assert.equal(fromLutrin.measures[0].events[fromLutrin.staves[0].id][0].lyric, "la");
 });
 
+test("un PDF qui embarque une archive MusicXML s'ouvre", async () => {
+  const xml = exportMusicXml(sungScore());
+  const name = Buffer.from("score.xml");
+  const file = Buffer.from(xml);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(name.length, 26);
+  local.writeUInt32LE(file.length, 18);
+  local.writeUInt32LE(file.length, 22);
+  const packed = Buffer.concat([Buffer.from("%PDF-1.4\n"), local, name, file, Buffer.from("\n%%EOF")]);
+  const score = await importPdf(packed);
+  assert.equal(score.title, "Chant du soir");
+  const direct = await importDocument("chant.mxl", Buffer.concat([local, name, file]));
+  assert.equal(direct.measures[0].events[direct.staves[0].id][0].lyric, "la");
+});
+
 test("deux portées MusicXML restent deux portées", () => {
   const xml = `<?xml version="1.0"?>
 <score-partwise version="3.1">
