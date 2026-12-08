@@ -60,6 +60,14 @@
         });
       });
       document.getElementById("write-score").after(button);
+      if (!document.getElementById("open-tools")) {
+        var tools = document.createElement("a");
+        tools.id = "open-tools";
+        tools.className = "btn";
+        tools.href = "/outils/";
+        tools.textContent = "Outils";
+        button.after(tools);
+      }
       document.body.append(input);
       fetch("/api/me", { credentials: "same-origin" }).then(function (res) {
         return res.ok ? res.json() : null;
