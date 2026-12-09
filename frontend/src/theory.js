@@ -182,19 +182,19 @@ export function heardInstrument(score, stave = {}) {
 /** Voix, solo, orchestration et accompagnement. `rank` fixe l'ordre vertical. */
 export const PART_GROUPS = [
   ["choir", "Chœur"],
-  ["solo", "Solo"],
+  ["solo", "Soliste"],
   ["orchestra", "Orchestration"],
   ["accompaniment", "Accompagnement"],
 ];
 
 export const PARTS = [
-  { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "soprano", rank: 20 },
-  { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "alto", rank: 30 },
+  { id: "soprano", group: "choir", label: "Soprano", short: "Sop", clef: "treble", instrument: "soprano", rank: 20 },
+  { id: "alto", group: "choir", label: "Alto", short: "Alt", clef: "treble", instrument: "alto", rank: 30 },
   { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "soprano", rank: 22 },
-  { id: "tenor", group: "choir", label: "Ténor", short: "T", clef: "bass", instrument: "tenor", rank: 40 },
-  { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "bass", rank: 50 },
+  { id: "tenor", group: "choir", label: "Tenor", short: "Ten", clef: "bass", instrument: "tenor", rank: 40 },
+  { id: "bass-voice", group: "choir", label: "Bass", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
   { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "tenor", rank: 48 },
-  { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "solo", rank: 10 },
+  { id: "solo", group: "solo", label: "Soliste", short: "Sol", clef: "treble", instrument: "solo", rank: 10 },
   { id: "flute", group: "orchestra", label: "Flûte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
   { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
   { id: "clarinet", group: "orchestra", label: "Clarinette", short: "Cl", clef: "treble", instrument: "flute", rank: 62 },
@@ -205,7 +205,7 @@ export const PARTS = [
   { id: "tuba", group: "orchestra", label: "Tuba", short: "Tu", clef: "bass", instrument: "organ", rank: 73 },
   { id: "timpani", group: "orchestra", label: "Timbales", short: "Timb", clef: "percussion", instrument: "percussion", rank: 80 },
   { id: "violin", group: "orchestra", label: "Violon", short: "Vln", clef: "treble", instrument: "violin", rank: 90 },
-  { id: "viola", group: "orchestra", label: "Violon alto", short: "Alt", clef: "alto", instrument: "violin", rank: 91 },
+  { id: "viola", group: "orchestra", label: "Violon alto", short: "Vla", clef: "alto", instrument: "violin", rank: 91 },
   { id: "cello", group: "orchestra", label: "Violoncelle", short: "Vc", clef: "bass", instrument: "violin", rank: 92 },
   { id: "contrabass", group: "orchestra", label: "Contrebasse", short: "Cb", clef: "bass", instrument: "violin", rank: 93 },
   { id: "piano", group: "accompaniment", label: "Piano", short: "Pno", instrument: "piano", rank: 110, staves: [{ clef: "treble", short: "Pno" }, { clef: "bass", short: "Pno" }] },

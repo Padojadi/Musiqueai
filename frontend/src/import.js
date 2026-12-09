@@ -1,5 +1,5 @@
 import { pitchFromMidi } from "./sing.js";
-import { blankMeasure, createScore, isScore, makeEvent, uid } from "./score.js";
+import { blankMeasure, createScore, isScore, makeEvent, nameVoices, uid } from "./score.js";
 import { signatureMap } from "./theory.js";
 
 const MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
@@ -280,7 +280,7 @@ export function importMusicXml(source) {
       staves.push({
         id,
         name: staffCount > 1 ? `${entry.name} ${staff}` : entry.name,
-        short: entry.name.slice(0, 4),
+        short: staffShort(staffCount > 1 ? `${entry.name} ${staff}` : entry.name),
         clef,
         instrument: staff === 1 ? identity.instrument : (identity.instrument === "piano" ? "piano" : identity.instrument),
         part: staff === 1 ? identity.part : undefined,
@@ -385,6 +385,18 @@ function clampTempo(value) {
   return Math.max(36, Math.min(240, tempo));
 }
 
+function staffShort(name) {
+  const folded = String(name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (/lutrin\s*1\b|soliste|^solo$/.test(folded)) return "Sol";
+  if (/sopran/.test(folded)) return "Sop";
+  if (/lutrin\s*3\b|(^| )alto$/.test(folded) && !/violon/.test(folded)) return "Alt";
+  if (/lutrin\s*4\b|tenor/.test(folded)) return "Ten";
+  if (/lutrin\s*5\b|^bass$|^basse$/.test(folded)) return "Bas";
+  if (/lutrin\s*2\b/.test(folded)) return "Sop";
+  if (/melod|^lutrin$/.test(folded)) return "";
+  return String(name || "").slice(0, 4);
+}
+
 function finishScore({ title, composer, arranger, tempo, timeSignature, keySignature, staves, columns }) {
   const score = createScore();
   score.title = title || "Partition importée";
@@ -432,7 +444,7 @@ function finishScore({ title, composer, arranger, tempo, timeSignature, keySigna
     }
   });
   score.showLyrics = sung;
-  return score;
+  return nameVoices(score);
 }
 
 function unitsGuess(item) {
