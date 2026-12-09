@@ -854,6 +854,12 @@ function onContextMenu(event) {
   openMenu(event.clientX, event.clientY, writingMenu());
 }
 
+function reportHarmony(message) {
+  statusEl.textContent = message;
+  const note = document.querySelector("#harmony-note");
+  if (note) note.textContent = message;
+}
+
 function runHarmony(kind) {
   if (!allows("harmoniser") || !score) return;
   const snapshot = cloneScore(score);
@@ -862,13 +868,13 @@ function runHarmony(kind) {
     result = kind === "correct" ? correctHarmony(score) : harmonize(score);
   } catch (error) {
     score = snapshot;
-    statusEl.textContent = "Harmonisation impossible.";
     console.error(error);
     draw();
+    reportHarmony("Harmonisation impossible.");
     return;
   }
   if (!result.ok) {
-    statusEl.textContent = result.message;
+    reportHarmony(result.message);
     return;
   }
   past.push(snapshot);
@@ -877,9 +883,13 @@ function runHarmony(kind) {
   if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
   selectedId = null;
   selection = null;
-  remember();
+  try {
+    remember();
+  } catch (error) {
+    console.error(error);
+  }
   draw();
-  statusEl.textContent = result.message;
+  reportHarmony(result.message);
 }
 
 function onClick(event) {

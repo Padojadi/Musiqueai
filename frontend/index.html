@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=53">
 </head>
 <body>
   <header class="bar">
@@ -86,6 +86,7 @@
     <div class="group" data-module="harmoniser">
       <button type="button" data-cmd="harmonize" title="Harmoniser la mélodie à quatre voix, avec solo, cordes et piano">Harmoniser</button>
       <button type="button" data-cmd="correct-harmony" title="Corriger les fautes des quatre voix">Corriger</button>
+      <span id="harmony-note" class="harmony-note" aria-live="polite"></span>
     </div>
     <div class="group" data-module="ecrire">
       <button type="button" data-cmd="all-staves" title="Sélectionner ce passage sur toutes les portées (Ctrl+Maj+A)">Toutes les portées</button>
@@ -201,6 +202,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=52"></script>
+  <script src="dist/app.js?v=53"></script>
 </body>
 </html>

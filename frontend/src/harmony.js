@@ -106,7 +106,7 @@ function perfectParallel(before, after, left, right) {
   return interval === 0 || interval === 7;
 }
 
-function scoreVoices(chord, now, prev) {
+function scoreVoices(chord, now, prev, strict) {
   const heard = [now.s, now.a, now.t, now.b].map(mod);
   let score = 0;
   for (const tone of chord.tones) if (!heard.includes(tone)) score += 50;
@@ -114,7 +114,9 @@ function scoreVoices(chord, now, prev) {
   for (const pc of heard) counts[pc] = (counts[pc] || 0) + 1;
   if (!counts[chord.root]) score += 30;
   if ((counts[chord.third] || 0) > 1) score += 8;
-  if ((counts[chord.leading] || 0) > 1) score += 28;
+  if ((counts[chord.leading] || 0) > 1) score += strict ? 180 : 28;
+  if (strict && now.s - now.a > 12) score += 22;
+  if (strict && now.a - now.t > 12) score += 22;
   if (prev) {
     for (const [left, right] of PAIRS) {
       if (perfectParallel(prev, now, left, right)) score += 120;
@@ -137,7 +139,7 @@ function scoreVoices(chord, now, prev) {
   return score;
 }
 
-function searchVoices(chord, soprano, prev, stage) {
+function searchVoices(chord, soprano, prev, stage, strict) {
   const altoRange = [RANGE.alto[0] - stage.extra, RANGE.alto[1] + stage.extra];
   const tenorRange = [RANGE.tenor[0] - stage.extra, RANGE.tenor[1] + stage.extra];
   const bassRange = [RANGE.bass[0] - stage.extra, RANGE.bass[1] + stage.extra];
@@ -159,7 +161,7 @@ function searchVoices(chord, soprano, prev, stage) {
         if (tenor <= bass.midi) continue;
         if (alto - tenor > stage.spacing) continue;
         const now = { s: soprano, a: alto, t: tenor, b: bass.midi };
-        const score = scoreVoices(chord, now, prev) + bass.penalty;
+        const score = scoreVoices(chord, now, prev, strict) + bass.penalty;
         if (!best || score < best.score) best = { ...now, score };
       }
     }
@@ -167,17 +169,17 @@ function searchVoices(chord, soprano, prev, stage) {
   return best;
 }
 
-function voiceChord(chord, soprano, prev) {
+function voiceChord(chord, soprano, prev, strict = false) {
   const stages = [
     { spacing: 12, unison: false, extra: 0 },
     { spacing: 16, unison: false, extra: 0 },
-    { spacing: 24, unison: true, extra: 7 },
+    { spacing: strict ? 16 : 24, unison: !strict, extra: strict ? 0 : 7 },
   ];
   let best = null;
   for (const stage of stages) {
-    const found = searchVoices(chord, soprano, prev, stage);
+    const found = searchVoices(chord, soprano, prev, stage, strict);
     if (found && (!best || found.score < best.score)) best = found;
-    if (found && found.score < 100) return found;
+    if (found && found.score < (strict ? 16 : 100)) return found;
   }
   if (best) return best;
   return { s: soprano, a: soprano - 3, t: soprano - 7, b: soprano - 12, score: 999 };
@@ -245,7 +247,7 @@ function melodySlices(score, staveId) {
   });
 }
 
-function realize(score, source) {
+function realize(score, source, strict = false) {
   const key = score.keySignature || "C";
   const { pc: tonic, minor } = tonicOf(key);
   const slices = melodySlices(score, source.id);
@@ -266,7 +268,7 @@ function realize(score, source) {
       const rel = mod(midi - tonic);
       const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex);
       const chord = placeChord(chooseChord(rel, minor, previous, isLast), tonic);
-      const voices = voiceChord(chord, midi, prevVoices);
+      const voices = voiceChord(chord, midi, prevVoices, strict);
       previous = chord;
       prevVoices = voices;
       return { event, voices, chord };
@@ -395,13 +397,6 @@ function choirStaves(score) {
   return { s: soprano, a: alto, t: tenor, b: bass };
 }
 
-function voiceMidis(score, stave) {
-  const key = score.keySignature || "C";
-  return score.measures.flatMap((measure) => (
-    (measure.events[stave.id] || []).map((event) => topMidi(event, key))
-  ));
-}
-
 function paintChords(score, stave, plans) {
   for (const plan of plans) {
     const list = score.measures[plan.measureIndex].events[stave.id] || [];
@@ -416,6 +411,7 @@ export function harmonize(score) {
   const source = melodyStave(score);
   if (!source) return { ok: false, message: "Écrivez d'abord la mélodie à harmoniser." };
   const key = score.keySignature || "C";
+  clearCorrections(score);
   const plans = realize(score, source);
   plans.sourceId = source.id;
   const soprano = claimSoprano(score, source);
@@ -438,6 +434,54 @@ export function harmonize(score) {
   };
 }
 
+function eventMark(event, key) {
+  if (!event) return "";
+  const pitches = event.rest || !event.pitches?.length
+    ? "r"
+    : event.pitches.map((pitch) => midiOf(pitch, key)).join(".");
+  return `${event.duration}:${event.dots || 0}:${pitches}`;
+}
+
+function staffSnapshot(score, stave) {
+  const key = score.keySignature || "C";
+  return score.measures.map((measure) => (measure.events[stave.id] || []).map((event) => eventMark(event, key)));
+}
+
+function clearCorrections(score) {
+  for (const measure of score.measures) {
+    for (const list of Object.values(measure.events || {})) {
+      for (const event of list || []) delete event.correction;
+    }
+  }
+}
+
+/** Marque en bleu les notes dont la hauteur ou la durée vient de changer. */
+function paintChanges(score, stave, before) {
+  const key = score.keySignature || "C";
+  let colored = 0;
+  score.measures.forEach((measure, measureIndex) => {
+    const events = measure.events[stave.id] || [];
+    const previous = before[measureIndex] || [];
+    events.forEach((event, index) => {
+      if (previous[index] !== eventMark(event, key)) {
+        event.correction = true;
+        if (!event.rest) colored += 1;
+      } else {
+        delete event.correction;
+      }
+    });
+  });
+  return colored;
+}
+
+function correctionTargets(score, choir) {
+  const targets = [choir.a, choir.t, choir.b];
+  for (const partId of ["violin", "viola", "cello", "contrabass", "piano"]) {
+    targets.push(...score.staves.filter((stave) => stave.part === partId));
+  }
+  return targets;
+}
+
 /** Repose alto, ténor et basse pour enlever les fautes, sans changer le soprano. */
 export function correctHarmony(score) {
   const choir = choirStaves(score);
@@ -446,43 +490,26 @@ export function correctHarmony(score) {
   }
   if (!hasNotes(score, choir.s)) return { ok: false, message: "La voix de soprano est vide." };
   const key = score.keySignature || "C";
-  const before = {
-    a: voiceMidis(score, choir.a),
-    t: voiceMidis(score, choir.t),
-    b: voiceMidis(score, choir.b),
-  };
-  const plans = realize(score, choir.s);
+  clearCorrections(score);
+  const targets = correctionTargets(score, choir);
+  const before = new Map(targets.map((stave) => [stave.id, staffSnapshot(score, stave)]));
+  const plans = realize(score, choir.s, true);
   plans.sourceId = choir.s.id;
   writeVoice(score, choir.a, plans, "a", key);
   writeVoice(score, choir.t, plans, "t", key);
   writeVoice(score, choir.b, plans, "b", key);
   paintChords(score, choir.s, plans);
   writeAccompaniment(score, plans, key, { create: false, solo: false });
-  const after = {
-    a: voiceMidis(score, choir.a),
-    t: voiceMidis(score, choir.t),
-    b: voiceMidis(score, choir.b),
-  };
-  const length = Math.max(before.a.length, after.a.length, before.t.length, after.t.length, before.b.length, after.b.length);
-  let fixed = 0;
-  for (let index = 0; index < length; index += 1) {
-    if (before.a[index] !== after.a[index] || before.t[index] !== after.t[index] || before.b[index] !== after.b[index]) {
-      fixed += 1;
-    }
-  }
+  let colored = 0;
+  for (const stave of targets) colored += paintChanges(score, stave, before.get(stave.id));
   const faults = voiceFaults(score);
-  if (!fixed && !faults.length) return { ok: true, fixed: 0, message: "L'harmonisation à quatre voix est déjà correcte." };
-  if (!faults.length) {
-    const label = fixed > 1 ? `${fixed} accords corrigés.` : "1 accord corrigé.";
-    return { ok: true, fixed, message: label };
+  if (!colored && !faults.length) {
+    return { ok: true, fixed: 0, colored: 0, message: "L'harmonisation à quatre voix est déjà correcte." };
   }
-  return {
-    ok: true,
-    fixed,
-    message: fixed
-      ? `${fixed} accords repris. Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""}.`
-      : `Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""} d'harmonisation.`,
-  };
+  const notes = colored > 1 ? `${colored} notes corrigées, en bleu.` : colored === 1 ? "1 note corrigée, en bleu." : "";
+  if (!faults.length) return { ok: true, fixed: colored, colored, message: notes };
+  const remain = `Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""}.`;
+  return { ok: true, fixed: colored, colored, message: notes ? `${notes} ${remain}` : remain };
 }
 
 /** Fautes visibles entre les quatre voix : croisements, écarts, quintes et octaves parallèles. */
@@ -508,7 +535,7 @@ export function voiceFaults(score) {
         continue;
       }
       if (!(now.s > now.a && now.a > now.t && now.t > now.b)) faults.push("croisement");
-      if (now.s - now.a > 12 || now.a - now.t > 12) faults.push("écart");
+      if (now.s - now.a > 16 || now.a - now.t > 16) faults.push("écart");
       if (now.a < RANGE.alto[0] || now.a > RANGE.alto[1]) faults.push("tessiture");
       if (now.t < RANGE.tenor[0] || now.t > RANGE.tenor[1]) faults.push("tessiture");
       if (now.b < RANGE.bass[0] || now.b > RANGE.bass[1]) faults.push("tessiture");

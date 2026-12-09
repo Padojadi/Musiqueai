@@ -124,6 +124,8 @@ function buildNote(event, clef, selectedIds, pitchFocus) {
     }
   } else if (selectedIds.has(event.id)) {
     note.setStyle({ fillStyle: "#8c2f2a", strokeStyle: "#8c2f2a" });
+  } else if (event.correction) {
+    note.setStyle({ fillStyle: "#2458a6", strokeStyle: "#2458a6" });
   }
   note.setAttribute("id", event.id);
   return note;

@@ -37,6 +37,7 @@ button { cursor: pointer; }
   padding-bottom: 18px;
 }
 .group, .selects { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.harmony-note { color: #2458a6; font-size: 0.92rem; max-width: 28rem; }
 
 .bar button.write-score {
   background: var(--wax);

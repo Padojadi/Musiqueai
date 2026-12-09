@@ -265,7 +265,7 @@ export function frequencyOf(midi) {
 }
 
 export function vexKey(pitch) {
-  const acc = pitch.accidental || "";
+  const acc = pitch.accidental && pitch.accidental !== "n" ? pitch.accidental : "";
   return `${pitch.step}${acc}/${pitch.octave}`;
 }
 
