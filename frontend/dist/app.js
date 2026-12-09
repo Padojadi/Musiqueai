@@ -33,7 +33,7 @@
       username: "admin",
       name: "Administrateur",
       role: "admin",
-      modules: ["ecrire", "ecouter", "chanter", "paroles", "voix", "instruments", "exporter", "importer", "utilisateurs", "groupes"]
+      modules: ["ecrire", "ecouter", "chanter", "paroles", "voix", "instruments", "harmoniser", "exporter", "importer", "utilisateurs", "groupes"]
     };
   }
   function apply(session) {
@@ -1828,147 +1828,6 @@
     return { step: STEPS[index], octave, accidental: null };
   }
 
-  // src/sing.js
-  var SHARP_NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
-  var FLAT_NAMES = ["c", "db", "d", "eb", "e", "f", "gb", "g", "ab", "a", "bb", "b"];
-  var SPELL = [
-    ["w", 0, 384],
-    ["h", 1, 288],
-    ["h", 0, 192],
-    ["q", 1, 144],
-    ["q", 0, 96],
-    ["8", 1, 72],
-    ["8", 0, 48],
-    ["16", 0, 24]
-  ];
-  function pitchFromMidi(midi, keySignature = "C") {
-    const pc = (midi % 12 + 12) % 12;
-    const flats = Object.values(signatureMap(keySignature)).includes("b");
-    const name = (flats ? FLAT_NAMES : SHARP_NAMES)[pc];
-    const step = name[0];
-    const mark = name.slice(1);
-    const signed = signatureMap(keySignature)[step] || null;
-    let accidental = null;
-    if (mark === "#" && signed !== "#") accidental = "#";
-    else if (mark === "b" && signed !== "b") accidental = "b";
-    else if (!mark && signed) accidental = "n";
-    const octave = Math.min(7, Math.max(1, Math.floor(midi / 12) - 1));
-    return { step, octave, accidental };
-  }
-  function downsample(samples, sampleRate, rate) {
-    if (sampleRate === rate) return samples;
-    const length = Math.floor(samples.length * rate / sampleRate);
-    const out = new Float32Array(length);
-    for (let i = 0; i < length; i += 1) {
-      const at = i * sampleRate / rate;
-      const left = Math.floor(at);
-      const right = Math.min(samples.length - 1, left + 1);
-      const mix = at - left;
-      out[i] = samples[left] * (1 - mix) + samples[right] * mix;
-    }
-    return out;
-  }
-  function yinMidi(buffer, sampleRate) {
-    let energy = 0;
-    for (let i = 0; i < buffer.length; i += 1) energy += buffer[i] * buffer[i];
-    if (Math.sqrt(energy / buffer.length) < 0.012) return null;
-    const half = Math.floor(buffer.length / 2);
-    const diff = new Float32Array(half);
-    let running = 0;
-    for (let tau = 1; tau < half; tau += 1) {
-      let sum = 0;
-      for (let i = 0; i < half; i += 1) {
-        const delta = buffer[i] - buffer[i + tau];
-        sum += delta * delta;
-      }
-      running += sum;
-      diff[tau] = running ? sum * tau / running : 1;
-    }
-    const minTau = Math.max(2, Math.floor(sampleRate / 1e3));
-    const maxTau = Math.min(half - 2, Math.floor(sampleRate / 70));
-    let best = -1;
-    for (let tau = minTau; tau <= maxTau; tau += 1) {
-      if (diff[tau] < 0.15 && diff[tau] <= diff[tau - 1] && diff[tau] <= diff[tau + 1]) {
-        best = tau;
-        break;
-      }
-    }
-    if (best < 0) return null;
-    const prev = diff[best - 1];
-    const next = diff[best + 1];
-    const denom = prev - 2 * diff[best] + next;
-    const shift = denom ? (prev - next) / (2 * denom) : 0;
-    const freq = sampleRate / (best + shift);
-    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
-    if (midi < 36 || midi > 88) return null;
-    return midi;
-  }
-  function segments(samples, sampleRate) {
-    const rate = 8e3;
-    const audio = downsample(samples, sampleRate, rate);
-    const width = 1024;
-    const hop = 256;
-    const frames = [];
-    for (let start = 0; start + width <= audio.length; start += hop) {
-      frames.push({
-        t: start / rate,
-        midi: yinMidi(audio.subarray(start, start + width), rate)
-      });
-    }
-    const hopSeconds = hop / rate;
-    const pieces = [];
-    let current = null;
-    for (const frame of frames) {
-      const midi = frame.midi;
-      if (current && current.midi === midi) {
-        current.end = frame.t + hopSeconds;
-        continue;
-      }
-      if (current && midi != null && current.midi != null && Math.abs(current.midi - midi) <= 1) {
-        current.end = frame.t + hopSeconds;
-        current.votes[midi] = (current.votes[midi] || 0) + 1;
-        continue;
-      }
-      if (current) pieces.push(current);
-      current = {
-        midi,
-        start: frame.t,
-        end: frame.t + hopSeconds,
-        votes: midi == null ? {} : { [midi]: 1 }
-      };
-    }
-    if (current) pieces.push(current);
-    return pieces.map((piece) => {
-      const midi = piece.midi == null ? null : Number(Object.entries(piece.votes).sort((a, b) => b[1] - a[1])[0][0]);
-      return { midi, start: piece.start, end: piece.end };
-    }).filter((piece) => piece.end - piece.start >= (piece.midi == null ? 0.12 : 0.09));
-  }
-  function spell(units) {
-    const notes = [];
-    let left = Math.max(24, Math.round(units / 24) * 24);
-    while (left > 0) {
-      const fit = SPELL.find((item) => item[2] <= left) || SPELL[SPELL.length - 1];
-      notes.push({ duration: fit[0], dots: fit[1] });
-      left -= fit[2];
-    }
-    return notes;
-  }
-  function transcribe(samples, sampleRate, { tempo = 96, keySignature = "C" } = {}) {
-    const heard = segments(samples, sampleRate);
-    const grid = 60 / Math.max(36, tempo) / 4;
-    const events = [];
-    for (const piece of heard) {
-      const start = Math.round(piece.start / grid) * grid;
-      let end = Math.round(piece.end / grid) * grid;
-      if (end <= start) end = start + grid;
-      const units = Math.round((end - start) / (60 / tempo) * 96);
-      for (const note of spell(units)) {
-        events.push(piece.midi == null ? { rest: true, duration: note.duration, dots: note.dots } : { rest: false, duration: note.duration, dots: note.dots, pitch: pitchFromMidi(piece.midi, keySignature) });
-      }
-    }
-    return events;
-  }
-
   // src/score.js
   var counter = 0;
   function uid(prefix2 = "n") {
@@ -2851,6 +2710,618 @@
       if (!have || Number(score2.updated || 0) >= Number(have.updated || 0)) map.set(score2.id, score2);
     }
     return [...map.values()].sort((a, b) => Number(b.updated || 0) - Number(a.updated || 0)).slice(0, 30);
+  }
+
+  // src/harmony.js
+  var RANGE = {
+    alto: [53, 74],
+    tenor: [48, 67],
+    bass: [40, 60]
+  };
+  var LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var MAJOR = [
+    { name: "I", root: 0, third: 4, fifth: 7, tones: [0, 4, 7], role: "T" },
+    { name: "ii", root: 2, third: 5, fifth: 9, tones: [2, 5, 9], role: "SD" },
+    { name: "IV", root: 5, third: 9, fifth: 0, tones: [5, 9, 0], role: "SD" },
+    { name: "V", root: 7, third: 11, fifth: 2, tones: [7, 11, 2], role: "D" },
+    { name: "vi", root: 9, third: 0, fifth: 4, tones: [9, 0, 4], role: "T" }
+  ];
+  var MINOR = [
+    { name: "i", root: 0, third: 3, fifth: 7, tones: [0, 3, 7], role: "T" },
+    { name: "iv", root: 5, third: 8, fifth: 0, tones: [5, 8, 0], role: "SD" },
+    { name: "V", root: 7, third: 11, fifth: 2, tones: [7, 11, 2], role: "D" },
+    { name: "VI", root: 8, third: 0, fifth: 3, tones: [8, 0, 3], role: "T" },
+    { name: "ii", root: 2, third: 5, fifth: 8, tones: [2, 5, 8], role: "SD" }
+  ];
+  var PAIRS = [
+    ["s", "a"],
+    ["s", "t"],
+    ["s", "b"],
+    ["a", "t"],
+    ["a", "b"],
+    ["t", "b"]
+  ];
+  var DOUBLINGS = [
+    ["violin", "s", 0],
+    ["viola", "a", 0],
+    ["cello", "t", 0],
+    ["contrabass", "b", -12]
+  ];
+  function mod(value) {
+    return (value % 12 + 12) % 12;
+  }
+  function tonicOf(key) {
+    const minor = String(key || "C").endsWith("m");
+    const name = minor ? key.slice(0, -1) : String(key || "C");
+    const letter = LETTER[name[0]] ?? 0;
+    const shift = name.includes("#") ? 1 : name.includes("b") ? -1 : 0;
+    return { pc: mod(letter + shift), minor };
+  }
+  function chooseChord(rel, minor, previous, isLast) {
+    const catalog = minor ? MINOR : MAJOR;
+    const fits = catalog.filter((chord) => chord.tones.includes(rel));
+    const pool = fits.length ? fits : catalog;
+    if (isLast) {
+      const tonic = pool.find((chord) => (chord.name === "I" || chord.name === "i") && chord.tones.includes(rel));
+      if (tonic) return tonic;
+    }
+    if (!previous && [0, 3, 4, 7].includes(rel)) {
+      const tonic = pool.find((chord) => chord.role === "T");
+      if (tonic) return tonic;
+    }
+    const order = !previous ? ["T", "D", "SD"] : previous.role === "D" ? ["T", "SD", "D"] : previous.role === "SD" ? ["D", "T", "SD"] : ["D", "T", "SD"];
+    for (const role of order) {
+      const found = pool.find((chord) => chord.role === role);
+      if (found) return found;
+    }
+    return pool[0];
+  }
+  function placeChord(chord, tonic) {
+    const shift = (interval) => mod(tonic + interval);
+    return {
+      name: chord.name,
+      role: chord.role,
+      root: shift(chord.root),
+      third: shift(chord.third),
+      fifth: shift(chord.fifth),
+      tones: chord.tones.map(shift),
+      leading: mod(tonic + 11)
+    };
+  }
+  function pcsInRange(pc, [low, high]) {
+    const notes = [];
+    for (let midi = low; midi <= high; midi += 1) {
+      if (mod(midi) === pc) notes.push(midi);
+    }
+    return notes;
+  }
+  function perfectParallel(before, after, left, right) {
+    const leftDir = Math.sign(after[left] - before[left]);
+    const rightDir = Math.sign(after[right] - before[right]);
+    if (!leftDir || leftDir !== rightDir) return false;
+    const interval = Math.abs(after[left] - after[right]) % 12;
+    return interval === 0 || interval === 7;
+  }
+  function scoreVoices(chord, now, prev) {
+    const heard = [now.s, now.a, now.t, now.b].map(mod);
+    let score2 = 0;
+    for (const tone2 of chord.tones) if (!heard.includes(tone2)) score2 += 50;
+    const counts = {};
+    for (const pc of heard) counts[pc] = (counts[pc] || 0) + 1;
+    if (!counts[chord.root]) score2 += 30;
+    if ((counts[chord.third] || 0) > 1) score2 += 8;
+    if ((counts[chord.leading] || 0) > 1) score2 += 28;
+    if (prev) {
+      for (const [left, right] of PAIRS) {
+        if (perfectParallel(prev, now, left, right)) score2 += 120;
+      }
+      const sopranoDir = Math.sign(now.s - prev.s);
+      const bassDir = Math.sign(now.b - prev.b);
+      const outer = Math.abs(now.s - now.b) % 12;
+      if (sopranoDir && sopranoDir === bassDir && (outer === 0 || outer === 7)) score2 += 36;
+      score2 += Math.abs(now.a - prev.a) * 0.6;
+      score2 += Math.abs(now.t - prev.t) * 0.5;
+      score2 += Math.abs(now.b - prev.b) * 0.35;
+      if (Math.abs(now.a - prev.a) > 7) score2 += 6;
+      if (Math.abs(now.t - prev.t) > 7) score2 += 4;
+      if (Math.abs(now.b - prev.b) > 12) score2 += 8;
+    } else {
+      score2 += Math.abs(now.b - 48) * 0.2;
+    }
+    if (now.t - now.b > 19) score2 += 10;
+    if (now.t - now.b < 3) score2 += 4;
+    return score2;
+  }
+  function searchVoices(chord, soprano, prev, stage) {
+    const altoRange = [RANGE.alto[0] - stage.extra, RANGE.alto[1] + stage.extra];
+    const tenorRange = [RANGE.tenor[0] - stage.extra, RANGE.tenor[1] + stage.extra];
+    const bassRange = [RANGE.bass[0] - stage.extra, RANGE.bass[1] + stage.extra];
+    const basses = [
+      ...pcsInRange(chord.root, bassRange).map((midi) => ({ midi, penalty: 0 })),
+      ...pcsInRange(chord.fifth, bassRange).map((midi) => ({ midi, penalty: 14 })),
+      ...pcsInRange(chord.third, bassRange).map((midi) => ({ midi, penalty: 24 }))
+    ];
+    const altos = chord.tones.flatMap((pc) => pcsInRange(pc, altoRange));
+    const tenors = chord.tones.flatMap((pc) => pcsInRange(pc, tenorRange));
+    let best = null;
+    for (const bass of basses) {
+      if (bass.midi >= soprano) continue;
+      for (const alto of altos) {
+        if (stage.unison ? alto > soprano : alto >= soprano) continue;
+        if (soprano - alto > stage.spacing) continue;
+        for (const tenor of tenors) {
+          if (stage.unison ? tenor > alto : tenor >= alto) continue;
+          if (tenor <= bass.midi) continue;
+          if (alto - tenor > stage.spacing) continue;
+          const now = { s: soprano, a: alto, t: tenor, b: bass.midi };
+          const score2 = scoreVoices(chord, now, prev) + bass.penalty;
+          if (!best || score2 < best.score) best = { ...now, score: score2 };
+        }
+      }
+    }
+    return best;
+  }
+  function voiceChord(chord, soprano, prev) {
+    const stages = [
+      { spacing: 12, unison: false, extra: 0 },
+      { spacing: 16, unison: false, extra: 0 },
+      { spacing: 24, unison: true, extra: 7 }
+    ];
+    let best = null;
+    for (const stage of stages) {
+      const found = searchVoices(chord, soprano, prev, stage);
+      if (found && (!best || found.score < best.score)) best = found;
+      if (found && found.score < 100) return found;
+    }
+    if (best) return best;
+    return { s: soprano, a: soprano - 3, t: soprano - 7, b: soprano - 12, score: 999 };
+  }
+  function spellCost(pitch, map) {
+    if (!pitch.accidental) return 0;
+    if (pitch.accidental === "n") return 1;
+    if (pitch.accidental === map[pitch.step]) return 0;
+    return 2;
+  }
+  function spell(midi, key) {
+    const map = signatureMap(key || "C");
+    let best = null;
+    let bestCost = Infinity;
+    for (let octave = 0; octave <= 8; octave += 1) {
+      for (const step of STEPS) {
+        for (const accidental of [null, "n", "#", "b"]) {
+          const pitch = { step, octave, accidental };
+          if (midiOf(pitch, key || "C") !== midi) continue;
+          const cost = spellCost(pitch, map);
+          if (cost < bestCost) {
+            best = pitch;
+            bestCost = cost;
+          }
+        }
+      }
+    }
+    if (!best) throw new Error(`Hauteur illisible : ${midi}`);
+    return { step: best.step, octave: best.octave, accidental: best.accidental };
+  }
+  function topMidi(event, key) {
+    if (!event || event.rest || !event.pitches?.length) return null;
+    return Math.max(...event.pitches.map((pitch) => midiOf(pitch, key)));
+  }
+  function hasNotes(score2, stave) {
+    if (!stave) return false;
+    const key = score2.keySignature || "C";
+    return score2.measures.some((measure) => (measure.events[stave.id] || []).some((event) => topMidi(event, key) != null));
+  }
+  function melodyStave(score2) {
+    for (const part of ["solo", "soprano", "melody"]) {
+      const stave = score2.staves.find((item) => item.part === part);
+      if (hasNotes(score2, stave)) return stave;
+    }
+    return score2.staves.find((stave) => hasNotes(score2, stave)) || null;
+  }
+  function melodySlices(score2, staveId2) {
+    const key = score2.keySignature || "C";
+    return score2.measures.map((measure, measureIndex) => {
+      const events = measure.events[staveId2] || [];
+      return {
+        measureIndex,
+        events,
+        notes: events.map((event) => topMidi(event, key))
+      };
+    });
+  }
+  function realize(score2, source) {
+    const key = score2.keySignature || "C";
+    const { pc: tonic, minor } = tonicOf(key);
+    const slices = melodySlices(score2, source.id);
+    const sounding = [];
+    slices.forEach((slice, sliceIndex) => {
+      slice.notes.forEach((midi, noteIndex) => {
+        if (midi != null) sounding.push({ sliceIndex, noteIndex });
+      });
+    });
+    const last = sounding[sounding.length - 1];
+    let previous = null;
+    let prevVoices = null;
+    return slices.map((slice, sliceIndex) => ({
+      measureIndex: slice.measureIndex,
+      row: slice.notes.map((midi, noteIndex) => {
+        const event = slice.events[noteIndex];
+        if (midi == null) return { event, voices: null, chord: null };
+        const rel = mod(midi - tonic);
+        const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex);
+        const chord = placeChord(chooseChord(rel, minor, previous, isLast), tonic);
+        const voices = voiceChord(chord, midi, prevVoices);
+        previous = chord;
+        prevVoices = voices;
+        return { event, voices, chord };
+      })
+    }));
+  }
+  function noteEvent(source, midi, key, options = {}) {
+    const duration = source?.duration || "q";
+    const dots = source?.dots || 0;
+    const tupletGroup = source?.tupletGroup || null;
+    if (midi == null) return makeEvent({ rest: true, duration, dots, tupletGroup });
+    return makeEvent({
+      rest: false,
+      duration,
+      dots,
+      tupletGroup,
+      pitches: [spell(midi, key)],
+      lyric: options.lyric ? String(source?.lyric || "") : "",
+      verses: options.lyric && Array.isArray(source?.verses) ? source.verses.map((line) => String(line || "")) : [],
+      chord: options.chord || ""
+    });
+  }
+  function chordEvent(source, midis, key) {
+    const unique = [...new Set(midis.filter((midi) => Number.isInteger(midi)))].sort((a, b) => a - b);
+    if (!unique.length) return noteEvent(source, null, key);
+    return makeEvent({
+      rest: false,
+      duration: source?.duration || "q",
+      dots: source?.dots || 0,
+      tupletGroup: source?.tupletGroup || null,
+      pitches: sortPitches(unique.map((midi) => spell(midi, key)), key)
+    });
+  }
+  function writeVoice(score2, stave, plans, name, key, options = {}) {
+    for (const plan of plans) {
+      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => noteEvent(
+        item.event,
+        item.voices ? item.voices[name] : null,
+        key,
+        {
+          lyric: Boolean(options.lyric),
+          chord: options.chord && item.chord ? item.chord.name : ""
+        }
+      ));
+    }
+  }
+  function writeChordStaff(score2, stave, plans, names, key) {
+    for (const plan of plans) {
+      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => chordEvent(
+        item.event,
+        names.map((name) => item.voices?.[name]).filter((midi) => midi != null),
+        key
+      ));
+    }
+  }
+  function ensurePart(score2, partId) {
+    const existing = score2.staves.filter((stave) => stave.part === partId);
+    if (existing.length) return existing;
+    return addPart(score2, partId).map((id) => score2.staves.find((stave) => stave.id === id)).filter(Boolean);
+  }
+  function claimSoprano(score2, source) {
+    if (source.part === "soprano") return source;
+    if (source.part === "melody") {
+      source.part = "soprano";
+      source.name = "Soprano";
+      source.short = "S";
+      source.instrument = "soprano";
+      source.group = "choir";
+      source.rank = 20;
+      source.clef = source.clef || "treble";
+      return source;
+    }
+    return ensurePart(score2, "soprano")[0];
+  }
+  function writeDoubling(score2, partId, plans, voice, shift, key, { create, lyric }) {
+    const present = score2.staves.filter((stave2) => stave2.part === partId);
+    const staves = present.length ? present : create ? ensurePart(score2, partId) : [];
+    const stave = staves[0];
+    if (!stave) return;
+    for (const plan of plans) {
+      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => {
+        if (!item.voices) return noteEvent(item.event, null, key);
+        let midi = item.voices[voice] + shift;
+        if (shift && midi < 28) midi = item.voices[voice];
+        return noteEvent(item.event, midi, key, { lyric: Boolean(lyric) });
+      });
+    }
+  }
+  function writePiano(score2, plans, key, { create }) {
+    const present = score2.staves.filter((stave) => stave.part === "piano");
+    const staves = present.length ? present : create ? ensurePart(score2, "piano") : [];
+    const right = staves.find((stave) => stave.clef !== "bass");
+    const left = staves.find((stave) => stave.clef === "bass");
+    if (!right || !left) return;
+    writeChordStaff(score2, right, plans, ["s", "a"], key);
+    writeChordStaff(score2, left, plans, ["t", "b"], key);
+  }
+  function writeAccompaniment(score2, plans, key, { create, solo }) {
+    if (solo) {
+      const sourceIsSolo = score2.staves.some((stave) => stave.part === "solo" && stave.id === plans.sourceId);
+      if (!sourceIsSolo) writeDoubling(score2, "solo", plans, "s", 0, key, { create, lyric: true });
+    }
+    for (const [partId, voice, shift] of DOUBLINGS) {
+      writeDoubling(score2, partId, plans, voice, shift, key, { create });
+    }
+    writePiano(score2, plans, key, { create });
+  }
+  function choirStaves(score2) {
+    const soprano = score2.staves.find((stave) => stave.part === "soprano");
+    const alto = score2.staves.find((stave) => stave.part === "alto");
+    const tenor = score2.staves.find((stave) => stave.part === "tenor");
+    const bass = score2.staves.find((stave) => stave.part === "bass-voice");
+    if (!soprano || !alto || !tenor || !bass) return null;
+    return { s: soprano, a: alto, t: tenor, b: bass };
+  }
+  function voiceMidis(score2, stave) {
+    const key = score2.keySignature || "C";
+    return score2.measures.flatMap((measure) => (measure.events[stave.id] || []).map((event) => topMidi(event, key)));
+  }
+  function paintChords(score2, stave, plans) {
+    for (const plan of plans) {
+      const list = score2.measures[plan.measureIndex].events[stave.id] || [];
+      plan.row.forEach((item, index) => {
+        if (list[index] && item.chord) list[index].chord = item.chord.name;
+      });
+    }
+  }
+  function harmonize(score2) {
+    const source = melodyStave(score2);
+    if (!source) return { ok: false, message: "\xC9crivez d'abord la m\xE9lodie \xE0 harmoniser." };
+    const key = score2.keySignature || "C";
+    const plans = realize(score2, source);
+    plans.sourceId = source.id;
+    const soprano = claimSoprano(score2, source);
+    const alto = ensurePart(score2, "alto")[0];
+    const tenor = ensurePart(score2, "tenor")[0];
+    const bass = ensurePart(score2, "bass-voice")[0];
+    if (!soprano || !alto || !tenor || !bass) {
+      return { ok: false, message: "Les quatre voix n'ont pas pu \xEAtre ajout\xE9es." };
+    }
+    writeVoice(score2, soprano, plans, "s", key, { lyric: true, chord: true });
+    writeVoice(score2, alto, plans, "a", key);
+    writeVoice(score2, tenor, plans, "t", key);
+    writeVoice(score2, bass, plans, "b", key);
+    writeAccompaniment(score2, plans, key, { create: true, solo: true });
+    const count = plans.reduce((sum, plan) => sum + plan.row.filter((item) => item.voices).length, 0);
+    return {
+      ok: true,
+      count,
+      message: `Harmonisation \xE0 quatre voix (${count} notes), avec solo, cordes et piano.`
+    };
+  }
+  function correctHarmony(score2) {
+    const choir = choirStaves(score2);
+    if (!choir) {
+      return { ok: false, message: "Il faut les quatre voix s\xE9par\xE9es : soprano, alto, t\xE9nor et basse." };
+    }
+    if (!hasNotes(score2, choir.s)) return { ok: false, message: "La voix de soprano est vide." };
+    const key = score2.keySignature || "C";
+    const before = {
+      a: voiceMidis(score2, choir.a),
+      t: voiceMidis(score2, choir.t),
+      b: voiceMidis(score2, choir.b)
+    };
+    const plans = realize(score2, choir.s);
+    plans.sourceId = choir.s.id;
+    writeVoice(score2, choir.a, plans, "a", key);
+    writeVoice(score2, choir.t, plans, "t", key);
+    writeVoice(score2, choir.b, plans, "b", key);
+    paintChords(score2, choir.s, plans);
+    writeAccompaniment(score2, plans, key, { create: false, solo: false });
+    const after = {
+      a: voiceMidis(score2, choir.a),
+      t: voiceMidis(score2, choir.t),
+      b: voiceMidis(score2, choir.b)
+    };
+    const length = Math.max(before.a.length, after.a.length, before.t.length, after.t.length, before.b.length, after.b.length);
+    let fixed = 0;
+    for (let index = 0; index < length; index += 1) {
+      if (before.a[index] !== after.a[index] || before.t[index] !== after.t[index] || before.b[index] !== after.b[index]) {
+        fixed += 1;
+      }
+    }
+    const faults = voiceFaults(score2);
+    if (!fixed && !faults.length) return { ok: true, fixed: 0, message: "L'harmonisation \xE0 quatre voix est d\xE9j\xE0 correcte." };
+    if (!faults.length) {
+      const label = fixed > 1 ? `${fixed} accords corrig\xE9s.` : "1 accord corrig\xE9.";
+      return { ok: true, fixed, message: label };
+    }
+    return {
+      ok: true,
+      fixed,
+      message: fixed ? `${fixed} accords repris. Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""}.` : `Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""} d'harmonisation.`
+    };
+  }
+  function voiceFaults(score2) {
+    const choir = choirStaves(score2);
+    if (!choir) return [];
+    const key = score2.keySignature || "C";
+    const faults = [];
+    let prev = null;
+    for (const measure of score2.measures) {
+      const columns = ["s", "a", "t", "b"].map((name) => measure.events[choir[name].id] || []);
+      const length = Math.max(...columns.map((list) => list.length));
+      for (let index = 0; index < length; index += 1) {
+        const now = {};
+        let complete = true;
+        ["s", "a", "t", "b"].forEach((name, column) => {
+          const note = topMidi(columns[column][index], key);
+          now[name] = note;
+          if (note == null) complete = false;
+        });
+        if (!complete) {
+          prev = null;
+          continue;
+        }
+        if (!(now.s > now.a && now.a > now.t && now.t > now.b)) faults.push("croisement");
+        if (now.s - now.a > 12 || now.a - now.t > 12) faults.push("\xE9cart");
+        if (now.a < RANGE.alto[0] || now.a > RANGE.alto[1]) faults.push("tessiture");
+        if (now.t < RANGE.tenor[0] || now.t > RANGE.tenor[1]) faults.push("tessiture");
+        if (now.b < RANGE.bass[0] || now.b > RANGE.bass[1]) faults.push("tessiture");
+        if (prev) {
+          for (const [left, right] of PAIRS) {
+            if (perfectParallel(prev, now, left, right)) faults.push("parall\xE8le");
+          }
+        }
+        prev = now;
+      }
+    }
+    return faults;
+  }
+
+  // src/sing.js
+  var SHARP_NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
+  var FLAT_NAMES = ["c", "db", "d", "eb", "e", "f", "gb", "g", "ab", "a", "bb", "b"];
+  var SPELL = [
+    ["w", 0, 384],
+    ["h", 1, 288],
+    ["h", 0, 192],
+    ["q", 1, 144],
+    ["q", 0, 96],
+    ["8", 1, 72],
+    ["8", 0, 48],
+    ["16", 0, 24]
+  ];
+  function pitchFromMidi(midi, keySignature = "C") {
+    const pc = (midi % 12 + 12) % 12;
+    const flats = Object.values(signatureMap(keySignature)).includes("b");
+    const name = (flats ? FLAT_NAMES : SHARP_NAMES)[pc];
+    const step = name[0];
+    const mark = name.slice(1);
+    const signed = signatureMap(keySignature)[step] || null;
+    let accidental = null;
+    if (mark === "#" && signed !== "#") accidental = "#";
+    else if (mark === "b" && signed !== "b") accidental = "b";
+    else if (!mark && signed) accidental = "n";
+    const octave = Math.min(7, Math.max(1, Math.floor(midi / 12) - 1));
+    return { step, octave, accidental };
+  }
+  function downsample(samples, sampleRate, rate) {
+    if (sampleRate === rate) return samples;
+    const length = Math.floor(samples.length * rate / sampleRate);
+    const out = new Float32Array(length);
+    for (let i = 0; i < length; i += 1) {
+      const at = i * sampleRate / rate;
+      const left = Math.floor(at);
+      const right = Math.min(samples.length - 1, left + 1);
+      const mix = at - left;
+      out[i] = samples[left] * (1 - mix) + samples[right] * mix;
+    }
+    return out;
+  }
+  function yinMidi(buffer, sampleRate) {
+    let energy = 0;
+    for (let i = 0; i < buffer.length; i += 1) energy += buffer[i] * buffer[i];
+    if (Math.sqrt(energy / buffer.length) < 0.012) return null;
+    const half = Math.floor(buffer.length / 2);
+    const diff = new Float32Array(half);
+    let running = 0;
+    for (let tau = 1; tau < half; tau += 1) {
+      let sum = 0;
+      for (let i = 0; i < half; i += 1) {
+        const delta = buffer[i] - buffer[i + tau];
+        sum += delta * delta;
+      }
+      running += sum;
+      diff[tau] = running ? sum * tau / running : 1;
+    }
+    const minTau = Math.max(2, Math.floor(sampleRate / 1e3));
+    const maxTau = Math.min(half - 2, Math.floor(sampleRate / 70));
+    let best = -1;
+    for (let tau = minTau; tau <= maxTau; tau += 1) {
+      if (diff[tau] < 0.15 && diff[tau] <= diff[tau - 1] && diff[tau] <= diff[tau + 1]) {
+        best = tau;
+        break;
+      }
+    }
+    if (best < 0) return null;
+    const prev = diff[best - 1];
+    const next = diff[best + 1];
+    const denom = prev - 2 * diff[best] + next;
+    const shift = denom ? (prev - next) / (2 * denom) : 0;
+    const freq = sampleRate / (best + shift);
+    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+    if (midi < 36 || midi > 88) return null;
+    return midi;
+  }
+  function segments(samples, sampleRate) {
+    const rate = 8e3;
+    const audio = downsample(samples, sampleRate, rate);
+    const width = 1024;
+    const hop = 256;
+    const frames = [];
+    for (let start = 0; start + width <= audio.length; start += hop) {
+      frames.push({
+        t: start / rate,
+        midi: yinMidi(audio.subarray(start, start + width), rate)
+      });
+    }
+    const hopSeconds = hop / rate;
+    const pieces = [];
+    let current = null;
+    for (const frame of frames) {
+      const midi = frame.midi;
+      if (current && current.midi === midi) {
+        current.end = frame.t + hopSeconds;
+        continue;
+      }
+      if (current && midi != null && current.midi != null && Math.abs(current.midi - midi) <= 1) {
+        current.end = frame.t + hopSeconds;
+        current.votes[midi] = (current.votes[midi] || 0) + 1;
+        continue;
+      }
+      if (current) pieces.push(current);
+      current = {
+        midi,
+        start: frame.t,
+        end: frame.t + hopSeconds,
+        votes: midi == null ? {} : { [midi]: 1 }
+      };
+    }
+    if (current) pieces.push(current);
+    return pieces.map((piece) => {
+      const midi = piece.midi == null ? null : Number(Object.entries(piece.votes).sort((a, b) => b[1] - a[1])[0][0]);
+      return { midi, start: piece.start, end: piece.end };
+    }).filter((piece) => piece.end - piece.start >= (piece.midi == null ? 0.12 : 0.09));
+  }
+  function spell2(units) {
+    const notes = [];
+    let left = Math.max(24, Math.round(units / 24) * 24);
+    while (left > 0) {
+      const fit = SPELL.find((item) => item[2] <= left) || SPELL[SPELL.length - 1];
+      notes.push({ duration: fit[0], dots: fit[1] });
+      left -= fit[2];
+    }
+    return notes;
+  }
+  function transcribe(samples, sampleRate, { tempo = 96, keySignature = "C" } = {}) {
+    const heard = segments(samples, sampleRate);
+    const grid = 60 / Math.max(36, tempo) / 4;
+    const events = [];
+    for (const piece of heard) {
+      const start = Math.round(piece.start / grid) * grid;
+      let end = Math.round(piece.end / grid) * grid;
+      if (end <= start) end = start + grid;
+      const units = Math.round((end - start) / (60 / tempo) * 96);
+      for (const note of spell2(units)) {
+        events.push(piece.midi == null ? { rest: true, duration: note.duration, dots: note.dots } : { rest: false, duration: note.duration, dots: note.dots, pitch: pitchFromMidi(piece.midi, keySignature) });
+      }
+    }
+    return events;
   }
 
   // src/import.js
@@ -17401,8 +17872,8 @@ ${xml}
       this.start_x += shift;
       this.end_x += shift;
       for (let i = 0; i < this.modifiers.length; i++) {
-        const mod = this.modifiers[i];
-        mod.setX(mod.getX() + shift);
+        const mod2 = this.modifiers[i];
+        mod2.setX(mod2.getX() + shift);
       }
       return this;
     }
@@ -35495,6 +35966,10 @@ ${xml}
         { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
         { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") }
       ] : [],
+      ...allows("harmoniser") ? [
+        { label: "Harmoniser \xE0 4 voix", run: () => runHarmony("harmonize") },
+        { label: "Corriger l'harmonisation", run: () => runHarmony("correct") }
+      ] : [],
       ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
       { label: "Toutes les port\xE9es", run: () => selectAllStaves() },
       { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
@@ -35547,6 +36022,33 @@ ${xml}
       }
     }
     openMenu(event.clientX, event.clientY, writingMenu());
+  }
+  function runHarmony(kind) {
+    if (!allows("harmoniser") || !score) return;
+    const snapshot = cloneScore(score);
+    let result;
+    try {
+      result = kind === "correct" ? correctHarmony(score) : harmonize(score);
+    } catch (error) {
+      score = snapshot;
+      statusEl.textContent = "Harmonisation impossible.";
+      console.error(error);
+      draw();
+      return;
+    }
+    if (!result.ok) {
+      statusEl.textContent = result.message;
+      return;
+    }
+    past.push(snapshot);
+    if (past.length > 80) past.shift();
+    future = [];
+    if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    statusEl.textContent = result.message;
   }
   function onClick(event) {
     const button = event.target.closest("[data-cmd]");
@@ -35607,6 +36109,8 @@ ${xml}
       else closeLyricStyle();
       return;
     }
+    if (cmd === "harmonize") return runHarmony("harmonize");
+    if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "combine") {
       commit();
       const result = combineVoices(score, staveId);

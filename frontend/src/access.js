@@ -35,7 +35,7 @@ async function loadSession() {
     username: "admin",
     name: "Administrateur",
     role: "admin",
-    modules: ["ecrire", "ecouter", "chanter", "paroles", "voix", "instruments", "exporter", "importer", "utilisateurs", "groupes"],
+    modules: ["ecrire", "ecouter", "chanter", "paroles", "voix", "instruments", "harmoniser", "exporter", "importer", "utilisateurs", "groupes"],
   };
 }
 

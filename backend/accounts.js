@@ -9,6 +9,7 @@ export const MODULES = [
   { id: "paroles", label: "Paroles" },
   { id: "voix", label: "Portées et voix" },
   { id: "instruments", label: "Instruments" },
+  { id: "harmoniser", label: "Harmonisation à 4 voix" },
   { id: "exporter", label: "Exporter" },
   { id: "importer", label: "Importer" },
   { id: "utilisateurs", label: "Gestion des utilisateurs" },
@@ -43,7 +44,16 @@ export function createStore(directory, { adminPassword } = {}) {
         modules: MUSICIANS,
       }],
       sessions: [],
+      grantedHarmony: true,
     };
+    save(file, data);
+  }
+  if (data && !data.grantedHarmony) {
+    const musicians = (data.groups || []).find((group) => group.id === "musiciens");
+    if (musicians && Array.isArray(musicians.modules) && !musicians.modules.includes("harmoniser")) {
+      musicians.modules.push("harmoniser");
+    }
+    data.grantedHarmony = true;
     save(file, data);
   }
 
