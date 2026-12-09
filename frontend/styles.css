@@ -38,6 +38,41 @@ button { cursor: pointer; }
 }
 .group, .selects { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .harmony-note { color: #2458a6; font-size: 0.92rem; max-width: 28rem; }
+.notice {
+  position: fixed;
+  z-index: 28;
+  top: 76px;
+  right: 16px;
+  width: min(440px, calc(100vw - 24px));
+  padding: 16px 18px 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid #2458a6;
+  border-radius: 18px;
+  box-shadow: 0 16px 40px rgba(34, 28, 22, 0.18);
+}
+.notice h2 {
+  margin: 0 32px 8px 0;
+  color: #2458a6;
+  font-family: "Literata", Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 560;
+}
+.notice ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  max-height: min(46vh, 320px);
+  overflow: auto;
+}
+.notice li { margin: 5px 0; }
+.notice button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 36px;
+  min-height: 36px;
+}
+svg [data-correction="1"] { filter: drop-shadow(0 0 0.6px #2458a6); }
 
 .bar button.write-score {
   background: var(--wax);

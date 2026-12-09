@@ -160,6 +160,7 @@ player.onstop = () => {
   if (score) draw();
 };
 
+document.querySelector("#notice-close")?.addEventListener("click", () => hideNotice());
 document.querySelector("#write-score").addEventListener("click", () => openScore(createScore()));
 document.querySelector("#mic").addEventListener("click", toggleMic);
 document.body.addEventListener("click", onClick);
@@ -860,6 +861,30 @@ function reportHarmony(message) {
   if (note) note.textContent = message;
 }
 
+function hideNotice() {
+  const box = document.querySelector("#notice");
+  if (box) box.hidden = true;
+}
+
+function showNotice(title, lines) {
+  const box = document.querySelector("#notice");
+  const heading = document.querySelector("#notice-title");
+  const list = document.querySelector("#notice-list");
+  if (!box || !heading || !list) {
+    reportHarmony(title);
+    return;
+  }
+  heading.textContent = title;
+  list.replaceChildren();
+  for (const line of lines || []) {
+    const item = document.createElement("li");
+    item.textContent = line;
+    list.append(item);
+  }
+  box.hidden = false;
+  reportHarmony(title);
+}
+
 function runHarmony(kind) {
   if (!allows("harmoniser") || !score) return;
   const snapshot = cloneScore(score);
@@ -874,7 +899,11 @@ function runHarmony(kind) {
     return;
   }
   if (!result.ok) {
-    reportHarmony(result.message);
+    if (kind === "correct" && result.notice) showNotice(result.notice.title, result.notice.lines);
+    else {
+      hideNotice();
+      reportHarmony(result.message);
+    }
     return;
   }
   past.push(snapshot);
@@ -889,7 +918,13 @@ function runHarmony(kind) {
     console.error(error);
   }
   draw();
-  reportHarmony(result.message);
+  if (kind === "correct" && result.notice) {
+    showNotice(result.notice.title, result.notice.lines);
+    scoreEl.querySelector("[data-correction]")?.scrollIntoView({ block: "center", inline: "nearest" });
+  } else {
+    hideNotice();
+    reportHarmony(result.message);
+  }
 }
 
 function onClick(event) {
@@ -2496,7 +2531,7 @@ function paintPlaying(ids, midis) {
         for (const event of measure.events[stave.id] || []) {
           const element = svg.querySelector(`[id="${event.id}"], [id="vf-${event.id}"]`);
           if (!element) continue;
-          const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : "#221c16";
+          const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : event.correction ? "#2458a6" : "#221c16";
           element.querySelectorAll("path").forEach((path) => {
             path.setAttribute("fill", fill);
             path.setAttribute("stroke", fill);

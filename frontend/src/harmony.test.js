@@ -181,10 +181,14 @@ test("la correction enlève les quintes parallèles sans déplacer le soprano", 
     return score.measures.flatMap((measure) => measure.events[stave.id] || []);
   });
   assert.ok(changed.some((event) => event.correction));
+  assert.match(result.notice.title, /corrigée/);
+  assert.ok(result.notice.lines.some((line) => /parallèle|devient/i.test(line)));
   assert.ok(score.measures.every((measure) => (measure.events[soprano.id] || []).every((event) => !event.correction)));
   const again = correctHarmony(score);
   assert.equal(again.fixed, 0);
   assert.match(again.message, /déjà correcte/);
+  assert.match(again.notice.title, /déjà correcte/);
+  assert.match(again.notice.lines.join(" "), /Aucune note/);
   assert.ok(["alto", "tenor", "bass-voice"].every((part) => {
     const stave = score.staves.find((item) => item.part === part);
     return score.measures.every((measure) => (measure.events[stave.id] || []).every((event) => !event.correction));
@@ -210,6 +214,7 @@ test("la correction enlève la sensible doublée et la laisse en bleu", () => {
   const after = ["alto", "tenor", "bass-voice"].map((part) => midisOf(score, part).join(",")).join("|");
   assert.notEqual(after, before);
   assert.ok(result.colored > 0);
+  assert.match(result.notice.lines.join(" "), /Sensible|devient/);
   const leading = 11;
   const lines = {
     s: midisOf(score, "soprano"),
@@ -232,6 +237,8 @@ test("la correction demande les quatre voix", () => {
   const result = correctHarmony(score);
   assert.equal(result.ok, false);
   assert.match(result.message, /quatre voix/);
+  assert.match(result.notice.title, /impossible/);
+  assert.match(result.notice.lines.join(" "), /quatre voix/);
 });
 
 test("les notes corrigées s'écrivent en bleu", async () => {
@@ -267,4 +274,5 @@ test("les notes corrigées s'écrivent en bleu", async () => {
   renderScore(host, score, { width: 900 });
   const svg = host.querySelector("svg");
   assert.match(svg.innerHTML, /#2458a6/);
+  assert.ok(svg.querySelector("[data-correction]"));
 });
