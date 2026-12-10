@@ -79,17 +79,12 @@
     </div>
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
-      <button type="button" data-cmd="copy-lyrics" title="Copier les paroles de cette voix">Copier les paroles</button>
-      <button type="button" data-cmd="paste-lyrics" data-value="line" title="Coller ces paroles sur une autre ligne de la même voix">Autre ligne</button>
-      <button type="button" data-cmd="paste-lyrics" data-value="voices" title="Coller ces paroles sur les autres voix">Autres voix</button>
       <select id="lyric-line" aria-label="Ligne de paroles" title="Ligne de paroles"></select>
       <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
     </div>
     <div class="group" data-module="ecrire">
       <button type="button" data-cmd="all-staves" title="Sélectionner ce passage sur toutes les portées (Ctrl+Maj+A)">Toutes les portées</button>
-      <button type="button" data-cmd="copy" title="Copier">⧉</button>
-      <button type="button" data-cmd="paste" title="Coller">⎘</button>
       <button type="button" data-cmd="undo" title="Annuler">↩</button>
       <button type="button" data-cmd="redo" title="Rétablir">↪</button>
       <button type="button" data-cmd="delete" title="Effacer">⌫</button>
@@ -202,6 +197,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=49"></script>
+  <script src="dist/app.js?v=50"></script>
 </body>
 </html>
