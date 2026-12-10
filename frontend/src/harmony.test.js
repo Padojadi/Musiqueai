@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { correctHarmony, harmonize, spell, voiceFaults } from "./harmony.js";
 import { addPart, createScore, makeEvent } from "./score.js";
 import { KEYS, midiOf } from "./theory.js";
@@ -171,11 +172,58 @@ test("la correction enlève les quintes parallèles sans déplacer le soprano", 
   const result = correctHarmony(score);
   assert.equal(result.ok, true);
   assert.ok(result.fixed > 0);
+  assert.match(result.message, /bleu/);
   assert.deepEqual(midisOf(score, "soprano").filter((midi) => midi != null), [72, 74]);
   assert.deepEqual(voiceFaults(score), []);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const changed = ["alto", "tenor", "bass-voice"].flatMap((part) => {
+    const stave = score.staves.find((item) => item.part === part);
+    return score.measures.flatMap((measure) => measure.events[stave.id] || []);
+  });
+  assert.ok(changed.some((event) => event.correction));
+  assert.ok(score.measures.every((measure) => (measure.events[soprano.id] || []).every((event) => !event.correction)));
   const again = correctHarmony(score);
   assert.equal(again.fixed, 0);
   assert.match(again.message, /déjà correcte/);
+  assert.ok(["alto", "tenor", "bass-voice"].every((part) => {
+    const stave = score.staves.find((item) => item.part === part);
+    return score.measures.every((measure) => (measure.events[stave.id] || []).every((event) => !event.correction));
+  }));
+});
+
+test("la correction enlève la sensible doublée et la laisse en bleu", () => {
+  const score = createScore();
+  writeTune(score, [
+    { step: "c", octave: 4 },
+    { step: "d", octave: 4 },
+    { step: "e", octave: 4 },
+    { step: "f", octave: 4 },
+    { step: "g", octave: 4 },
+    { step: "a", octave: 4 },
+    { step: "b", octave: 4 },
+    { step: "c", octave: 5 },
+  ]);
+  harmonize(score);
+  const before = ["alto", "tenor", "bass-voice"].map((part) => midisOf(score, part).join(",")).join("|");
+  const result = correctHarmony(score);
+  assert.equal(result.ok, true);
+  const after = ["alto", "tenor", "bass-voice"].map((part) => midisOf(score, part).join(",")).join("|");
+  assert.notEqual(after, before);
+  assert.ok(result.colored > 0);
+  const leading = 11;
+  const lines = {
+    s: midisOf(score, "soprano"),
+    a: midisOf(score, "alto"),
+    t: midisOf(score, "tenor"),
+    b: midisOf(score, "bass-voice"),
+  };
+  lines.s.forEach((midi, index) => {
+    if (midi == null || ((midi % 12) + 12) % 12 !== leading) return;
+    const doubled = [lines.a[index], lines.t[index], lines.b[index]]
+      .filter((note) => note != null && ((note % 12) + 12) % 12 === leading);
+    assert.equal(doubled.length, 0);
+  });
+  assert.deepEqual(voiceFaults(score), []);
 });
 
 test("la correction demande les quatre voix", () => {
@@ -184,4 +232,39 @@ test("la correction demande les quatre voix", () => {
   const result = correctHarmony(score);
   assert.equal(result.ok, false);
   assert.match(result.message, /quatre voix/);
+});
+
+test("les notes corrigées s'écrivent en bleu", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.Element = dom.window.Element;
+  globalThis.Node = dom.window.Node;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { renderScore } = await import("./render.js");
+  const score = createScore();
+  score.staves = [];
+  for (const part of ["soprano", "alto", "tenor", "bass-voice"]) addPart(score, part);
+  const written = {
+    soprano: [72, 74],
+    alto: [67, 69],
+    tenor: [64, 65],
+    "bass-voice": [60, 62],
+  };
+  for (const [part, notes] of Object.entries(written)) {
+    const stave = score.staves.find((item) => item.part === part);
+    score.measures[0].events[stave.id] = notes.map((midi) => makeEvent({
+      duration: "q",
+      pitches: [spell(midi, "C")],
+    }));
+  }
+  const result = correctHarmony(score);
+  assert.ok(result.colored > 0);
+  const host = document.getElementById("score");
+  renderScore(host, score, { width: 900 });
+  const svg = host.querySelector("svg");
+  assert.match(svg.innerHTML, /#2458a6/);
 });
