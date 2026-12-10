@@ -81,7 +81,7 @@ async function scores(req, res, user, path) {
   if (req.method === "PUT" && path === "/api/scores") {
     let input;
     try {
-      input = await body(req, 900_000);
+      input = await body(req, 8_000_000);
     } catch (error) {
       if (error.status === 413) return send(res, 413, { error: "Partition trop volumineuse." });
       throw error;

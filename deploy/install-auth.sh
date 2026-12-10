@@ -61,6 +61,31 @@ if "location /api/" not in text:
     )
     path.write_text(text)
 text = path.read_text()
+# Une bibliothèque de chants dépasse 1 Mo. La limite nginx doit rester
+# au-dessus de celle du serveur Node (8 Mo).
+def raise_scores_body(source):
+    start = source.find("location /api/ {")
+    if start < 0:
+        return source
+    end = source.find("\n    }", start)
+    if end < 0:
+        return source
+    block = source[start:end]
+    if "client_max_body_size" in block:
+        block = block.replace(
+            next(line for line in block.splitlines() if "client_max_body_size" in line),
+            "        client_max_body_size 8m;",
+            1,
+        )
+    else:
+        block = block.replace(
+            "location /api/ {",
+            "location /api/ {\n        client_max_body_size 8m;",
+            1,
+        )
+    return source[:start] + block + source[end:]
+
+text = raise_scores_body(text)
 text = text.replace("return 302 /;", "return 302 /connexion;")
 if "location = /connexion" not in text:
     text = text.replace(
