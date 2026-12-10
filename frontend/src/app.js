@@ -2376,12 +2376,19 @@ async function download(kind) {
     return;
   }
   if (kind === "pdf") {
-    const svg = scoreEl.querySelector("svg");
-    if (!svg) return;
     try {
-      saveFile(attachScore(await renderScorePdf(svg), exportMusicXml(score)), "application/pdf", `${base}.pdf`);
+      renderScore(scoreEl, score, { width: scoreEl.clientWidth });
+      const svg = scoreEl.querySelector("svg");
+      if (!svg) {
+        draw();
+        return;
+      }
+      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+      draw();
+      saveFile(file, "application/pdf", `${base}.pdf`);
       statusEl.textContent = "PDF enregistré. Il pourra être réimporté, modifié et écouté.";
     } catch {
+      draw();
       statusEl.textContent = "PDF impossible";
     }
     return;

@@ -3904,6 +3904,23 @@ ${xref}
 %%EOF`);
     return concat(chunks);
   }
+  function pageBreaks(spans, limit) {
+    const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
+    if (!list.length || !(limit > 0)) return [];
+    const pages = [];
+    let top = list[0].top;
+    let bottom = top;
+    for (const span of list) {
+      const next = span.top + span.height;
+      if (bottom > top && next - top > limit) {
+        pages.push({ top, height: bottom - top });
+        top = span.top;
+      }
+      bottom = next;
+    }
+    if (bottom > top) pages.push({ top, height: bottom - top });
+    return pages;
+  }
   function attachScore(pdf, xml) {
     if (!xml) return pdf;
     return concat([pdf, text(`
@@ -3919,6 +3936,13 @@ ${xml}
       image.src = url;
     });
   }
+  function systemSpans(svg, totalHeight) {
+    const spans = [...svg.querySelectorAll("[data-system]")].map((el) => ({
+      top: Number(el.getAttribute("data-top")) || 0,
+      height: Number(el.getAttribute("data-height")) || 0
+    })).filter((span) => span.height > 0);
+    return spans.length ? spans : [{ top: 0, height: totalHeight }];
+  }
   async function renderScorePdf(svg) {
     const width = Number(svg.getAttribute("width")) || svg.getBoundingClientRect().width || 800;
     const height = Number(svg.getAttribute("height")) || svg.getBoundingClientRect().height || 400;
@@ -3926,36 +3950,33 @@ ${xml}
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     clone.setAttribute("width", String(width));
     clone.setAttribute("height", String(height));
+    clone.style.width = "";
+    clone.style.height = "";
+    clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
+    const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    style.textContent = "text{font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+    clone.insertBefore(style, clone.firstChild);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
     try {
       const image = await loadImage(url);
-      const scale = Math.min(2, 3600 / Math.max(width, height));
-      const pixelWidth = Math.max(1, Math.round(width * scale));
-      const pixelHeight = Math.max(1, Math.round(height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
-      const context = canvas.getContext("2d");
-      context.fillStyle = "#fffaf2";
-      context.fillRect(0, 0, pixelWidth, pixelHeight);
-      context.drawImage(image, 0, 0, pixelWidth, pixelHeight);
-      const pageWidth = PAGE_WIDTH - MARGIN * 2;
-      const pageHeight = PAGE_HEIGHT - MARGIN * 2;
-      const sliceHeight = Math.max(1, Math.floor(pixelWidth * (pageHeight / pageWidth)));
+      const scale = 2;
+      const sourcePageHeight = width * ((PAGE_HEIGHT - MARGIN * 2) / (PAGE_WIDTH - MARGIN * 2));
+      const slices = pageBreaks(systemSpans(clone, height), sourcePageHeight);
       const pages = [];
-      for (let top = 0; top < pixelHeight; top += sliceHeight) {
-        const slice = Math.min(sliceHeight, pixelHeight - top);
+      for (const slice of slices.length ? slices : [{ top: 0, height }]) {
+        const pixelWidth = Math.max(1, Math.round(width * scale));
+        const pixelHeight = Math.max(1, Math.round(slice.height * scale));
         const piece = document.createElement("canvas");
         piece.width = pixelWidth;
-        piece.height = slice;
+        piece.height = pixelHeight;
         const pieceContext = piece.getContext("2d");
         pieceContext.fillStyle = "#fffaf2";
-        pieceContext.fillRect(0, 0, pixelWidth, slice);
-        pieceContext.drawImage(canvas, 0, top, pixelWidth, slice, 0, 0, pixelWidth, slice);
+        pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
+        pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
         const jpeg = new Uint8Array(await new Promise((resolve) => {
-          piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.92);
+          piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.94);
         }));
-        pages.push({ width: pixelWidth, height: slice, jpeg });
+        pages.push({ width: pixelWidth, height: pixelHeight, jpeg });
       }
       return buildPdf(pages);
     } finally {
@@ -34478,6 +34499,19 @@ ${xml}
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
+      const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
+      const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
+      const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      marker.setAttribute("data-system", String(line));
+      marker.setAttribute("data-top", String(systemTop));
+      marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
+      marker.setAttribute("x", "0");
+      marker.setAttribute("y", "0");
+      marker.setAttribute("width", "0");
+      marker.setAttribute("height", "0");
+      marker.setAttribute("fill", "none");
+      marker.setAttribute("stroke", "none");
+      context.svg.appendChild(marker);
     }
     drawCurves(context, score2, notes);
     drawHeading(context, score2, width);
@@ -36988,12 +37022,19 @@ ${xml}
       return;
     }
     if (kind === "pdf") {
-      const svg = scoreEl.querySelector("svg");
-      if (!svg) return;
       try {
-        saveFile(attachScore(await renderScorePdf(svg), exportMusicXml(score)), "application/pdf", `${base}.pdf`);
+        renderScore(scoreEl, score, { width: scoreEl.clientWidth });
+        const svg = scoreEl.querySelector("svg");
+        if (!svg) {
+          draw();
+          return;
+        }
+        const file2 = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+        draw();
+        saveFile(file2, "application/pdf", `${base}.pdf`);
         statusEl.textContent = "PDF enregistr\xE9. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
       } catch {
+        draw();
         statusEl.textContent = "PDF impossible";
       }
       return;

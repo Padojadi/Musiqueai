@@ -506,6 +506,19 @@ export function renderScore(container, score, options = {}) {
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
+    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
+    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
+    const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    marker.setAttribute("data-system", String(line));
+    marker.setAttribute("data-top", String(systemTop));
+    marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
+    marker.setAttribute("x", "0");
+    marker.setAttribute("y", "0");
+    marker.setAttribute("width", "0");
+    marker.setAttribute("height", "0");
+    marker.setAttribute("fill", "none");
+    marker.setAttribute("stroke", "none");
+    context.svg.appendChild(marker);
   }
 
   drawCurves(context, score, notes);
