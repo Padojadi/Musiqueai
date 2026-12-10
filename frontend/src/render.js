@@ -9,6 +9,7 @@ import {
   Formatter,
   ModifierPosition,
   Ornament,
+  Flow,
   Renderer,
   Stave,
   StaveConnector,
@@ -49,6 +50,49 @@ export const LYRIC_COLORS = [
   { id: "#c47b12", label: "Or" },
 ];
 
+export const NOTE_SHAPES = [
+  { id: "n", label: "Classique" },
+  { id: "d", label: "Losange" },
+  { id: "x", label: "Croix" },
+  { id: "tu", label: "Triangle" },
+  { id: "sq", label: "Carré" },
+  { id: "ci", label: "Cercle" },
+];
+
+export const NOTE_FONTS = [
+  { id: "Bravura", label: "Bravura" },
+  { id: "Gonville", label: "Gonville" },
+  { id: "Petaluma", label: "Petaluma" },
+  { id: "Leland", label: "Leland" },
+];
+
+export function noteLook(score) {
+  const style = score?.noteStyle || {};
+  const shape = NOTE_SHAPES.some((item) => item.id === style.shape) ? style.shape : "n";
+  const font = NOTE_FONTS.some((item) => item.id === style.font) ? style.font : "Bravura";
+  const size = Math.max(16, Math.min(32, Math.round(Number(style.size) || 22)));
+  return { shape, font, size };
+}
+
+function applyEngraving(look) {
+  const unit = look.size / 39;
+  Flow.setMusicFont(look.font, "Bravura");
+  Flow.NOTATION_FONT_SCALE = look.size;
+  Flow.STAVE_LINE_DISTANCE = 10 * unit;
+  Flow.STEM_HEIGHT = 35 * unit;
+  Flow.STEM_WIDTH = Math.max(1, 1.5 * unit);
+  Flow.STAVE_LINE_THICKNESS = Math.max(0.6, unit);
+}
+
+function restoreEngraving() {
+  Flow.setMusicFont("Bravura", "Gonville", "Custom");
+  Flow.NOTATION_FONT_SCALE = 39;
+  Flow.STAVE_LINE_DISTANCE = 10;
+  Flow.STEM_HEIGHT = 35;
+  Flow.STEM_WIDTH = 1.5;
+  Flow.STAVE_LINE_THICKNESS = 1;
+}
+
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
   const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -77,13 +121,14 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-function buildNote(event, clef, selectedIds, pitchFocus) {
+function buildNote(event, clef, selectedIds, pitchFocus, look) {
   const note = new StaveNote({
     keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
     duration: event.rest ? `${event.duration}r` : event.duration,
+    ...(event.rest || look.shape === "n" ? {} : { type: look.shape }),
     clef,
     auto_stem: !event.rest,
-    ...(event.rest ? { glyph_font_scale: 64 } : {}),
+    glyph_font_scale: look.size,
   });
   if (!event.rest) {
     event.pitches.forEach((pitch, index) => {
@@ -283,14 +328,14 @@ function drawCurves(context, score, notes) {
 
 /** Largeur d'une page portrait : la partition se lit en colonne, pas en bandeau. */
 export function sheetWidth(available) {
-  const width = Math.max(320, Math.floor(Number(available) || 780));
-  return Math.min(width, 780);
+  const width = Math.max(320, Math.floor(Number(available) || 1080));
+  return Math.min(width, 1400);
 }
 
-function measuresPerLine(width) {
-  if (width < 560) return 1;
-  if (width < 900) return 2;
-  return 4;
+export function measuresPerLine(width) {
+  if (width < 1040) return 6;
+  if (width < 1280) return 7;
+  return 8;
 }
 
 export function renderScore(container, score, options = {}) {
@@ -306,19 +351,24 @@ export function renderScore(container, score, options = {}) {
   const perLine = measuresPerLine(width);
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
   const look = lyricLook(score);
+  const notesLook = noteLook(score);
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
-  const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
+  const unit = notesLook.size / 39;
+  const staveGap = Math.round(112 * unit) + (sung ? 96 + extraLines * (look.size + 14) : 0);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-  const systemHeight = 70 + score.staves.length * staveGap;
+  const systemHeight = Math.round(70 * unit) + score.staves.length * staveGap;
   const heading = 72;
   const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
+  applyEngraving(notesLook);
+  let hits;
+  try {
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
-  const hits = [];
+  hits = [];
   const notes = new Map();
 
   for (let line = 0; line < lines; line += 1) {
@@ -346,11 +396,11 @@ export function renderScore(container, score, options = {}) {
           wash.setAttribute("x", String(x));
           wash.setAttribute("y", String(y + 28));
           wash.setAttribute("width", String(Math.max(8, staveWidth)));
-          wash.setAttribute("height", "64");
+          wash.setAttribute("height", String(Math.max(28, Math.round(64 * unit))));
           wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
           context.svg.insertBefore(wash, context.svg.firstChild);
         }
-        const stave = new Stave(x, y, staveWidth);
+        const stave = new Stave(x, y, staveWidth, { spacing_between_lines_px: 10 * unit });
         stave.setConfigForLines(HIDDEN_STAFF.map((line) => ({ ...line })));
         if (offset === 0) {
           const label = model.short || model.name;
@@ -380,8 +430,8 @@ export function renderScore(container, score, options = {}) {
         const layers = layersOf(events);
         for (const layer of layers) {
           const tickables = layer.events.length
-            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus))
-            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
+            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, notesLook))
+            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: notesLook.size })];
           layer.events.forEach((event, index) => {
             notes.set(event.id, tickables[index]);
           });
@@ -551,6 +601,9 @@ export function renderScore(container, score, options = {}) {
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   return hits;
+  } finally {
+    restoreEngraving();
+  }
 }
 
 function drawHeading(context, score, width) {
@@ -630,8 +683,22 @@ function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
   context.svg.appendChild(line);
 }
 
+function lyricFit(events, notes, preferred, lyricLine) {
+  const xs = [];
+  for (const event of events) {
+    const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
+    if (!value || !notes.get(event.id)) continue;
+    xs.push(notes.get(event.id).getAbsoluteX());
+  }
+  let gap = Infinity;
+  for (let index = 1; index < xs.length; index += 1) gap = Math.min(gap, xs[index] - xs[index - 1]);
+  if (!Number.isFinite(gap)) return preferred;
+  return Math.max(12, Math.min(preferred, Math.floor(gap * 0.55)));
+}
+
 function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
   const svg = context.svg;
+  const size = lyricFit(events, notes, look.size, lyricLine);
   for (const event of events) {
     const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
     if (!value) continue;
@@ -642,10 +709,10 @@ function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     text.setAttribute("data-lyric-row", String(lyricLine));
     text.setAttribute("data-note-id", event.id);
     text.setAttribute("x", String(note.getAbsoluteX()));
-    text.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
+    text.setAttribute("y", String(y - Math.max(6, size * 0.28)));
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("font-family", look.family);
-    text.setAttribute("font-size", String(look.size));
+    text.setAttribute("font-size", String(size));
     text.setAttribute("font-weight", look.bold ? "700" : "400");
     text.setAttribute("font-style", look.italic ? "italic" : "normal");
     text.setAttribute("fill", look.color);

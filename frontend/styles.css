@@ -244,6 +244,8 @@ dialog li span { flex: 1 1 160px; }
 .lyric-style select { flex: 1; }
 .lyric-style input[type="range"] { flex: 1; accent-color: var(--wax); }
 .lyric-toggles { display: flex; gap: 6px; margin-bottom: 12px; }
+.note-shapes { flex-wrap: wrap; }
+.note-shapes button { flex: 1 1 30%; }
 .lyric-toggles button {
   flex: 1;
   min-height: 34px;

@@ -14,7 +14,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
 
   const { addPart, addStave, createExample, createScore, insertEvent, makeEvent } = await import("./score.js");
-  const { hitAt, renderScore } = await import("./render.js");
+  const { hitAt, measuresPerLine, noteLook, renderScore } = await import("./render.js");
   const host = document.getElementById("score");
   const example = createExample();
   const exampleHits = renderScore(host, example, { selectedId: example.measures[0].events[example.staves[0].id][0].id, width: 1100 });
@@ -27,6 +27,18 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(svg.querySelectorAll("path").length > 20);
   assert.ok(svg.querySelectorAll("[data-system]").length >= 1);
   assert.equal(exampleHits.filter((hit) => hit.kind === "note").length, example.measures.flatMap((measure) => measure.events[example.staves[0].id]).length);
+  assert.equal(measuresPerLine(1400), 8);
+  assert.equal(measuresPerLine(1100), 7);
+  assert.equal(measuresPerLine(800), 6);
+  assert.deepEqual(noteLook(example), { shape: "n", size: 22, font: "Bravura" });
+  const packed = createScore();
+  renderScore(host, packed, { width: 1400 });
+  assert.equal(host.querySelectorAll("[data-system]").length, 2);
+  const compact = Number(host.querySelector("svg").getAttribute("height"));
+  packed.noteStyle = { shape: "d", size: 32, font: "Petaluma" };
+  renderScore(host, packed, { width: 1400 });
+  assert.ok(Number(host.querySelector("svg").getAttribute("height")) > compact);
+  assert.equal(host.querySelectorAll("[data-system]").length, 2);
 
   const score = createScore();
   score.keySignature = "D";
@@ -78,7 +90,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
 
   const open = createScore();
-  open.measures = open.measures.slice(0, 5);
+  open.measures = open.measures.slice(0, 10);
   renderScore(host, open, { width: 1100 });
   const staffLines = [...host.querySelectorAll("[data-staff-line]")];
   assert.equal(staffLines.length, 10);
@@ -171,7 +183,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
 
   const stacked = createScore();
   stacked.showLyrics = true;
-  stacked.measures = stacked.measures.slice(0, 5);
+  stacked.measures = stacked.measures.slice(0, 10);
   insertEvent(stacked, stacked.staves[0].id, 0, 0, makeEvent({
     pitches: [{ step: "e", octave: 4, accidental: null }],
     duration: "q",

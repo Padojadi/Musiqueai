@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=56">
+  <link rel="stylesheet" href="styles.css?v=57">
 </head>
 <body>
   <header class="bar">
@@ -67,6 +67,9 @@
       <button type="button" data-cmd="octave" data-value="1" title="Octave supérieure">8va</button>
     </div>
     <div class="group" id="solfege" data-module="ecrire"></div>
+    <div class="group" data-module="ecrire">
+      <button type="button" id="note-font" data-cmd="note-style" title="Forme, taille et police des notes" aria-expanded="false" aria-controls="note-style">Notes</button>
+    </div>
     <div class="group selects">
       <select id="stave" data-module="voix" aria-label="Portée" title="Portée en cours"></select>
       <select id="part" data-module="voix" aria-label="Nouvelle portée" title="Nouvelle portée"></select>
@@ -162,6 +165,16 @@
     <div id="lyric-color" class="swatches" role="group" aria-label="Surbrillance"></div>
     <p id="lyric-preview">Au clair de la lune</p>
   </div>
+  <div id="note-style" class="lyric-style" hidden>
+    <p class="lyric-style-title">Notes</p>
+    <p>Forme</p>
+    <div id="note-shapes" class="lyric-toggles note-shapes" role="group" aria-label="Forme des notes"></div>
+    <label>Taille
+      <input id="note-size" type="range" min="16" max="32" step="1" value="22" aria-label="Taille des notes">
+      <span id="note-size-value">22</span>
+    </label>
+    <label>Police <select id="note-family" aria-label="Police des notes"></select></label>
+  </div>
   <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
   <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
@@ -207,6 +220,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=56"></script>
+  <script src="dist/app.js?v=57"></script>
 </body>
 </html>
