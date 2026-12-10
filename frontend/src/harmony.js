@@ -1,0 +1,524 @@
+import { addPart, makeEvent, sortPitches } from "./score.js";
+import { STEPS, midiOf, signatureMap } from "./theory.js";
+
+/** Tessitures habituelles, en MIDI. */
+const RANGE = {
+  alto: [53, 74],
+  tenor: [48, 67],
+  bass: [40, 60],
+};
+
+const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Accords en intervalles depuis la tonique. */
+const MAJOR = [
+  { name: "I", root: 0, third: 4, fifth: 7, tones: [0, 4, 7], role: "T" },
+  { name: "ii", root: 2, third: 5, fifth: 9, tones: [2, 5, 9], role: "SD" },
+  { name: "IV", root: 5, third: 9, fifth: 0, tones: [5, 9, 0], role: "SD" },
+  { name: "V", root: 7, third: 11, fifth: 2, tones: [7, 11, 2], role: "D" },
+  { name: "vi", root: 9, third: 0, fifth: 4, tones: [9, 0, 4], role: "T" },
+];
+
+const MINOR = [
+  { name: "i", root: 0, third: 3, fifth: 7, tones: [0, 3, 7], role: "T" },
+  { name: "iv", root: 5, third: 8, fifth: 0, tones: [5, 8, 0], role: "SD" },
+  { name: "V", root: 7, third: 11, fifth: 2, tones: [7, 11, 2], role: "D" },
+  { name: "VI", root: 8, third: 0, fifth: 3, tones: [8, 0, 3], role: "T" },
+  { name: "ii", root: 2, third: 5, fifth: 8, tones: [2, 5, 8], role: "SD" },
+];
+
+const PAIRS = [
+  ["s", "a"], ["s", "t"], ["s", "b"],
+  ["a", "t"], ["a", "b"], ["t", "b"],
+];
+
+const DOUBLINGS = [
+  ["violin", "s", 0],
+  ["viola", "a", 0],
+  ["cello", "t", 0],
+  ["contrabass", "b", -12],
+];
+
+function mod(value) {
+  return ((value % 12) + 12) % 12;
+}
+
+function tonicOf(key) {
+  const minor = String(key || "C").endsWith("m");
+  const name = minor ? key.slice(0, -1) : String(key || "C");
+  const letter = LETTER[name[0]] ?? 0;
+  const shift = name.includes("#") ? 1 : name.includes("b") ? -1 : 0;
+  return { pc: mod(letter + shift), minor };
+}
+
+function chooseChord(rel, minor, previous, isLast) {
+  const catalog = minor ? MINOR : MAJOR;
+  const fits = catalog.filter((chord) => chord.tones.includes(rel));
+  const pool = fits.length ? fits : catalog;
+  if (isLast) {
+    const tonic = pool.find((chord) => (chord.name === "I" || chord.name === "i") && chord.tones.includes(rel));
+    if (tonic) return tonic;
+  }
+  if (!previous && [0, 3, 4, 7].includes(rel)) {
+    const tonic = pool.find((chord) => chord.role === "T");
+    if (tonic) return tonic;
+  }
+  const order = !previous
+    ? ["T", "D", "SD"]
+    : previous.role === "D"
+      ? ["T", "SD", "D"]
+      : previous.role === "SD"
+        ? ["D", "T", "SD"]
+        : ["D", "T", "SD"];
+  for (const role of order) {
+    const found = pool.find((chord) => chord.role === role);
+    if (found) return found;
+  }
+  return pool[0];
+}
+
+function placeChord(chord, tonic) {
+  const shift = (interval) => mod(tonic + interval);
+  return {
+    name: chord.name,
+    role: chord.role,
+    root: shift(chord.root),
+    third: shift(chord.third),
+    fifth: shift(chord.fifth),
+    tones: chord.tones.map(shift),
+    leading: mod(tonic + 11),
+  };
+}
+
+function pcsInRange(pc, [low, high]) {
+  const notes = [];
+  for (let midi = low; midi <= high; midi += 1) {
+    if (mod(midi) === pc) notes.push(midi);
+  }
+  return notes;
+}
+
+function perfectParallel(before, after, left, right) {
+  const leftDir = Math.sign(after[left] - before[left]);
+  const rightDir = Math.sign(after[right] - before[right]);
+  if (!leftDir || leftDir !== rightDir) return false;
+  const interval = Math.abs(after[left] - after[right]) % 12;
+  return interval === 0 || interval === 7;
+}
+
+function scoreVoices(chord, now, prev) {
+  const heard = [now.s, now.a, now.t, now.b].map(mod);
+  let score = 0;
+  for (const tone of chord.tones) if (!heard.includes(tone)) score += 50;
+  const counts = {};
+  for (const pc of heard) counts[pc] = (counts[pc] || 0) + 1;
+  if (!counts[chord.root]) score += 30;
+  if ((counts[chord.third] || 0) > 1) score += 8;
+  if ((counts[chord.leading] || 0) > 1) score += 28;
+  if (prev) {
+    for (const [left, right] of PAIRS) {
+      if (perfectParallel(prev, now, left, right)) score += 120;
+    }
+    const sopranoDir = Math.sign(now.s - prev.s);
+    const bassDir = Math.sign(now.b - prev.b);
+    const outer = Math.abs(now.s - now.b) % 12;
+    if (sopranoDir && sopranoDir === bassDir && (outer === 0 || outer === 7)) score += 36;
+    score += Math.abs(now.a - prev.a) * 0.6;
+    score += Math.abs(now.t - prev.t) * 0.5;
+    score += Math.abs(now.b - prev.b) * 0.35;
+    if (Math.abs(now.a - prev.a) > 7) score += 6;
+    if (Math.abs(now.t - prev.t) > 7) score += 4;
+    if (Math.abs(now.b - prev.b) > 12) score += 8;
+  } else {
+    score += Math.abs(now.b - 48) * 0.2;
+  }
+  if (now.t - now.b > 19) score += 10;
+  if (now.t - now.b < 3) score += 4;
+  return score;
+}
+
+function searchVoices(chord, soprano, prev, stage) {
+  const altoRange = [RANGE.alto[0] - stage.extra, RANGE.alto[1] + stage.extra];
+  const tenorRange = [RANGE.tenor[0] - stage.extra, RANGE.tenor[1] + stage.extra];
+  const bassRange = [RANGE.bass[0] - stage.extra, RANGE.bass[1] + stage.extra];
+  const basses = [
+    ...pcsInRange(chord.root, bassRange).map((midi) => ({ midi, penalty: 0 })),
+    ...pcsInRange(chord.fifth, bassRange).map((midi) => ({ midi, penalty: 14 })),
+    ...pcsInRange(chord.third, bassRange).map((midi) => ({ midi, penalty: 24 })),
+  ];
+  const altos = chord.tones.flatMap((pc) => pcsInRange(pc, altoRange));
+  const tenors = chord.tones.flatMap((pc) => pcsInRange(pc, tenorRange));
+  let best = null;
+  for (const bass of basses) {
+    if (bass.midi >= soprano) continue;
+    for (const alto of altos) {
+      if (stage.unison ? alto > soprano : alto >= soprano) continue;
+      if (soprano - alto > stage.spacing) continue;
+      for (const tenor of tenors) {
+        if (stage.unison ? tenor > alto : tenor >= alto) continue;
+        if (tenor <= bass.midi) continue;
+        if (alto - tenor > stage.spacing) continue;
+        const now = { s: soprano, a: alto, t: tenor, b: bass.midi };
+        const score = scoreVoices(chord, now, prev) + bass.penalty;
+        if (!best || score < best.score) best = { ...now, score };
+      }
+    }
+  }
+  return best;
+}
+
+function voiceChord(chord, soprano, prev) {
+  const stages = [
+    { spacing: 12, unison: false, extra: 0 },
+    { spacing: 16, unison: false, extra: 0 },
+    { spacing: 24, unison: true, extra: 7 },
+  ];
+  let best = null;
+  for (const stage of stages) {
+    const found = searchVoices(chord, soprano, prev, stage);
+    if (found && (!best || found.score < best.score)) best = found;
+    if (found && found.score < 100) return found;
+  }
+  if (best) return best;
+  return { s: soprano, a: soprano - 3, t: soprano - 7, b: soprano - 12, score: 999 };
+}
+
+function spellCost(pitch, map) {
+  if (!pitch.accidental) return 0;
+  if (pitch.accidental === "n") return 1;
+  if (pitch.accidental === map[pitch.step]) return 0;
+  return 2;
+}
+
+/** Écrit la hauteur avec l'armure, sans altération inutile. */
+export function spell(midi, key) {
+  const map = signatureMap(key || "C");
+  let best = null;
+  let bestCost = Infinity;
+  for (let octave = 0; octave <= 8; octave += 1) {
+    for (const step of STEPS) {
+      for (const accidental of [null, "n", "#", "b"]) {
+        const pitch = { step, octave, accidental };
+        if (midiOf(pitch, key || "C") !== midi) continue;
+        const cost = spellCost(pitch, map);
+        if (cost < bestCost) {
+          best = pitch;
+          bestCost = cost;
+        }
+      }
+    }
+  }
+  if (!best) throw new Error(`Hauteur illisible : ${midi}`);
+  return { step: best.step, octave: best.octave, accidental: best.accidental };
+}
+
+function topMidi(event, key) {
+  if (!event || event.rest || !event.pitches?.length) return null;
+  return Math.max(...event.pitches.map((pitch) => midiOf(pitch, key)));
+}
+
+function hasNotes(score, stave) {
+  if (!stave) return false;
+  const key = score.keySignature || "C";
+  return score.measures.some((measure) => (
+    (measure.events[stave.id] || []).some((event) => topMidi(event, key) != null)
+  ));
+}
+
+function melodyStave(score) {
+  for (const part of ["solo", "soprano", "melody"]) {
+    const stave = score.staves.find((item) => item.part === part);
+    if (hasNotes(score, stave)) return stave;
+  }
+  return score.staves.find((stave) => hasNotes(score, stave)) || null;
+}
+
+function melodySlices(score, staveId) {
+  const key = score.keySignature || "C";
+  return score.measures.map((measure, measureIndex) => {
+    const events = measure.events[staveId] || [];
+    return {
+      measureIndex,
+      events,
+      notes: events.map((event) => topMidi(event, key)),
+    };
+  });
+}
+
+function realize(score, source) {
+  const key = score.keySignature || "C";
+  const { pc: tonic, minor } = tonicOf(key);
+  const slices = melodySlices(score, source.id);
+  const sounding = [];
+  slices.forEach((slice, sliceIndex) => {
+    slice.notes.forEach((midi, noteIndex) => {
+      if (midi != null) sounding.push({ sliceIndex, noteIndex });
+    });
+  });
+  const last = sounding[sounding.length - 1];
+  let previous = null;
+  let prevVoices = null;
+  return slices.map((slice, sliceIndex) => ({
+    measureIndex: slice.measureIndex,
+    row: slice.notes.map((midi, noteIndex) => {
+      const event = slice.events[noteIndex];
+      if (midi == null) return { event, voices: null, chord: null };
+      const rel = mod(midi - tonic);
+      const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex);
+      const chord = placeChord(chooseChord(rel, minor, previous, isLast), tonic);
+      const voices = voiceChord(chord, midi, prevVoices);
+      previous = chord;
+      prevVoices = voices;
+      return { event, voices, chord };
+    }),
+  }));
+}
+
+function noteEvent(source, midi, key, options = {}) {
+  const duration = source?.duration || "q";
+  const dots = source?.dots || 0;
+  const tupletGroup = source?.tupletGroup || null;
+  if (midi == null) return makeEvent({ rest: true, duration, dots, tupletGroup });
+  return makeEvent({
+    rest: false,
+    duration,
+    dots,
+    tupletGroup,
+    pitches: [spell(midi, key)],
+    lyric: options.lyric ? String(source?.lyric || "") : "",
+    verses: options.lyric && Array.isArray(source?.verses) ? source.verses.map((line) => String(line || "")) : [],
+    chord: options.chord || "",
+  });
+}
+
+function chordEvent(source, midis, key) {
+  const unique = [...new Set(midis.filter((midi) => Number.isInteger(midi)))].sort((a, b) => a - b);
+  if (!unique.length) return noteEvent(source, null, key);
+  return makeEvent({
+    rest: false,
+    duration: source?.duration || "q",
+    dots: source?.dots || 0,
+    tupletGroup: source?.tupletGroup || null,
+    pitches: sortPitches(unique.map((midi) => spell(midi, key)), key),
+  });
+}
+
+function writeVoice(score, stave, plans, name, key, options = {}) {
+  for (const plan of plans) {
+    score.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => noteEvent(
+      item.event,
+      item.voices ? item.voices[name] : null,
+      key,
+      {
+        lyric: Boolean(options.lyric),
+        chord: options.chord && item.chord ? item.chord.name : "",
+      },
+    ));
+  }
+}
+
+function writeChordStaff(score, stave, plans, names, key) {
+  for (const plan of plans) {
+    score.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => chordEvent(
+      item.event,
+      names.map((name) => item.voices?.[name]).filter((midi) => midi != null),
+      key,
+    ));
+  }
+}
+
+function ensurePart(score, partId) {
+  const existing = score.staves.filter((stave) => stave.part === partId);
+  if (existing.length) return existing;
+  return addPart(score, partId)
+    .map((id) => score.staves.find((stave) => stave.id === id))
+    .filter(Boolean);
+}
+
+function claimSoprano(score, source) {
+  if (source.part === "soprano") return source;
+  if (source.part === "melody") {
+    source.part = "soprano";
+    source.name = "Soprano";
+    source.short = "S";
+    source.instrument = "soprano";
+    source.group = "choir";
+    source.rank = 20;
+    source.clef = source.clef || "treble";
+    return source;
+  }
+  return ensurePart(score, "soprano")[0];
+}
+
+function writeDoubling(score, partId, plans, voice, shift, key, { create, lyric }) {
+  const present = score.staves.filter((stave) => stave.part === partId);
+  const staves = present.length ? present : (create ? ensurePart(score, partId) : []);
+  const stave = staves[0];
+  if (!stave) return;
+  for (const plan of plans) {
+    score.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => {
+      if (!item.voices) return noteEvent(item.event, null, key);
+      let midi = item.voices[voice] + shift;
+      if (shift && midi < 28) midi = item.voices[voice];
+      return noteEvent(item.event, midi, key, { lyric: Boolean(lyric) });
+    });
+  }
+}
+
+function writePiano(score, plans, key, { create }) {
+  const present = score.staves.filter((stave) => stave.part === "piano");
+  const staves = present.length ? present : (create ? ensurePart(score, "piano") : []);
+  const right = staves.find((stave) => stave.clef !== "bass");
+  const left = staves.find((stave) => stave.clef === "bass");
+  if (!right || !left) return;
+  writeChordStaff(score, right, plans, ["s", "a"], key);
+  writeChordStaff(score, left, plans, ["t", "b"], key);
+}
+
+function writeAccompaniment(score, plans, key, { create, solo }) {
+  if (solo) {
+    const sourceIsSolo = score.staves.some((stave) => stave.part === "solo" && stave.id === plans.sourceId);
+    if (!sourceIsSolo) writeDoubling(score, "solo", plans, "s", 0, key, { create, lyric: true });
+  }
+  for (const [partId, voice, shift] of DOUBLINGS) {
+    writeDoubling(score, partId, plans, voice, shift, key, { create });
+  }
+  writePiano(score, plans, key, { create });
+}
+
+function choirStaves(score) {
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const alto = score.staves.find((stave) => stave.part === "alto");
+  const tenor = score.staves.find((stave) => stave.part === "tenor");
+  const bass = score.staves.find((stave) => stave.part === "bass-voice");
+  if (!soprano || !alto || !tenor || !bass) return null;
+  return { s: soprano, a: alto, t: tenor, b: bass };
+}
+
+function voiceMidis(score, stave) {
+  const key = score.keySignature || "C";
+  return score.measures.flatMap((measure) => (
+    (measure.events[stave.id] || []).map((event) => topMidi(event, key))
+  ));
+}
+
+function paintChords(score, stave, plans) {
+  for (const plan of plans) {
+    const list = score.measures[plan.measureIndex].events[stave.id] || [];
+    plan.row.forEach((item, index) => {
+      if (list[index] && item.chord) list[index].chord = item.chord.name;
+    });
+  }
+}
+
+/** Écrit soprano, alto, ténor, basse, le solo et les instruments à partir de la mélodie. */
+export function harmonize(score) {
+  const source = melodyStave(score);
+  if (!source) return { ok: false, message: "Écrivez d'abord la mélodie à harmoniser." };
+  const key = score.keySignature || "C";
+  const plans = realize(score, source);
+  plans.sourceId = source.id;
+  const soprano = claimSoprano(score, source);
+  const alto = ensurePart(score, "alto")[0];
+  const tenor = ensurePart(score, "tenor")[0];
+  const bass = ensurePart(score, "bass-voice")[0];
+  if (!soprano || !alto || !tenor || !bass) {
+    return { ok: false, message: "Les quatre voix n'ont pas pu être ajoutées." };
+  }
+  writeVoice(score, soprano, plans, "s", key, { lyric: true, chord: true });
+  writeVoice(score, alto, plans, "a", key);
+  writeVoice(score, tenor, plans, "t", key);
+  writeVoice(score, bass, plans, "b", key);
+  writeAccompaniment(score, plans, key, { create: true, solo: true });
+  const count = plans.reduce((sum, plan) => sum + plan.row.filter((item) => item.voices).length, 0);
+  return {
+    ok: true,
+    count,
+    message: `Harmonisation à quatre voix (${count} notes), avec solo, cordes et piano.`,
+  };
+}
+
+/** Repose alto, ténor et basse pour enlever les fautes, sans changer le soprano. */
+export function correctHarmony(score) {
+  const choir = choirStaves(score);
+  if (!choir) {
+    return { ok: false, message: "Il faut les quatre voix séparées : soprano, alto, ténor et basse." };
+  }
+  if (!hasNotes(score, choir.s)) return { ok: false, message: "La voix de soprano est vide." };
+  const key = score.keySignature || "C";
+  const before = {
+    a: voiceMidis(score, choir.a),
+    t: voiceMidis(score, choir.t),
+    b: voiceMidis(score, choir.b),
+  };
+  const plans = realize(score, choir.s);
+  plans.sourceId = choir.s.id;
+  writeVoice(score, choir.a, plans, "a", key);
+  writeVoice(score, choir.t, plans, "t", key);
+  writeVoice(score, choir.b, plans, "b", key);
+  paintChords(score, choir.s, plans);
+  writeAccompaniment(score, plans, key, { create: false, solo: false });
+  const after = {
+    a: voiceMidis(score, choir.a),
+    t: voiceMidis(score, choir.t),
+    b: voiceMidis(score, choir.b),
+  };
+  const length = Math.max(before.a.length, after.a.length, before.t.length, after.t.length, before.b.length, after.b.length);
+  let fixed = 0;
+  for (let index = 0; index < length; index += 1) {
+    if (before.a[index] !== after.a[index] || before.t[index] !== after.t[index] || before.b[index] !== after.b[index]) {
+      fixed += 1;
+    }
+  }
+  const faults = voiceFaults(score);
+  if (!fixed && !faults.length) return { ok: true, fixed: 0, message: "L'harmonisation à quatre voix est déjà correcte." };
+  if (!faults.length) {
+    const label = fixed > 1 ? `${fixed} accords corrigés.` : "1 accord corrigé.";
+    return { ok: true, fixed, message: label };
+  }
+  return {
+    ok: true,
+    fixed,
+    message: fixed
+      ? `${fixed} accords repris. Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""}.`
+      : `Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""} d'harmonisation.`,
+  };
+}
+
+/** Fautes visibles entre les quatre voix : croisements, écarts, quintes et octaves parallèles. */
+export function voiceFaults(score) {
+  const choir = choirStaves(score);
+  if (!choir) return [];
+  const key = score.keySignature || "C";
+  const faults = [];
+  let prev = null;
+  for (const measure of score.measures) {
+    const columns = ["s", "a", "t", "b"].map((name) => measure.events[choir[name].id] || []);
+    const length = Math.max(...columns.map((list) => list.length));
+    for (let index = 0; index < length; index += 1) {
+      const now = {};
+      let complete = true;
+      ["s", "a", "t", "b"].forEach((name, column) => {
+        const note = topMidi(columns[column][index], key);
+        now[name] = note;
+        if (note == null) complete = false;
+      });
+      if (!complete) {
+        prev = null;
+        continue;
+      }
+      if (!(now.s > now.a && now.a > now.t && now.t > now.b)) faults.push("croisement");
+      if (now.s - now.a > 12 || now.a - now.t > 12) faults.push("écart");
+      if (now.a < RANGE.alto[0] || now.a > RANGE.alto[1]) faults.push("tessiture");
+      if (now.t < RANGE.tenor[0] || now.t > RANGE.tenor[1]) faults.push("tessiture");
+      if (now.b < RANGE.bass[0] || now.b > RANGE.bass[1]) faults.push("tessiture");
+      if (prev) {
+        for (const [left, right] of PAIRS) {
+          if (perfectParallel(prev, now, left, right)) faults.push("parallèle");
+        }
+      }
+      prev = now;
+    }
+  }
+  return faults;
+}

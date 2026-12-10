@@ -1,4 +1,5 @@
 import { allows, startAccess } from "./access.js";
+import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
@@ -792,6 +793,10 @@ function writingMenu() {
       { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
       { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") },
     ] : []),
+    ...(allows("harmoniser") ? [
+      { label: "Harmoniser à 4 voix", run: () => runHarmony("harmonize") },
+      { label: "Corriger l'harmonisation", run: () => runHarmony("correct") },
+    ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
     { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
@@ -849,6 +854,34 @@ function onContextMenu(event) {
   openMenu(event.clientX, event.clientY, writingMenu());
 }
 
+function runHarmony(kind) {
+  if (!allows("harmoniser") || !score) return;
+  const snapshot = cloneScore(score);
+  let result;
+  try {
+    result = kind === "correct" ? correctHarmony(score) : harmonize(score);
+  } catch (error) {
+    score = snapshot;
+    statusEl.textContent = "Harmonisation impossible.";
+    console.error(error);
+    draw();
+    return;
+  }
+  if (!result.ok) {
+    statusEl.textContent = result.message;
+    return;
+  }
+  past.push(snapshot);
+  if (past.length > 80) past.shift();
+  future = [];
+  if (!score.staves.some((item) => item.id === staveId)) staveId = score.staves[0].id;
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  statusEl.textContent = result.message;
+}
+
 function onClick(event) {
   const button = event.target.closest("[data-cmd]");
   if (!button) return;
@@ -902,6 +935,8 @@ function onClick(event) {
     else closeLyricStyle();
     return;
   }
+  if (cmd === "harmonize") return runHarmony("harmonize");
+  if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "combine") {
     commit();
     const result = combineVoices(score, staveId);

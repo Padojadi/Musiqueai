@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,6 +22,7 @@ test("l'admin se connecte et un utilisateur inactif non", () => {
   assert.equal(accounts.login("lea", "chanteuse"), null);
   accounts.updateUser(created.user.id, { active: true }, "admin");
   assert.equal(accounts.login("lea", "chanteuse").user.modules.includes("ecrire"), true);
+  assert.equal(accounts.login("lea", "chanteuse").user.modules.includes("harmoniser"), true);
   assert.equal(accounts.login("lea", "chanteuse").user.modules.includes("utilisateurs"), false);
 });
 
@@ -35,6 +36,27 @@ test("l'admin ne se supprime pas et un groupe limite les fonctions", () => {
   accounts.deleteGroup(group.group.id);
   assert.deepEqual(accounts.session(accounts.login("paul", "pianiste").token).modules, []);
   assert.equal(user.ok, true);
+});
+
+test("un groupe de musiciens déjà créé reçoit l'harmonisation une seule fois", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lutrin-"));
+  createStore(dir, { adminPassword: "admin-passe" });
+  const file = join(dir, "accounts.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  const group = data.groups.find((item) => item.id === "musiciens");
+  group.modules = group.modules.filter((id) => id !== "harmoniser");
+  delete data.grantedHarmony;
+  writeFileSync(file, JSON.stringify(data));
+  const reopened = createStore(dir, { adminPassword: "admin-passe" });
+  const created = reopened.createUser({ username: "lea", name: "Léa", password: "chanteuse", groupIds: ["musiciens"] });
+  assert.equal(reopened.login("lea", "chanteuse").user.modules.includes("harmoniser"), true);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  const musicians = saved.groups.find((item) => item.id === "musiciens");
+  musicians.modules = musicians.modules.filter((id) => id !== "harmoniser");
+  writeFileSync(file, JSON.stringify(saved));
+  const kept = createStore(dir, { adminPassword: "admin-passe" });
+  assert.equal(kept.login("lea", "chanteuse").user.modules.includes("harmoniser"), false);
+  assert.equal(created.ok, true);
 });
 
 test("la page et l'éditeur exigent le cookie", async () => {
