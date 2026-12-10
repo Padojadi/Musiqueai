@@ -1405,11 +1405,11 @@
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
     melody: { label: "M\xE9lodie", shift: [1, 1.02, 1.04, 1.02], rate: 5.2, cents: 13, portamento: 0.045, spread: 0, tilt: 6.2, chest: 0.12, chestHz: 680, warmth: 0.8, presence: 0.8, sine: 0.32, body: 0.22, shine: 0.55, breath: 3e-3, warmHz: 980, rolloff: 4600, low: 55, high: 76 },
-    solo: { label: "Solo", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 14, portamento: 0.042, spread: 0, tilt: 6.4, chest: 0.08, chestHz: 720, warmth: 0.4, presence: 1.1, sine: 0.3, body: 0.2, shine: 0.58, breath: 3e-3, warmHz: 1040, rolloff: 4800, low: 57, high: 77 },
+    solo: { label: "Soliste", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 14, portamento: 0.042, spread: 0, tilt: 6.4, chest: 0.08, chestHz: 720, warmth: 0.4, presence: 1.1, sine: 0.3, body: 0.2, shine: 0.58, breath: 3e-3, warmHz: 1040, rolloff: 4800, low: 57, high: 77 },
     soprano: { label: "Soprano", shift: [1.04, 1.07, 1.08, 1.05], rate: 5.1, cents: 12, portamento: 0.038, spread: -1, tilt: 5.6, chest: 0.04, chestHz: 900, warmth: 0.2, presence: 0.7, sine: 0.4, body: 0.16, shine: 0.48, breath: 2e-3, warmHz: 1100, rolloff: 5e3, low: 64, high: 78 },
     alto: { label: "Alto", shift: [0.97, 0.99, 1.01, 1], rate: 5, cents: 12, portamento: 0.048, spread: 1, tilt: 5.8, chest: 0.22, chestHz: 520, warmth: 1.6, presence: 0.4, sine: 0.3, body: 0.26, shine: 0.46, breath: 3e-3, warmHz: 860, rolloff: 4e3, low: 58, high: 71 },
-    tenor: { label: "T\xE9nor", shift: [0.96, 0.98, 1, 0.98], rate: 5.1, cents: 13, portamento: 0.05, spread: -1, tilt: 6.6, chest: 0.28, chestHz: 420, warmth: 1.5, presence: 0.35, sine: 0.26, body: 0.24, shine: 0.44, breath: 3e-3, warmHz: 920, rolloff: 3800, low: 48, high: 69 },
-    bass: { label: "Basse", shift: [0.9, 0.94, 0.97, 0.96], rate: 4.8, cents: 11, portamento: 0.055, spread: 1, tilt: 5.4, chest: 0.4, chestHz: 230, warmth: 2.2, presence: 0, sine: 0.28, body: 0.28, shine: 0.36, breath: 2e-3, warmHz: 720, rolloff: 3200, low: 38, high: 55 }
+    tenor: { label: "Tenor", shift: [0.96, 0.98, 1, 0.98], rate: 5.1, cents: 13, portamento: 0.05, spread: -1, tilt: 6.6, chest: 0.28, chestHz: 420, warmth: 1.5, presence: 0.35, sine: 0.26, body: 0.24, shine: 0.44, breath: 3e-3, warmHz: 920, rolloff: 3800, low: 48, high: 69 },
+    bass: { label: "Bass", shift: [0.9, 0.94, 0.97, 0.96], rate: 4.8, cents: 11, portamento: 0.055, spread: 1, tilt: 5.4, chest: 0.4, chestHz: 230, warmth: 2.2, presence: 0, sine: 0.28, body: 0.28, shine: 0.36, breath: 2e-3, warmHz: 720, rolloff: 3200, low: 38, high: 55 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -1704,18 +1704,18 @@
   }
   var PART_GROUPS = [
     ["choir", "Ch\u0153ur"],
-    ["solo", "Solo"],
+    ["solo", "Soliste"],
     ["orchestra", "Orchestration"],
     ["accompaniment", "Accompagnement"]
   ];
   var PARTS = [
-    { id: "soprano", group: "choir", label: "Soprano", short: "S", clef: "treble", instrument: "soprano", rank: 20 },
-    { id: "alto", group: "choir", label: "Alto", short: "A", clef: "treble", instrument: "alto", rank: 30 },
+    { id: "soprano", group: "choir", label: "Soprano", short: "Sop", clef: "treble", instrument: "soprano", rank: 20 },
+    { id: "alto", group: "choir", label: "Alto", short: "Alt", clef: "treble", instrument: "alto", rank: 30 },
     { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "soprano", rank: 22 },
-    { id: "tenor", group: "choir", label: "T\xE9nor", short: "T", clef: "bass", instrument: "tenor", rank: 40 },
-    { id: "bass-voice", group: "choir", label: "Basse", short: "B", clef: "bass", instrument: "bass", rank: 50 },
+    { id: "tenor", group: "choir", label: "Tenor", short: "Ten", clef: "bass", instrument: "tenor", rank: 40 },
+    { id: "bass-voice", group: "choir", label: "Bass", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
     { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "tenor", rank: 48 },
-    { id: "solo", group: "solo", label: "Solo", short: "Solo", clef: "treble", instrument: "solo", rank: 10 },
+    { id: "solo", group: "solo", label: "Soliste", short: "Sol", clef: "treble", instrument: "solo", rank: 10 },
     { id: "flute", group: "orchestra", label: "Fl\xFBte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
     { id: "oboe", group: "orchestra", label: "Hautbois", short: "Hb", clef: "treble", instrument: "flute", rank: 61 },
     { id: "clarinet", group: "orchestra", label: "Clarinette", short: "Cl", clef: "treble", instrument: "flute", rank: 62 },
@@ -1726,7 +1726,7 @@
     { id: "tuba", group: "orchestra", label: "Tuba", short: "Tu", clef: "bass", instrument: "organ", rank: 73 },
     { id: "timpani", group: "orchestra", label: "Timbales", short: "Timb", clef: "percussion", instrument: "percussion", rank: 80 },
     { id: "violin", group: "orchestra", label: "Violon", short: "Vln", clef: "treble", instrument: "violin", rank: 90 },
-    { id: "viola", group: "orchestra", label: "Violon alto", short: "Alt", clef: "alto", instrument: "violin", rank: 91 },
+    { id: "viola", group: "orchestra", label: "Violon alto", short: "Vla", clef: "alto", instrument: "violin", rank: 91 },
     { id: "cello", group: "orchestra", label: "Violoncelle", short: "Vc", clef: "bass", instrument: "violin", rank: 92 },
     { id: "contrabass", group: "orchestra", label: "Contrebasse", short: "Cb", clef: "bass", instrument: "violin", rank: 93 },
     { id: "piano", group: "accompaniment", label: "Piano", short: "Pno", instrument: "piano", rank: 110, staves: [{ clef: "treble", short: "Pno" }, { clef: "bass", short: "Pno" }] },
@@ -1936,6 +1936,51 @@
       volta: null,
       events
     };
+  }
+  var VOICE_FACE = {
+    solo: { name: "Soliste", short: "Sol" },
+    soprano: { name: "Soprano", short: "Sop" },
+    alto: { name: "Alto", short: "Alt" },
+    tenor: { name: "Tenor", short: "Ten" },
+    "bass-voice": { name: "Bass", short: "Bas" }
+  };
+  var NUMBERED_VOICES = [
+    { name: "Soliste", short: "Sol", part: "solo", instrument: "solo", group: "solo" },
+    { name: "Soprano", short: "Sop", part: "soprano", instrument: "soprano", group: "choir" },
+    { name: "Alto", short: "Alt", part: "alto", instrument: "alto", group: "choir" },
+    { name: "Tenor", short: "Ten", part: "tenor", instrument: "tenor", group: "choir" },
+    { name: "Bass", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" }
+  ];
+  function nameVoices(score2) {
+    if (!score2?.staves) return score2;
+    for (const stave of score2.staves) {
+      const face = VOICE_FACE[stave.part];
+      if (face) {
+        stave.name = face.name;
+        stave.short = face.short;
+        continue;
+      }
+      const numbered = String(stave.name || "").match(/lutrin\s*(\d+)\s*$/i);
+      if (numbered) {
+        const index = Number(numbered[1]);
+        const voice = NUMBERED_VOICES[index - 1];
+        if (voice) {
+          Object.assign(stave, voice);
+        } else if (/^lutr$/i.test(stave.short || "")) {
+          stave.name = `Port\xE9e ${index}`;
+          stave.short = `P${index}`;
+        }
+        continue;
+      }
+      const bare = /^lutrin$/i.test(String(stave.name || "").trim()) || /^lutr$/i.test(String(stave.short || "").trim()) && !String(stave.name || "").trim();
+      if (bare) {
+        stave.name = "M\xE9lodie";
+        stave.short = "";
+        stave.part = stave.part || "melody";
+        if (!stave.instrument || stave.instrument === "piano") stave.instrument = "melody";
+      }
+    }
+    return score2;
   }
   function createScore() {
     const staveId2 = uid("s");
@@ -2687,7 +2732,7 @@
   <identification><creator type="composer">${escapeXml(score2.composer || "")}</creator><creator type="arranger">${escapeXml(score2.arranger || "")}</creator></identification>
   <defaults><scaling><millimeters>7.0556</millimeters><tenths>40</tenths></scaling><page-layout><page-height>1190.55</page-height><page-width>1683.78</page-width><page-margins type="both"><left-margin>70</left-margin><right-margin>70</right-margin><top-margin>80</top-margin><bottom-margin>70</bottom-margin></page-margins></page-layout></defaults>
   ${credits}
-  <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
+  <part-list><score-part id="P1"><part-name>${escapeXml(score2.staves.length === 1 ? score2.staves[0].name || "M\xE9lodie" : "Lutrin")}</part-name></score-part></part-list>
   <part id="P1">${measures}</part>
 </score-partwise>`;
   }
@@ -3018,7 +3063,7 @@
     if (source.part === "melody") {
       source.part = "soprano";
       source.name = "Soprano";
-      source.short = "S";
+      source.short = "Sop";
       source.instrument = "soprano";
       source.group = "choir";
       source.rank = 20;
@@ -3756,7 +3801,7 @@
         staves.push({
           id,
           name: staffCount > 1 ? `${entry2.name} ${staff}` : entry2.name,
-          short: entry2.name.slice(0, 4),
+          short: staffShort(staffCount > 1 ? `${entry2.name} ${staff}` : entry2.name),
           clef,
           instrument: staff === 1 ? identity.instrument : identity.instrument === "piano" ? "piano" : identity.instrument,
           part: staff === 1 ? identity.part : void 0,
@@ -3858,6 +3903,17 @@
     if (!Number.isFinite(tempo)) return 96;
     return Math.max(36, Math.min(240, tempo));
   }
+  function staffShort(name) {
+    const folded = String(name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (/lutrin\s*1\b|soliste|^solo$/.test(folded)) return "Sol";
+    if (/sopran/.test(folded)) return "Sop";
+    if (/lutrin\s*3\b|(^| )alto$/.test(folded) && !/violon/.test(folded)) return "Alt";
+    if (/lutrin\s*4\b|tenor/.test(folded)) return "Ten";
+    if (/lutrin\s*5\b|^bass$|^basse$/.test(folded)) return "Bas";
+    if (/lutrin\s*2\b/.test(folded)) return "Sop";
+    if (/melod|^lutrin$/.test(folded)) return "";
+    return String(name || "").slice(0, 4);
+  }
   function finishScore({ title, composer, arranger, tempo, timeSignature, keySignature, staves, columns }) {
     const score2 = createScore();
     score2.title = title || "Partition import\xE9e";
@@ -3905,7 +3961,7 @@
       }
     });
     score2.showLyrics = sung;
-    return score2;
+    return nameVoices(score2);
   }
   function unitsGuess(item) {
     const base = { w: 384, h: 192, q: 96, 8: 48, 16: 24, 32: 12, 64: 6, 128: 3 }[item.duration] || 96;
@@ -35804,6 +35860,7 @@ ${xml}
     if (element.value !== value) element.value = value;
   }
   function draw() {
+    nameVoices(score);
     clampCursor();
     syncForm();
     try {

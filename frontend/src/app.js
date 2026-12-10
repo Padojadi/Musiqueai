@@ -37,6 +37,7 @@ import {
   isScore,
   makeEvent,
   mergeScores,
+  nameVoices,
   pastePassage,
   reflowFrom,
   neighborNote,
@@ -511,6 +512,7 @@ function setControl(element, value) {
 }
 
 function draw() {
+  nameVoices(score);
   clampCursor();
   syncForm();
   try {

@@ -20,6 +20,7 @@ import {
   exportMusicXml,
   insertEvent,
   insertMeasures,
+  nameVoices,
   insertEvents,
   insertionAfter,
   pastePassage,
@@ -338,7 +339,7 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   addPart(score, "solo");
   addPart(score, "violin");
   assert.deepEqual(score.staves.map((stave) => stave.name), [
-    "Mélodie", "Solo", "Soprano", "Alto", "Ténor", "Basse", "Violon", "Piano", "Piano",
+    "Mélodie", "Soliste", "Soprano", "Alto", "Tenor", "Bass", "Violon", "Piano", "Piano",
   ]);
   const piano = score.staves.filter((stave) => stave.part === "piano");
   assert.deepEqual(piano.map((stave) => stave.clef), ["treble", "bass"]);
@@ -440,6 +441,26 @@ test("la copie la plus récente d'une partition l'emporte", () => {
   other.updated = 15;
   const merged = mergeScores([older, other], [newer]);
   assert.deepEqual(merged.map((item) => item.title), ["Nouveau", "Autre"]);
+});
+
+test("Lutrin1 à Lutrin5 deviennent Soliste, Soprano, Alto, Tenor et Bass", () => {
+  const score = createScore();
+  score.staves = ["Lutrin1", "Lutrin2", "Lutrin3", "Lutrin4", "Lutrin5"].map((name, index) => ({
+    id: `s${index}`,
+    name,
+    short: "lutr",
+    clef: index >= 3 ? "bass" : "treble",
+  }));
+  nameVoices(score);
+  assert.deepEqual(score.staves.map((stave) => stave.name), ["Soliste", "Soprano", "Alto", "Tenor", "Bass"]);
+  assert.deepEqual(score.staves.map((stave) => stave.short), ["Sol", "Sop", "Alt", "Ten", "Bas"]);
+  const choir = createScore();
+  addPart(choir, "solo");
+  addPart(choir, "choir");
+  assert.deepEqual(
+    choir.staves.filter((stave) => ["solo", "soprano", "alto", "tenor", "bass-voice"].includes(stave.part)).map((stave) => stave.short),
+    ["Sol", "Sop", "Alt", "Ten", "Bas"],
+  );
 });
 
 test("des mesures s'insèrent à l'endroit demandé", () => {

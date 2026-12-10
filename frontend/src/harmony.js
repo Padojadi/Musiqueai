@@ -342,7 +342,7 @@ function claimSoprano(score, source) {
   if (source.part === "melody") {
     source.part = "soprano";
     source.name = "Soprano";
-    source.short = "S";
+    source.short = "Sop";
     source.instrument = "soprano";
     source.group = "choir";
     source.rank = 20;

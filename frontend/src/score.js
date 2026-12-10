@@ -145,6 +145,56 @@ export function blankMeasure(score) {
   };
 }
 
+const VOICE_FACE = {
+  solo: { name: "Soliste", short: "Sol" },
+  soprano: { name: "Soprano", short: "Sop" },
+  alto: { name: "Alto", short: "Alt" },
+  tenor: { name: "Tenor", short: "Ten" },
+  "bass-voice": { name: "Bass", short: "Bas" },
+};
+
+const NUMBERED_VOICES = [
+  { name: "Soliste", short: "Sol", part: "solo", instrument: "solo", group: "solo" },
+  { name: "Soprano", short: "Sop", part: "soprano", instrument: "soprano", group: "choir" },
+  { name: "Alto", short: "Alt", part: "alto", instrument: "alto", group: "choir" },
+  { name: "Tenor", short: "Ten", part: "tenor", instrument: "tenor", group: "choir" },
+  { name: "Bass", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" },
+];
+
+/** Remplace Lutrin1…5 et l'abréviation lutr par Soliste, Soprano, Alto, Tenor et Bass. */
+export function nameVoices(score) {
+  if (!score?.staves) return score;
+  for (const stave of score.staves) {
+    const face = VOICE_FACE[stave.part];
+    if (face) {
+      stave.name = face.name;
+      stave.short = face.short;
+      continue;
+    }
+    const numbered = String(stave.name || "").match(/lutrin\s*(\d+)\s*$/i);
+    if (numbered) {
+      const index = Number(numbered[1]);
+      const voice = NUMBERED_VOICES[index - 1];
+      if (voice) {
+        Object.assign(stave, voice);
+      } else if (/^lutr$/i.test(stave.short || "")) {
+        stave.name = `Portée ${index}`;
+        stave.short = `P${index}`;
+      }
+      continue;
+    }
+    const bare = /^lutrin$/i.test(String(stave.name || "").trim())
+      || (/^lutr$/i.test(String(stave.short || "").trim()) && !String(stave.name || "").trim());
+    if (bare) {
+      stave.name = "Mélodie";
+      stave.short = "";
+      stave.part = stave.part || "melody";
+      if (!stave.instrument || stave.instrument === "piano") stave.instrument = "melody";
+    }
+  }
+  return score;
+}
+
 export function createScore() {
   const staveId = uid("s");
   const score = {
@@ -969,7 +1019,7 @@ export function exportMusicXml(score) {
   <identification><creator type="composer">${escapeXml(score.composer || "")}</creator><creator type="arranger">${escapeXml(score.arranger || "")}</creator></identification>
   <defaults><scaling><millimeters>7.0556</millimeters><tenths>40</tenths></scaling><page-layout><page-height>1190.55</page-height><page-width>1683.78</page-width><page-margins type="both"><left-margin>70</left-margin><right-margin>70</right-margin><top-margin>80</top-margin><bottom-margin>70</bottom-margin></page-margins></page-layout></defaults>
   ${credits}
-  <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
+  <part-list><score-part id="P1"><part-name>${escapeXml(score.staves.length === 1 ? (score.staves[0].name || "Mélodie") : "Lutrin")}</part-name></score-part></part-list>
   <part id="P1">${measures}</part>
 </score-partwise>`;
 }
