@@ -14,7 +14,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
 
   const { addPart, addStave, createExample, createScore, insertEvent, makeEvent } = await import("./score.js");
-  const { hitAt, measuresPerLine, noteLook, renderScore } = await import("./render.js");
+  const { hitAt, lyricSizeFor, measuresPerLine, noteLook, renderScore } = await import("./render.js");
   const host = document.getElementById("score");
   const example = createExample();
   const exampleHits = renderScore(host, example, { selectedId: example.measures[0].events[example.staves[0].id][0].id, width: 1100 });
@@ -143,6 +143,30 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(host.querySelector("[data-lyric-line]"));
   assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
   assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "22");
+  assert.equal(lyricSizeFor([{ text: "do", x: 40 }], 22), 22);
+  const crowded = lyricSizeFor([
+    { text: "clair", x: 0 },
+    { text: "Pierrot", x: 56 },
+  ], 22);
+  assert.ok(crowded < 22);
+  assert.ok(crowded >= 12);
+  const span = (text, size) => text.length * 0.5 * size;
+  assert.ok((span("clair", crowded) + span("Pierrot", crowded)) / 2 + 4 <= 56);
+  const sung = createScore();
+  sung.showLyrics = true;
+  sung.measures = sung.measures.slice(0, 4);
+  ["Au", "clair", "de", "la", "lu-", "ne", "mon", "a-", "mi", "Pier-", "rot", "Prê-", "te-", "moi", "ta", "plu-"].forEach((word, index) => {
+    insertEvent(sung, sung.staves[0].id, Math.floor(index / 4), index % 4, makeEvent({
+      pitches: [{ step: "c", octave: 4, accidental: null }],
+      duration: "q",
+      lyric: word,
+    }));
+  });
+  renderScore(host, sung, { width: 780 });
+  const lyricSizes = [...host.querySelectorAll("[data-lyric]")].map((node) => Number(node.getAttribute("font-size")));
+  assert.equal(lyricSizes.length, 16);
+  assert.ok(lyricSizes.every((size) => size >= 12 && size <= 22));
+  assert.ok(Math.min(...lyricSizes) < 22);
 
   beamed.lyricStyle = {
     font: "Outfit",
