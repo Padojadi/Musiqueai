@@ -410,6 +410,7 @@ export function renderScore(container, score, options = {}) {
         }
         if (item.event) {
           el.setAttribute("data-note-id", item.event.id);
+          if (item.event.correction) el.setAttribute("data-correction", "1");
           drawnById.set(item.event.id, el);
           markPitchHeads(el, item.event, options.pitchFocus);
         }

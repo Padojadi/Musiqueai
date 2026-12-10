@@ -482,17 +482,188 @@ function correctionTargets(score, choir) {
   return targets;
 }
 
+const SOLFEGE = { c: "do", d: "ré", e: "mi", f: "fa", g: "sol", a: "la", b: "si" };
+const VOICE_LABEL = { s: "le soprano", a: "l'alto", t: "le ténor", b: "la basse" };
+
+function frenchPitch(pitch) {
+  const step = SOLFEGE[String(pitch.step || "").toLowerCase()] || String(pitch.step || "");
+  const acc = pitch.accidental === "#" ? "♯" : pitch.accidental === "b" ? "♭" : pitch.accidental === "n" ? "♮" : "";
+  return `${step}${acc} ${pitch.octave ?? ""}`.trim();
+}
+
+function eventLabel(event, key) {
+  if (!event || event.rest || !event.pitches?.length) return "silence";
+  return event.pitches.map((pitch) => frenchPitch(pitch)).join(" et ");
+}
+
+function staffLabels(score, stave) {
+  const key = score.keySignature || "C";
+  return score.measures.map((measure) => (measure.events[stave.id] || []).map((event) => eventLabel(event, key)));
+}
+
+function diffStaff(score, stave, before) {
+  const key = score.keySignature || "C";
+  const lines = [];
+  score.measures.forEach((measure, measureIndex) => {
+    const events = measure.events[stave.id] || [];
+    const previous = before[measureIndex] || [];
+    events.forEach((event, index) => {
+      const label = eventLabel(event, key);
+      const was = previous[index] || "silence";
+      if (was === label || event.rest) return;
+      lines.push(`${stave.name || "Voix"}, mesure ${measureIndex + 1} : ${was} devient ${label}.`);
+    });
+  });
+  return lines;
+}
+
+/** Fautes nommées, avec la mesure, pour la notification. */
+function describeFaults(score) {
+  const choir = choirStaves(score);
+  if (!choir) return [];
+  const key = score.keySignature || "C";
+  const leading = mod(tonicOf(key).pc + 11);
+  const faults = [];
+  let prev = null;
+  score.measures.forEach((measure, measureIndex) => {
+    const columns = ["s", "a", "t", "b"].map((name) => measure.events[choir[name].id] || []);
+    const length = Math.max(0, ...columns.map((list) => list.length));
+    for (let index = 0; index < length; index += 1) {
+      const now = {};
+      let complete = true;
+      ["s", "a", "t", "b"].forEach((name, column) => {
+        const note = topMidi(columns[column][index], key);
+        now[name] = note;
+        if (note == null) complete = false;
+      });
+      if (!complete) {
+        prev = null;
+        continue;
+      }
+      const measureNo = measureIndex + 1;
+      if (!(now.s > now.a && now.a > now.t && now.t > now.b)) {
+        faults.push({ kind: "croisement", measure: measureNo });
+      }
+      if (now.s - now.a > 16) faults.push({ kind: "ecart", voices: "le soprano et l'alto", measure: measureNo });
+      if (now.a - now.t > 16) faults.push({ kind: "ecart", voices: "l'alto et le ténor", measure: measureNo });
+      if (now.a < RANGE.alto[0]) faults.push({ kind: "tessiture", voice: "L'alto", bound: "trop grave", measure: measureNo });
+      if (now.a > RANGE.alto[1]) faults.push({ kind: "tessiture", voice: "L'alto", bound: "trop aigu", measure: measureNo });
+      if (now.t < RANGE.tenor[0]) faults.push({ kind: "tessiture", voice: "Le ténor", bound: "trop grave", measure: measureNo });
+      if (now.t > RANGE.tenor[1]) faults.push({ kind: "tessiture", voice: "Le ténor", bound: "trop aigu", measure: measureNo });
+      if (now.b < RANGE.bass[0]) faults.push({ kind: "tessiture", voice: "La basse", bound: "trop grave", measure: measureNo });
+      if (now.b > RANGE.bass[1]) faults.push({ kind: "tessiture", voice: "La basse", bound: "trop aigu", measure: measureNo });
+      const holders = ["s", "a", "t", "b"].filter((name) => mod(now[name]) === leading);
+      if (holders.length > 1) {
+        faults.push({
+          kind: "sensible",
+          voices: holders.map((name) => VOICE_LABEL[name]).join(" et "),
+          measure: measureNo,
+        });
+      }
+      if (prev) {
+        for (const [left, right] of PAIRS) {
+          if (!perfectParallel(prev, now, left, right)) continue;
+          const interval = Math.abs(now[left] - now[right]) % 12 === 0 ? "Octave" : "Quinte";
+          faults.push({
+            kind: "parallele",
+            interval,
+            voices: `${VOICE_LABEL[left]} et ${VOICE_LABEL[right]}`,
+            measure: measureNo,
+          });
+        }
+      }
+      prev = now;
+    }
+  });
+  return faults;
+}
+
+function faultLine(fault) {
+  const where = `mesure ${fault.measure}`;
+  if (fault.kind === "parallele") return `${fault.interval} parallèle entre ${fault.voices}, ${where}.`;
+  if (fault.kind === "sensible") return `Sensible doublée entre ${fault.voices}, ${where}.`;
+  if (fault.kind === "ecart") return `Écart trop large entre ${fault.voices}, ${where}.`;
+  if (fault.kind === "croisement") return `Voix croisées, ${where}.`;
+  if (fault.kind === "tessiture") return `${fault.voice} est ${fault.bound}, ${where}.`;
+  return where;
+}
+
+const FAULT_FIXED = {
+  parallele: "Quintes ou octaves parallèles retirées.",
+  sensible: "Sensibles doublées retirées.",
+  ecart: "Écarts trop larges resserrés.",
+  croisement: "Croisements de voix retirés.",
+  tessiture: "Tessitures ramenées dans l'étendue de chaque voix.",
+};
+
+function correctionNotice(colored, choirLines, accompaniment, beforeFaults, afterFaults) {
+  const removed = [...new Set(beforeFaults.map((fault) => fault.kind))]
+    .filter((kind) => !afterFaults.some((fault) => fault.kind === kind))
+    .map((kind) => FAULT_FIXED[kind])
+    .filter(Boolean);
+  const shown = choirLines.slice(0, 6);
+  if (choirLines.length > shown.length) {
+    const rest = choirLines.length - shown.length;
+    shown.push(rest > 1 ? `Et ${rest} autres notes du chœur.` : "Et 1 autre note du chœur.");
+  }
+  if (accompaniment === 1) shown.push("1 note d'accompagnement reprend la correction, en bleu.");
+  else if (accompaniment > 1) shown.push(`${accompaniment} notes d'accompagnement reprennent la correction, en bleu.`);
+  const remaining = afterFaults.slice(0, 4).map((fault) => `Il reste : ${faultLine(fault)}`);
+  if (afterFaults.length > 4) {
+    const rest = afterFaults.length - 4;
+    remaining.push(rest > 1 ? `Et ${rest} autres fautes.` : "Et 1 autre faute.");
+  }
+  const lines = [...removed, ...shown, ...remaining];
+  if (!colored && !afterFaults.length) {
+    return {
+      title: "Harmonisation déjà correcte",
+      lines: ["Aucune faute entre les quatre voix. Aucune note n'a été modifiée."],
+    };
+  }
+  if (!colored) {
+    return {
+      title: afterFaults.length > 1
+        ? `Aucune note modifiée, il reste ${afterFaults.length} fautes`
+        : "Aucune note modifiée, il reste 1 faute",
+      lines: lines.length ? lines : afterFaults.map(faultLine),
+    };
+  }
+  const notes = colored > 1 ? `${colored} notes corrigées` : "1 note corrigée";
+  const title = afterFaults.length
+    ? `${notes}, il reste ${afterFaults.length} faute${afterFaults.length > 1 ? "s" : ""}`
+    : notes;
+  if (!lines.length) lines.push("Ces notes sont en bleu sur la partition.");
+  return { title, lines };
+}
+
 /** Repose alto, ténor et basse pour enlever les fautes, sans changer le soprano. */
 export function correctHarmony(score) {
   const choir = choirStaves(score);
   if (!choir) {
-    return { ok: false, message: "Il faut les quatre voix séparées : soprano, alto, ténor et basse." };
+    const message = "Il faut les quatre voix séparées : soprano, alto, ténor et basse.";
+    return {
+      ok: false,
+      message,
+      notice: {
+        title: "Correction impossible",
+        lines: [`${message} Harmonisez d'abord la mélodie.`],
+      },
+    };
   }
-  if (!hasNotes(score, choir.s)) return { ok: false, message: "La voix de soprano est vide." };
+  if (!hasNotes(score, choir.s)) {
+    const message = "La voix de soprano est vide.";
+    return {
+      ok: false,
+      message,
+      notice: { title: "Correction impossible", lines: [message] },
+    };
+  }
   const key = score.keySignature || "C";
+  const beforeFaults = describeFaults(score);
   clearCorrections(score);
   const targets = correctionTargets(score, choir);
   const before = new Map(targets.map((stave) => [stave.id, staffSnapshot(score, stave)]));
+  const labels = new Map(targets.map((stave) => [stave.id, staffLabels(score, stave)]));
   const plans = realize(score, choir.s, true);
   plans.sourceId = choir.s.id;
   writeVoice(score, choir.a, plans, "a", key);
@@ -502,14 +673,19 @@ export function correctHarmony(score) {
   writeAccompaniment(score, plans, key, { create: false, solo: false });
   let colored = 0;
   for (const stave of targets) colored += paintChanges(score, stave, before.get(stave.id));
-  const faults = voiceFaults(score);
-  if (!colored && !faults.length) {
-    return { ok: true, fixed: 0, colored: 0, message: "L'harmonisation à quatre voix est déjà correcte." };
+  const choirLines = [choir.a, choir.t, choir.b].flatMap((stave) => diffStaff(score, stave, labels.get(stave.id)));
+  const accompaniment = targets
+    .filter((stave) => stave !== choir.a && stave !== choir.t && stave !== choir.b)
+    .reduce((sum, stave) => sum + diffStaff(score, stave, labels.get(stave.id)).length, 0);
+  const afterFaults = describeFaults(score);
+  const notice = correctionNotice(colored, choirLines, accompaniment, beforeFaults, afterFaults);
+  if (!colored && !afterFaults.length) {
+    return { ok: true, fixed: 0, colored: 0, message: "L'harmonisation à quatre voix est déjà correcte.", notice };
   }
   const notes = colored > 1 ? `${colored} notes corrigées, en bleu.` : colored === 1 ? "1 note corrigée, en bleu." : "";
-  if (!faults.length) return { ok: true, fixed: colored, colored, message: notes };
-  const remain = `Il reste ${faults.length} faute${faults.length > 1 ? "s" : ""}.`;
-  return { ok: true, fixed: colored, colored, message: notes ? `${notes} ${remain}` : remain };
+  if (!afterFaults.length) return { ok: true, fixed: colored, colored, message: notes, notice };
+  const remain = `Il reste ${afterFaults.length} faute${afterFaults.length > 1 ? "s" : ""}.`;
+  return { ok: true, fixed: colored, colored, message: notes ? `${notes} ${remain}` : remain, notice };
 }
 
 /** Fautes visibles entre les quatre voix : croisements, écarts, quintes et octaves parallèles. */
