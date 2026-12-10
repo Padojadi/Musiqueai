@@ -4487,9 +4487,9 @@
   }
 
   // src/pdf.js
-  var PAGE_WIDTH = 842;
-  var PAGE_HEIGHT = 595;
-  var MARGIN = 32;
+  var PAGE_WIDTH = 595;
+  var PAGE_HEIGHT = 842;
+  var MARGIN = 18;
   function concat(parts) {
     const size = parts.reduce((sum, part) => sum + part.length, 0);
     const out = new Uint8Array(size);
@@ -4529,10 +4529,11 @@ endobj
       const pageId = 3 + index * 3;
       const contentId = pageId + 1;
       const imageId = pageId + 2;
-      const drawWidth = PAGE_WIDTH - MARGIN * 2;
-      const drawHeight = drawWidth * (page.height / page.width);
-      const fitted = Math.min(drawWidth, drawHeight > PAGE_HEIGHT - MARGIN * 2 ? (PAGE_HEIGHT - MARGIN * 2) * (page.width / page.height) : drawWidth);
-      const height = fitted * (page.height / page.width);
+      const boxWidth = PAGE_WIDTH - MARGIN * 2;
+      const boxHeight = PAGE_HEIGHT - MARGIN * 2;
+      const scale = Math.min(boxWidth / page.width, boxHeight / page.height);
+      const fitted = page.width * scale;
+      const height = page.height * scale;
       const x = (PAGE_WIDTH - fitted) / 2;
       const y = PAGE_HEIGHT - MARGIN - height;
       const stream = `q
@@ -4576,21 +4577,27 @@ ${xref}
 %%EOF`);
     return concat(chunks);
   }
-  function pageBreaks(spans, limit) {
+  function pageGroups(spans, limit) {
     const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
     if (!list.length || !(limit > 0)) return [];
     const pages = [];
+    let group = [];
     let top = list[0].top;
     let bottom = top;
+    const flush = () => {
+      if (bottom > top) pages.push({ top, height: bottom - top, spans: group });
+    };
     for (const span of list) {
       const next = span.top + span.height;
       if (bottom > top && next - top > limit) {
-        pages.push({ top, height: bottom - top });
+        flush();
+        group = [];
         top = span.top;
       }
+      group.push(span);
       bottom = next;
     }
-    if (bottom > top) pages.push({ top, height: bottom - top });
+    flush();
     return pages;
   }
   function attachScore(pdf, xml) {
@@ -4633,18 +4640,30 @@ ${xml}
       const image = await loadImage(url);
       const scale = 2;
       const sourcePageHeight = width * ((PAGE_HEIGHT - MARGIN * 2) / (PAGE_WIDTH - MARGIN * 2));
-      const slices = pageBreaks(systemSpans(clone, height), sourcePageHeight);
+      const groups = pageGroups(systemSpans(clone, height), sourcePageHeight);
       const pages = [];
-      for (const slice of slices.length ? slices : [{ top: 0, height }]) {
+      const slices = groups.length ? groups : [{ top: 0, height, spans: [{ top: 0, height }] }];
+      for (const slice of slices) {
+        const spans = slice.spans?.length ? slice.spans : [{ top: slice.top, height: slice.height }];
+        const natural = spans.reduce((sum, span) => sum + span.height, 0);
+        const room = Math.max(0, sourcePageHeight - natural);
+        const gaps = Math.max(0, spans.length - 1);
+        const gap = gaps && room < natural ? room / gaps : 0;
+        const frame = Math.max(natural + gap * gaps, sourcePageHeight);
         const pixelWidth = Math.max(1, Math.round(width * scale));
-        const pixelHeight = Math.max(1, Math.round(slice.height * scale));
+        const pixelHeight = Math.max(1, Math.round(frame * scale));
         const piece = document.createElement("canvas");
         piece.width = pixelWidth;
         piece.height = pixelHeight;
         const pieceContext = piece.getContext("2d");
         pieceContext.fillStyle = "#fffaf2";
         pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
-        pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
+        let y = 0;
+        for (const span of spans) {
+          const dest = Math.max(1, span.height * scale);
+          pieceContext.drawImage(image, 0, span.top, width, span.height, 0, y, pixelWidth, dest);
+          y += dest + gap * scale;
+        }
         const jpeg = new Uint8Array(await new Promise((resolve) => {
           piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.94);
         }));
@@ -34754,6 +34773,44 @@ ${xml}
     { id: "#1d4e89", label: "Bleu" },
     { id: "#c47b12", label: "Or" }
   ];
+  var NOTE_SHAPES = [
+    { id: "n", label: "Classique" },
+    { id: "d", label: "Losange" },
+    { id: "x", label: "Croix" },
+    { id: "tu", label: "Triangle" },
+    { id: "sq", label: "Carr\xE9" },
+    { id: "ci", label: "Cercle" }
+  ];
+  var NOTE_FONTS = [
+    { id: "Bravura", label: "Bravura" },
+    { id: "Gonville", label: "Gonville" },
+    { id: "Petaluma", label: "Petaluma" },
+    { id: "Leland", label: "Leland" }
+  ];
+  function noteLook(score2) {
+    const style = score2?.noteStyle || {};
+    const shape = NOTE_SHAPES.some((item) => item.id === style.shape) ? style.shape : "n";
+    const font = NOTE_FONTS.some((item) => item.id === style.font) ? style.font : "Bravura";
+    const size = Math.max(16, Math.min(32, Math.round(Number(style.size) || 22)));
+    return { shape, font, size };
+  }
+  function applyEngraving(look) {
+    const unit = look.size / 39;
+    Flow.setMusicFont(look.font, "Bravura");
+    Flow.NOTATION_FONT_SCALE = look.size;
+    Flow.STAVE_LINE_DISTANCE = 10 * unit;
+    Flow.STEM_HEIGHT = 35 * unit;
+    Flow.STEM_WIDTH = Math.max(1, 1.5 * unit);
+    Flow.STAVE_LINE_THICKNESS = Math.max(0.6, unit);
+  }
+  function restoreEngraving() {
+    Flow.setMusicFont("Bravura", "Gonville", "Custom");
+    Flow.NOTATION_FONT_SCALE = 39;
+    Flow.STAVE_LINE_DISTANCE = 10;
+    Flow.STEM_HEIGHT = 35;
+    Flow.STEM_WIDTH = 1.5;
+    Flow.STAVE_LINE_THICKNESS = 1;
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -34780,13 +34837,14 @@ ${xml}
     if (next !== value) return Volta.type.END;
     return Volta.type.MID;
   }
-  function buildNote(event, clef, selectedIds, pitchFocus2) {
+  function buildNote(event, clef, selectedIds, pitchFocus2, look) {
     const note = new StaveNote({
       keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
       duration: event.rest ? `${event.duration}r` : event.duration,
+      ...event.rest || look.shape === "n" ? {} : { type: look.shape },
       clef,
       auto_stem: !event.rest,
-      ...event.rest ? { glyph_font_scale: 64 } : {}
+      glyph_font_scale: look.size
     });
     if (!event.rest) {
       event.pitches.forEach((pitch, index) => {
@@ -34959,249 +35017,267 @@ ${xml}
       }
     }
   }
+  function sheetWidth(available) {
+    const width = Math.max(320, Math.floor(Number(available) || 780));
+    return Math.min(width, 1280);
+  }
+  function measuresPerLine(width) {
+    if (width < 1040) return 6;
+    if (width < 1280) return 7;
+    return 8;
+  }
   function renderScore(container, score2, options = {}) {
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set(options.selectedId ? [options.selectedId] : []);
-    const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
+    const width = Math.max(320, Math.floor(options.width || container.clientWidth || 780));
     container.replaceChildren();
     const host = document.createElement("div");
     host.className = "sheet";
     container.appendChild(host);
-    const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
+    const perLine = measuresPerLine(width);
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
     const look = lyricLook(score2);
+    const notesLook = noteLook(score2);
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
     const sung = depth > 0;
-    const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
+    const unit = notesLook.size / 39;
+    const staveGap = Math.round(112 * unit) + (sung ? 96 + extraLines * (look.size + 14) : 0);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-    const systemHeight = 70 + score2.staves.length * staveGap;
+    const systemHeight = Math.round(70 * unit) + score2.staves.length * staveGap;
     const heading = 72;
     const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
-    const renderer = new Renderer(host, Renderer.Backends.SVG);
-    renderer.resize(width, height);
-    const context = renderer.getContext();
-    const hits2 = [];
-    const notes = /* @__PURE__ */ new Map();
-    for (let line = 0; line < lines; line += 1) {
-      const from = line * perLine;
-      const count = Math.min(perLine, score2.measures.length - from);
-      const left = 8 + labelPad;
-      const right = Math.max(left + 48, width - 8);
-      const slot = (right - left) / count;
-      const system = Array.from({ length: score2.staves.length }, () => []);
-      for (let offset = 0; offset < count; offset += 1) {
-        const measureIndex = from + offset;
-        const measure = score2.measures[measureIndex];
-        const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
-        const x = left + offset * slot;
-        const staveWidth = offset === count - 1 ? right - x : slot;
-        const passage = options.passage;
-        const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
-        const columns = [];
-        for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
-          const model = score2.staves[staveIndex];
-          const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
-          if (inPassage) {
-            const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-            wash.setAttribute("data-passage", "1");
-            wash.setAttribute("x", String(x));
-            wash.setAttribute("y", String(y + 28));
-            wash.setAttribute("width", String(Math.max(8, staveWidth)));
-            wash.setAttribute("height", "64");
-            wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
-            context.svg.insertBefore(wash, context.svg.firstChild);
+    applyEngraving(notesLook);
+    let hits2;
+    try {
+      const renderer = new Renderer(host, Renderer.Backends.SVG);
+      renderer.resize(width, height);
+      const context = renderer.getContext();
+      hits2 = [];
+      const notes = /* @__PURE__ */ new Map();
+      for (let line = 0; line < lines; line += 1) {
+        const from = line * perLine;
+        const count = Math.min(perLine, score2.measures.length - from);
+        const left = 8 + labelPad;
+        const right = Math.max(left + 48, width - 8);
+        const opening = openingWidth(score2, from === 0, unit);
+        const slot = Math.max(36, (right - left - opening) / count);
+        const system = Array.from({ length: score2.staves.length }, () => []);
+        for (let offset = 0; offset < count; offset += 1) {
+          const measureIndex = from + offset;
+          const measure = score2.measures[measureIndex];
+          const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
+          const x = left + (offset === 0 ? 0 : opening + offset * slot);
+          const staveWidth = offset === count - 1 ? right - x : offset === 0 ? opening + slot : slot;
+          const passage = options.passage;
+          const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
+          const columns = [];
+          for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
+            const model = score2.staves[staveIndex];
+            const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
+            if (inPassage) {
+              const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+              wash.setAttribute("data-passage", "1");
+              wash.setAttribute("x", String(x));
+              wash.setAttribute("y", String(y + 28));
+              wash.setAttribute("width", String(Math.max(8, staveWidth)));
+              wash.setAttribute("height", String(Math.max(28, Math.round(64 * unit))));
+              wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
+              context.svg.insertBefore(wash, context.svg.firstChild);
+            }
+            const stave = new Stave(x, y, staveWidth, { spacing_between_lines_px: 10 * unit });
+            stave.setConfigForLines(HIDDEN_STAFF.map((line2) => ({ ...line2 })));
+            if (offset === 0) {
+              const label = model.short || model.name;
+              if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
+              stave.addClef(model.clef);
+              if (!["C", "Am"].includes(score2.keySignature)) stave.addKeySignature(score2.keySignature);
+            }
+            if (measureIndex === 0) stave.addTimeSignature(score2.timeSignature);
+            if (measureIndex === 0 && staveIndex === 0) {
+              stave.setTempo({ duration: "q", bpm: score2.tempo }, -10);
+            }
+            stave.setBegBarType(beginBarType(measure, offset === 0));
+            stave.setEndBarType(endBarType(measure, nextOnSystem));
+            if (staveIndex === 0 && measure.volta) {
+              stave.setVoltaType(voltaType(score2.measures, measureIndex), String(measure.volta), -4);
+            }
+            stave.setContext(context).draw();
+            columns.push({ stave, model });
+            system[staveIndex].push(stave);
           }
-          const stave = new Stave(x, y, staveWidth);
-          stave.setConfigForLines(HIDDEN_STAFF.map((line2) => ({ ...line2 })));
-          if (offset === 0) {
-            const label = model.short || model.name;
-            if (label) stave.setText(label, StaveModifierPosition.LEFT, { shift_x: 12, shift_y: 0 });
-            stave.addClef(model.clef);
-            if (!["C", "Am"].includes(score2.keySignature)) stave.addKeySignature(score2.keySignature);
-          }
-          if (measureIndex === 0) stave.addTimeSignature(score2.timeSignature);
-          if (measureIndex === 0 && staveIndex === 0) {
-            stave.setTempo({ duration: "q", bpm: score2.tempo }, -10);
-          }
-          stave.setBegBarType(beginBarType(measure, offset === 0));
-          stave.setEndBarType(endBarType(measure, nextOnSystem));
-          if (staveIndex === 0 && measure.volta) {
-            stave.setVoltaType(voltaType(score2.measures, measureIndex), String(measure.volta), -4);
-          }
-          stave.setContext(context).draw();
-          columns.push({ stave, model });
-          system[staveIndex].push(stave);
-        }
-        if (offset === 0) connectSystem(context, columns);
-        const voices = [];
-        const groups = [];
-        for (const column of columns) {
-          const events = measure.events[column.model.id] || [];
-          const layers = layersOf(events);
-          for (const layer of layers) {
-            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
-            layer.events.forEach((event, index) => {
-              notes.set(event.id, tickables[index]);
-            });
-            if (layer.stem) {
-              tickables.forEach((note, index) => {
-                if (!layer.events[index]?.rest) note.setStemDirection(layer.stem);
+          if (offset === 0) connectSystem(context, columns);
+          const voices = [];
+          const groups = [];
+          for (const column of columns) {
+            const events = measure.events[column.model.id] || [];
+            const layers = layersOf(events);
+            for (const layer of layers) {
+              const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, notesLook)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: notesLook.size })];
+              layer.events.forEach((event, index) => {
+                notes.set(event.id, tickables[index]);
               });
-            }
-            const voice = new Voice("4/4");
-            voice.setMode(Voice.Mode.SOFT);
-            voice.addTickables(tickables);
-            voices.push(voice);
-            groups.push({ events: layer.events, tickables, column, stem: layer.stem, beams: [] });
-          }
-        }
-        for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
-        const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
-        new Formatter().joinVoices(voices).format(voices, noteWidth);
-        const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
-        voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
-        const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
-        const drawnById = /* @__PURE__ */ new Map();
-        groups.flatMap((group) => group.tickables.map((tickable, index) => ({
-          tickable,
-          event: group.events[index] || null
-        }))).forEach((item, index) => {
-          const el = drawnNotes[index];
-          if (!el) return;
-          if (typeof item.tickable.getStemDirection === "function") {
-            el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
-          }
-          if (!item.event || item.event.rest) {
-            el.setAttribute("data-rest", "1");
-            if (item.event?.voice === 2) {
-              const head = el.querySelector(".vf-notehead");
-              if (head) head.setAttribute("transform", "translate(0 12)");
+              if (layer.stem) {
+                tickables.forEach((note, index) => {
+                  if (!layer.events[index]?.rest) note.setStemDirection(layer.stem);
+                });
+              }
+              const voice = new Voice("4/4");
+              voice.setMode(Voice.Mode.SOFT);
+              voice.addTickables(tickables);
+              voices.push(voice);
+              groups.push({ events: layer.events, tickables, column, stem: layer.stem, beams: [] });
             }
           }
-          if (item.event) {
-            el.setAttribute("data-note-id", item.event.id);
-            if (item.event.correction) el.setAttribute("data-correction", "1");
-            drawnById.set(item.event.id, el);
-            markPitchHeads(el, item.event, options.pitchFocus);
-          }
-        });
-        for (const group of groups) {
-          for (const beam of group.beams) beam.setContext(context).draw();
-          drawTuplets(context, group.tickables, group.events);
-          group.events.forEach((event, index) => {
-            const box = group.tickables[index].getBoundingBox();
-            const el = drawnById.get(event.id);
-            const visual = svgBox(el);
-            const stem = svgBox(el?.querySelector(".vf-stem"));
-            let x2 = box.x - 8;
-            let y = box.y - 6;
-            let right2 = x2 + Math.max(box.w, 12) + 16;
-            let bottom = y + Math.max(box.h, 12) + 12;
-            if (visual) {
-              x2 = Math.min(x2, visual.x - 4);
-              y = Math.min(y, visual.y - 4);
-              right2 = Math.max(right2, visual.x + visual.width + 4);
-              bottom = Math.max(bottom, visual.y + visual.height + 4);
+          for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
+          const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
+          new Formatter().joinVoices(voices).format(voices, noteWidth);
+          const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
+          voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
+          const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
+          const drawnById = /* @__PURE__ */ new Map();
+          groups.flatMap((group) => group.tickables.map((tickable, index) => ({
+            tickable,
+            event: group.events[index] || null
+          }))).forEach((item, index) => {
+            const el = drawnNotes[index];
+            if (!el) return;
+            if (typeof item.tickable.getStemDirection === "function") {
+              el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
             }
-            if (stem) {
-              x2 = Math.min(x2, stem.x - 8);
-              y = Math.min(y, stem.y - 4);
-              right2 = Math.max(right2, stem.x + Math.max(stem.width, 1) + 8);
-              bottom = Math.max(bottom, stem.y + stem.height + 4);
+            if (!item.event || item.event.rest) {
+              el.setAttribute("data-rest", "1");
+              if (item.event?.voice === 2) {
+                const head = el.querySelector(".vf-notehead");
+                if (head) head.setAttribute("transform", "translate(0 12)");
+              }
+            }
+            if (item.event) {
+              el.setAttribute("data-note-id", item.event.id);
+              if (item.event.correction) el.setAttribute("data-correction", "1");
+              drawnById.set(item.event.id, el);
+              markPitchHeads(el, item.event, options.pitchFocus);
+            }
+          });
+          for (const group of groups) {
+            for (const beam of group.beams) beam.setContext(context).draw();
+            drawTuplets(context, group.tickables, group.events);
+            group.events.forEach((event, index) => {
+              const box = group.tickables[index].getBoundingBox();
+              const el = drawnById.get(event.id);
+              const visual = svgBox(el);
+              const stem = svgBox(el?.querySelector(".vf-stem"));
+              let x2 = box.x - 8;
+              let y = box.y - 6;
+              let right2 = x2 + Math.max(box.w, 12) + 16;
+              let bottom = y + Math.max(box.h, 12) + 12;
+              if (visual) {
+                x2 = Math.min(x2, visual.x - 4);
+                y = Math.min(y, visual.y - 4);
+                right2 = Math.max(right2, visual.x + visual.width + 4);
+                bottom = Math.max(bottom, visual.y + visual.height + 4);
+              }
+              if (stem) {
+                x2 = Math.min(x2, stem.x - 8);
+                y = Math.min(y, stem.y - 4);
+                right2 = Math.max(right2, stem.x + Math.max(stem.width, 1) + 8);
+                bottom = Math.max(bottom, stem.y + stem.height + 4);
+              }
+              hits2.push({
+                kind: "note",
+                id: event.id,
+                staveId: group.column.model.id,
+                measureIndex,
+                clef: group.column.model.clef,
+                x: x2,
+                y,
+                w: Math.max(12, right2 - x2),
+                h: Math.max(12, bottom - y),
+                lineForY: (pointerY) => group.column.stave.getLineForY(pointerY)
+              });
+            });
+          }
+          const seen = /* @__PURE__ */ new Set();
+          for (const group of groups) {
+            if (seen.has(group.column)) continue;
+            seen.add(group.column);
+            const stave = group.column.stave;
+            const staveEvents = measure.events[group.column.model.id] || [];
+            const staveNotes2 = staveEvents.map((event) => notes.get(event.id)).filter(Boolean);
+            const slots = groups.filter((item) => item.column === group.column).flatMap((item) => item.events.map((event, index) => ({
+              id: event.id,
+              x: item.tickables[index].getAbsoluteX()
+            }))).sort((a, b) => a.x - b.x);
+            const cursor2 = options.cursor;
+            if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
+              const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
+              const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, systemHeight, staveGap) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
+              drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
             }
             hits2.push({
-              kind: "note",
-              id: event.id,
+              kind: "stave",
               staveId: group.column.model.id,
               measureIndex,
               clef: group.column.model.clef,
-              x: x2,
-              y,
-              w: Math.max(12, right2 - x2),
-              h: Math.max(12, bottom - y),
-              lineForY: (pointerY) => group.column.stave.getLineForY(pointerY)
+              x: stave.getNoteStartX(),
+              y: stave.getYForLine(-2),
+              w: Math.max(8, stave.getNoteEndX() - stave.getNoteStartX()),
+              h: stave.getYForLine(8) - stave.getYForLine(-2),
+              lineForY: (pointerY) => stave.getLineForY(pointerY),
+              slots
             });
-          });
-        }
-        const seen = /* @__PURE__ */ new Set();
-        for (const group of groups) {
-          if (seen.has(group.column)) continue;
-          seen.add(group.column);
-          const stave = group.column.stave;
-          const staveEvents = measure.events[group.column.model.id] || [];
-          const staveNotes2 = staveEvents.map((event) => notes.get(event.id)).filter(Boolean);
-          const slots = groups.filter((item) => item.column === group.column).flatMap((item) => item.events.map((event, index) => ({
-            id: event.id,
-            x: item.tickables[index].getAbsoluteX()
-          }))).sort((a, b) => a.x - b.x);
-          const cursor2 = options.cursor;
-          if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
-            const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
-            const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, systemHeight, staveGap) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
-            drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
           }
-          hits2.push({
-            kind: "stave",
-            staveId: group.column.model.id,
-            measureIndex,
-            clef: group.column.model.clef,
-            x: stave.getNoteStartX(),
-            y: stave.getYForLine(-2),
-            w: Math.max(8, stave.getNoteEndX() - stave.getNoteStartX()),
-            h: stave.getYForLine(8) - stave.getYForLine(-2),
-            lineForY: (pointerY) => stave.getLineForY(pointerY),
-            slots
-          });
         }
-      }
-      const slice = score2.measures.slice(from, from + count);
-      for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
-        drawContinuousStaff(context, system[staveIndex]);
-      }
-      for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
-      for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
-        const model = score2.staves[staveIndex];
-        const events = slice.flatMap((item) => item.events[model.id] || []);
-        const lines2 = Math.max(
-          score2.showLyrics || events.some(hasLyricText) ? 1 : 0,
-          lyricLinesOf(events),
-          score2.showLyrics ? Number(score2.lyricLine) || 1 : 0
-        );
-        for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
-          const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
-          drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
-          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
+        const slice = score2.measures.slice(from, from + count);
+        for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
+          drawContinuousStaff(context, system[staveIndex]);
         }
+        for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
+        for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
+          const model = score2.staves[staveIndex];
+          const events = slice.flatMap((item) => item.events[model.id] || []);
+          const lines2 = Math.max(
+            score2.showLyrics || events.some(hasLyricText) ? 1 : 0,
+            lyricLinesOf(events),
+            score2.showLyrics ? Number(score2.lyricLine) || 1 : 0
+          );
+          for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
+            const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
+            drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
+            drawLyricTexts(context, slice.map((item) => item.events[model.id] || []), notes, y, look, lyricLine);
+          }
+        }
+        const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
+        const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
+        const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        marker.setAttribute("data-system", String(line));
+        marker.setAttribute("data-top", String(systemTop));
+        marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
+        marker.setAttribute("x", "0");
+        marker.setAttribute("y", "0");
+        marker.setAttribute("width", "0");
+        marker.setAttribute("height", "0");
+        marker.setAttribute("fill", "none");
+        marker.setAttribute("stroke", "none");
+        context.svg.appendChild(marker);
       }
-      const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
-      const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
-      const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      marker.setAttribute("data-system", String(line));
-      marker.setAttribute("data-top", String(systemTop));
-      marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
-      marker.setAttribute("x", "0");
-      marker.setAttribute("y", "0");
-      marker.setAttribute("width", "0");
-      marker.setAttribute("height", "0");
-      marker.setAttribute("fill", "none");
-      marker.setAttribute("stroke", "none");
-      context.svg.appendChild(marker);
+      drawCurves(context, score2, notes);
+      drawHeading(context, score2, width);
+      const svg = host.querySelector("svg");
+      if (svg) {
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+        svg.setAttribute("width", String(width));
+        svg.setAttribute("height", String(height));
+        svg.style.width = `${width}px`;
+        svg.style.height = `${height}px`;
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", score2.title || "Partition");
+      }
+      return hits2;
+    } finally {
+      restoreEngraving();
     }
-    drawCurves(context, score2, notes);
-    drawHeading(context, score2, width);
-    const svg = host.querySelector("svg");
-    if (svg) {
-      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
-      svg.setAttribute("width", String(width));
-      svg.setAttribute("height", String(height));
-      svg.style.width = `${width}px`;
-      svg.style.height = `${height}px`;
-      svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", score2.title || "Partition");
-    }
-    return hits2;
   }
   function drawHeading(context, score2, width) {
     const svg = context.svg;
@@ -35271,46 +35347,127 @@ ${xml}
     line.setAttribute("stroke-width", "1");
     context.svg.appendChild(line);
   }
-  function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
-    const svg = context.svg;
-    for (const event of events) {
-      const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
-      if (!value) continue;
-      const note = notes.get(event.id);
-      if (!note) continue;
-      const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      text2.setAttribute("data-lyric", String(lyricLine));
-      text2.setAttribute("data-lyric-row", String(lyricLine));
-      text2.setAttribute("data-note-id", event.id);
-      text2.setAttribute("x", String(note.getAbsoluteX()));
-      text2.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
-      text2.setAttribute("text-anchor", "middle");
-      text2.setAttribute("font-family", look.family);
-      text2.setAttribute("font-size", String(look.size));
-      text2.setAttribute("font-weight", look.bold ? "700" : "400");
-      text2.setAttribute("font-style", look.italic ? "italic" : "normal");
-      text2.setAttribute("fill", look.color);
-      if (look.underline) text2.setAttribute("text-decoration", "underline");
-      text2.textContent = value;
-      svg.appendChild(text2);
-      if (!look.highlight) continue;
-      let box = null;
+  function openingWidth(score2, firstMeasure, unit) {
+    let accidentals2 = 0;
+    if (!["C", "Am"].includes(score2.keySignature)) {
       try {
-        box = text2.getBBox();
+        accidentals2 = Flow.keySignature(score2.keySignature)?.length || 0;
       } catch {
-        box = null;
+        accidentals2 = 0;
       }
-      if (!box || !Number.isFinite(box.width)) continue;
-      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      mark.setAttribute("data-lyric-mark", "1");
-      mark.setAttribute("x", String(box.x - 3));
-      mark.setAttribute("y", String(box.y - 1));
-      mark.setAttribute("width", String(box.width + 6));
-      mark.setAttribute("height", String(box.height + 2));
-      mark.setAttribute("rx", "4");
-      mark.setAttribute("fill", look.highlight);
-      svg.insertBefore(mark, text2);
     }
+    return (44 + (firstMeasure ? 26 : 0) + accidentals2 * 12) * unit;
+  }
+  function lyricAdvance(text2, bold) {
+    const factor = bold ? 0.56 : 0.5;
+    return Math.max(0.65, String(text2).length * factor);
+  }
+  function lyricSizeFor(syllables, preferred, bold = false) {
+    const wanted = Math.max(12, Math.min(40, Math.round(Number(preferred) || 22)));
+    const placed = syllables.filter((item) => item && item.text && Number.isFinite(item.x)).map((item) => ({ text: String(item.text), x: item.x })).sort((a, b) => a.x - b.x);
+    if (placed.length < 2) return wanted;
+    let size = wanted;
+    for (let index = 0; index < placed.length - 1; index += 1) {
+      const gap = placed[index + 1].x - placed[index].x;
+      const share = (lyricAdvance(placed[index].text, bold) + lyricAdvance(placed[index + 1].text, bold)) / 2;
+      const room = Math.max(0, gap - 4);
+      size = Math.min(size, room / share);
+    }
+    return Math.max(12, Math.min(wanted, Math.floor(size)));
+  }
+  function measuredLyricWidth(node) {
+    if (typeof node.getComputedTextLength === "function") {
+      try {
+        const length = node.getComputedTextLength();
+        if (Number.isFinite(length) && length > 1) return length;
+      } catch {
+      }
+    }
+    return 0;
+  }
+  function tightenLyricLine(nodes, size, baseline, bounds = []) {
+    const placed = [...nodes, ...bounds].map((node) => ({ node, x: Number(node.getAttribute("x")), width: measuredLyricWidth(node) })).filter((item) => item.width > 0).sort((a, b) => a.x - b.x);
+    if (placed.length < 2) return { size, measured: false };
+    let scale = 1;
+    for (let index = 0; index < placed.length - 1; index += 1) {
+      const gap = placed[index + 1].x - placed[index].x;
+      const need = (placed[index].width + placed[index + 1].width) / 2 + 3;
+      if (need > gap && need > 0) scale = Math.min(scale, Math.max(0, gap - 3) / need);
+    }
+    if (scale > 0.98) return { size, measured: true };
+    const fitted = Math.max(13, Math.min(size, Math.floor(size * scale)));
+    if (fitted !== size) applyLyricSize(nodes, fitted, baseline);
+    return { size: fitted, measured: true };
+  }
+  function applyLyricSize(nodes, size, baseline) {
+    for (const node of nodes) {
+      node.setAttribute("font-size", String(size));
+      node.setAttribute("y", String(baseline - Math.max(6, size * 0.28)));
+    }
+  }
+  function lyricValue(event, lyricLine) {
+    const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
+    return value ? String(value) : "";
+  }
+  function drawLyricTexts(context, groups, notes, y, look, lyricLine = 1) {
+    const svg = context.svg;
+    const rows = groups.map((events) => {
+      const syllables = [];
+      const drawn = [];
+      for (const event of events) {
+        const value = lyricValue(event, lyricLine);
+        if (!value) continue;
+        const note = notes.get(event.id);
+        if (!note) continue;
+        const x = note.getAbsoluteX();
+        syllables.push({ text: value, x });
+        const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text2.setAttribute("data-lyric", String(lyricLine));
+        text2.setAttribute("data-lyric-row", String(lyricLine));
+        text2.setAttribute("data-note-id", event.id);
+        text2.setAttribute("x", String(x));
+        text2.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
+        text2.setAttribute("text-anchor", "middle");
+        text2.setAttribute("font-family", look.family);
+        text2.setAttribute("font-size", String(look.size));
+        text2.setAttribute("font-weight", look.bold ? "700" : "400");
+        text2.setAttribute("font-style", look.italic ? "italic" : "normal");
+        text2.setAttribute("fill", look.color);
+        if (look.underline) text2.setAttribute("text-decoration", "underline");
+        text2.textContent = value;
+        svg.appendChild(text2);
+        drawn.push(text2);
+      }
+      return { syllables, drawn };
+    });
+    rows.forEach((row, index) => {
+      const bounds = [rows[index - 1]?.drawn.at(-1), rows[index + 1]?.drawn[0]].filter(Boolean);
+      const tightened = tightenLyricLine(row.drawn, look.size, y, bounds);
+      if (!tightened.measured) {
+        const neighbors = [rows[index - 1]?.syllables.at(-1), ...row.syllables, rows[index + 1]?.syllables[0]];
+        const estimate = lyricSizeFor(neighbors.filter(Boolean), look.size, look.bold);
+        if (estimate !== look.size) applyLyricSize(row.drawn, estimate, y);
+      }
+      if (!look.highlight) return;
+      for (const text2 of row.drawn) {
+        let box = null;
+        try {
+          box = text2.getBBox();
+        } catch {
+          box = null;
+        }
+        if (!box || !Number.isFinite(box.width)) continue;
+        const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        mark.setAttribute("data-lyric-mark", "1");
+        mark.setAttribute("x", String(box.x - 3));
+        mark.setAttribute("y", String(box.y - 1));
+        mark.setAttribute("width", String(box.width + 6));
+        mark.setAttribute("height", String(box.height + 2));
+        mark.setAttribute("rx", "4");
+        mark.setAttribute("fill", look.highlight);
+        svg.insertBefore(mark, text2);
+      }
+    });
   }
   function drawCaret(context, stave, events, tickables, eventIndex, lyricY = null, lyricSize = 22) {
     const left = stave.getNoteStartX() + 8;
@@ -35439,6 +35596,11 @@ ${xml}
   var lyricSizeEl = document.querySelector("#lyric-size");
   var lyricSizeValueEl = document.querySelector("#lyric-size-value");
   var lyricPreviewEl = document.querySelector("#lyric-preview");
+  var noteFontEl = document.querySelector("#note-font");
+  var noteStyleEl = document.querySelector("#note-style");
+  var noteFamilyEl = document.querySelector("#note-family");
+  var noteSizeEl = document.querySelector("#note-size");
+  var noteSizeValueEl = document.querySelector("#note-size-value");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var pdfFileEl = document.querySelector("#pdf-file");
@@ -35507,6 +35669,11 @@ ${xml}
     if (lyricStyleEl.hidden) return;
     if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
     closeLyricStyle();
+  });
+  document.addEventListener("click", (event) => {
+    if (noteStyleEl.hidden) return;
+    if (noteStyleEl.contains(event.target) || noteFontEl.contains(event.target)) return;
+    closeNoteStyle();
   });
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
@@ -35581,6 +35748,29 @@ ${xml}
     remember();
     draw();
     paintLyricStyle();
+  });
+  fillNoteStyle();
+  noteFamilyEl.addEventListener("change", () => {
+    if (!score || !allows("ecrire")) return;
+    ensureNoteStyle().font = noteFamilyEl.value;
+    remember();
+    draw();
+    paintNoteStyle();
+  });
+  noteSizeEl.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    ensureNoteStyle().size = Number(noteSizeEl.value);
+    remember();
+    draw();
+    paintNoteStyle();
+  });
+  noteStyleEl.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-note-shape]");
+    if (!button || !score || !allows("ecrire")) return;
+    ensureNoteStyle().shape = button.dataset.noteShape;
+    remember();
+    draw();
+    paintNoteStyle();
   });
   lyricStyleEl.addEventListener("click", (event) => {
     const button = event.target.closest("[data-lyric-style], [data-lyric-highlight], [data-lyric-color]");
@@ -35696,6 +35886,7 @@ ${xml}
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
+    if (!noteStyleEl.hidden) placeNoteStyle();
   });
   startAccess().then((session) => {
     if (session) boot();
@@ -35859,6 +36050,11 @@ ${xml}
     if (document.activeElement === element) return;
     if (element.value !== value) element.value = value;
   }
+  function columnWidth() {
+    const style = getComputedStyle(scoreEl);
+    const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    return sheetWidth(scoreEl.clientWidth - pad);
+  }
   function draw() {
     nameVoices(score);
     clampCursor();
@@ -35870,7 +36066,7 @@ ${xml}
         selectedId,
         selectedIds,
         cursor: { ...cursor, staveId },
-        width: scoreEl.clientWidth,
+        width: columnWidth(),
         passage: measureSpan(),
         pitchFocus: pitchFocus()
       });
@@ -36354,6 +36550,11 @@ ${xml}
     if (cmd === "lyric-style") {
       if (lyricStyleEl.hidden) openLyricStyle();
       else closeLyricStyle();
+      return;
+    }
+    if (cmd === "note-style") {
+      if (noteStyleEl.hidden) openNoteStyle();
+      else closeNoteStyle();
       return;
     }
     if (cmd === "harmonize") return runHarmony("harmonize");
@@ -36855,8 +37056,63 @@ ${xml}
     swatch(document.querySelector("#lyric-highlight"), LYRIC_HIGHLIGHTS, "lyricHighlight", true);
     swatch(document.querySelector("#lyric-color"), LYRIC_COLORS, "lyricColor", false);
   }
+  function ensureNoteStyle() {
+    const look = noteLook(score);
+    score.noteStyle = { shape: look.shape, size: look.size, font: look.font };
+    return score.noteStyle;
+  }
+  function fillNoteStyle() {
+    noteFamilyEl.replaceChildren();
+    for (const font of NOTE_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      noteFamilyEl.append(option);
+    }
+    const host = document.querySelector("#note-shapes");
+    host.replaceChildren();
+    for (const shape of NOTE_SHAPES) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.noteShape = shape.id;
+      button.textContent = shape.label;
+      host.append(button);
+    }
+  }
+  function openNoteStyle() {
+    if (!score || !allows("ecrire")) return;
+    closeLyricStyle();
+    noteStyleEl.hidden = false;
+    noteFontEl.setAttribute("aria-expanded", "true");
+    paintNoteStyle();
+    placeNoteStyle();
+  }
+  function closeNoteStyle() {
+    noteStyleEl.hidden = true;
+    noteFontEl.setAttribute("aria-expanded", "false");
+  }
+  function placeNoteStyle() {
+    const rect = noteFontEl.getBoundingClientRect();
+    const width = noteStyleEl.offsetWidth || 300;
+    const height = noteStyleEl.offsetHeight || 220;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    noteStyleEl.style.left = `${left}px`;
+    noteStyleEl.style.top = `${top}px`;
+  }
+  function paintNoteStyle() {
+    const look = noteLook(score);
+    noteFamilyEl.value = look.font;
+    noteSizeEl.value = String(look.size);
+    noteSizeValueEl.textContent = String(look.size);
+    noteStyleEl.querySelectorAll("[data-note-shape]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.noteShape === look.shape));
+    });
+  }
   function openLyricStyle() {
     if (!score || !allows("paroles")) return;
+    closeNoteStyle();
     lyricStyleEl.hidden = false;
     lyricFontEl.setAttribute("aria-expanded", "true");
     paintLyricStyle();
@@ -37774,7 +38030,7 @@ ${xml}
     }
     if (kind === "pdf") {
       try {
-        renderScore(scoreEl, score, { width: scoreEl.clientWidth });
+        renderScore(scoreEl, score, { width: columnWidth() });
         const svg = scoreEl.querySelector("svg");
         if (!svg) {
           draw();
