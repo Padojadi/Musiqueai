@@ -175,8 +175,8 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 .more summary::-webkit-details-marker { display: none; }
 .toolbar.extra { padding: 0 0 12px; }
-.score { padding: 12px 22px 0; outline: none; display: flex; justify-content: center; align-items: flex-start; }
-.sheet { width: max-content; max-width: 100%; }
+.score { padding: 12px 22px 0; outline: none; }
+.sheet { width: 100%; }
 .sheet svg {
   display: block;
   background: var(--sheet);
@@ -244,8 +244,6 @@ dialog li span { flex: 1 1 160px; }
 .lyric-style select { flex: 1; }
 .lyric-style input[type="range"] { flex: 1; accent-color: var(--wax); }
 .lyric-toggles { display: flex; gap: 6px; margin-bottom: 12px; }
-.note-shapes { flex-wrap: wrap; }
-.note-shapes button { flex: 1 1 30%; }
 .lyric-toggles button {
   flex: 1;
   min-height: 34px;

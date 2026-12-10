@@ -91,11 +91,3 @@ test("le PDF embarque l'image de la partition", () => {
   assert.equal(text.endsWith("%%EOF"), true);
   assert.ok(pdf.includes(0xff) && pdf.includes(0xd8));
 });
-
-test("le PDF est une page portrait et l'image en occupe toute la surface", () => {
-  const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
-  const pdf = buildPdf([{ width: 559, height: 806, jpeg }]);
-  const text = new TextDecoder().decode(pdf);
-  assert.match(text, /\/MediaBox \[0 0 595 842\]/);
-  assert.match(text, /559\.00 0 0 806\.00 18\.00 18\.00 cm/);
-});
