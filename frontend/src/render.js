@@ -281,29 +281,17 @@ function drawCurves(context, score, notes) {
   }
 }
 
-/** Largeur d'une page portrait : la partition se lit en colonne, pas en bandeau. */
-export function sheetWidth(available) {
-  const width = Math.max(320, Math.floor(Number(available) || 780));
-  return Math.min(width, 780);
-}
-
-function measuresPerLine(width) {
-  if (width < 560) return 1;
-  if (width < 900) return 2;
-  return 4;
-}
-
 export function renderScore(container, score, options = {}) {
   const selectedIds = options.selectedIds instanceof Set
     ? options.selectedIds
     : new Set(options.selectedId ? [options.selectedId] : []);
-  const width = Math.max(320, Math.floor(options.width || container.clientWidth || 780));
+  const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
   container.replaceChildren();
   const host = document.createElement("div");
   host.className = "sheet";
   container.appendChild(host);
 
-  const perLine = measuresPerLine(width);
+  const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
   const look = lyricLook(score);
   const depth = lyricDepthOf(score);

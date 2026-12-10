@@ -4487,9 +4487,9 @@
   }
 
   // src/pdf.js
-  var PAGE_WIDTH = 595;
-  var PAGE_HEIGHT = 842;
-  var MARGIN = 18;
+  var PAGE_WIDTH = 842;
+  var PAGE_HEIGHT = 595;
+  var MARGIN = 32;
   function concat(parts) {
     const size = parts.reduce((sum, part) => sum + part.length, 0);
     const out = new Uint8Array(size);
@@ -4529,11 +4529,10 @@ endobj
       const pageId = 3 + index * 3;
       const contentId = pageId + 1;
       const imageId = pageId + 2;
-      const boxWidth = PAGE_WIDTH - MARGIN * 2;
-      const boxHeight = PAGE_HEIGHT - MARGIN * 2;
-      const scale = Math.min(boxWidth / page.width, boxHeight / page.height);
-      const fitted = page.width * scale;
-      const height = page.height * scale;
+      const drawWidth = PAGE_WIDTH - MARGIN * 2;
+      const drawHeight = drawWidth * (page.height / page.width);
+      const fitted = Math.min(drawWidth, drawHeight > PAGE_HEIGHT - MARGIN * 2 ? (PAGE_HEIGHT - MARGIN * 2) * (page.width / page.height) : drawWidth);
+      const height = fitted * (page.height / page.width);
       const x = (PAGE_WIDTH - fitted) / 2;
       const y = PAGE_HEIGHT - MARGIN - height;
       const stream = `q
@@ -4577,27 +4576,21 @@ ${xref}
 %%EOF`);
     return concat(chunks);
   }
-  function pageGroups(spans, limit) {
+  function pageBreaks(spans, limit) {
     const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
     if (!list.length || !(limit > 0)) return [];
     const pages = [];
-    let group = [];
     let top = list[0].top;
     let bottom = top;
-    const flush = () => {
-      if (bottom > top) pages.push({ top, height: bottom - top, spans: group });
-    };
     for (const span of list) {
       const next = span.top + span.height;
       if (bottom > top && next - top > limit) {
-        flush();
-        group = [];
+        pages.push({ top, height: bottom - top });
         top = span.top;
       }
-      group.push(span);
       bottom = next;
     }
-    flush();
+    if (bottom > top) pages.push({ top, height: bottom - top });
     return pages;
   }
   function attachScore(pdf, xml) {
@@ -4640,30 +4633,18 @@ ${xml}
       const image = await loadImage(url);
       const scale = 2;
       const sourcePageHeight = width * ((PAGE_HEIGHT - MARGIN * 2) / (PAGE_WIDTH - MARGIN * 2));
-      const groups = pageGroups(systemSpans(clone, height), sourcePageHeight);
+      const slices = pageBreaks(systemSpans(clone, height), sourcePageHeight);
       const pages = [];
-      const slices = groups.length ? groups : [{ top: 0, height, spans: [{ top: 0, height }] }];
-      for (const slice of slices) {
-        const spans = slice.spans?.length ? slice.spans : [{ top: slice.top, height: slice.height }];
-        const natural = spans.reduce((sum, span) => sum + span.height, 0);
-        const room = Math.max(0, sourcePageHeight - natural);
-        const gaps = Math.max(0, spans.length - 1);
-        const gap = gaps && room < natural ? room / gaps : 0;
-        const frame = Math.max(natural + gap * gaps, sourcePageHeight);
+      for (const slice of slices.length ? slices : [{ top: 0, height }]) {
         const pixelWidth = Math.max(1, Math.round(width * scale));
-        const pixelHeight = Math.max(1, Math.round(frame * scale));
+        const pixelHeight = Math.max(1, Math.round(slice.height * scale));
         const piece = document.createElement("canvas");
         piece.width = pixelWidth;
         piece.height = pixelHeight;
         const pieceContext = piece.getContext("2d");
         pieceContext.fillStyle = "#fffaf2";
         pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
-        let y = 0;
-        for (const span of spans) {
-          const dest = Math.max(1, span.height * scale);
-          pieceContext.drawImage(image, 0, span.top, width, span.height, 0, y, pixelWidth, dest);
-          y += dest + gap * scale;
-        }
+        pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
         const jpeg = new Uint8Array(await new Promise((resolve) => {
           piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.94);
         }));
@@ -34978,23 +34959,14 @@ ${xml}
       }
     }
   }
-  function sheetWidth(available) {
-    const width = Math.max(320, Math.floor(Number(available) || 780));
-    return Math.min(width, 780);
-  }
-  function measuresPerLine(width) {
-    if (width < 560) return 1;
-    if (width < 900) return 2;
-    return 4;
-  }
   function renderScore(container, score2, options = {}) {
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set(options.selectedId ? [options.selectedId] : []);
-    const width = Math.max(320, Math.floor(options.width || container.clientWidth || 780));
+    const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
     container.replaceChildren();
     const host = document.createElement("div");
     host.className = "sheet";
     container.appendChild(host);
-    const perLine = measuresPerLine(width);
+    const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
     const look = lyricLook(score2);
     const depth = lyricDepthOf(score2);
@@ -35887,11 +35859,6 @@ ${xml}
     if (document.activeElement === element) return;
     if (element.value !== value) element.value = value;
   }
-  function columnWidth() {
-    const style = getComputedStyle(scoreEl);
-    const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-    return sheetWidth(scoreEl.clientWidth - pad);
-  }
   function draw() {
     nameVoices(score);
     clampCursor();
@@ -35903,7 +35870,7 @@ ${xml}
         selectedId,
         selectedIds,
         cursor: { ...cursor, staveId },
-        width: columnWidth(),
+        width: scoreEl.clientWidth,
         passage: measureSpan(),
         pitchFocus: pitchFocus()
       });
@@ -37807,7 +37774,7 @@ ${xml}
     }
     if (kind === "pdf") {
       try {
-        renderScore(scoreEl, score, { width: columnWidth() });
+        renderScore(scoreEl, score, { width: scoreEl.clientWidth });
         const svg = scoreEl.querySelector("svg");
         if (!svg) {
           draw();

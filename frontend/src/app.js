@@ -5,7 +5,7 @@ import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance } from "./playback.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore, sheetWidth } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -511,12 +511,6 @@ function setControl(element, value) {
   if (element.value !== value) element.value = value;
 }
 
-function columnWidth() {
-  const style = getComputedStyle(scoreEl);
-  const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-  return sheetWidth(scoreEl.clientWidth - pad);
-}
-
 function draw() {
   nameVoices(score);
   clampCursor();
@@ -528,7 +522,7 @@ function draw() {
       selectedId,
       selectedIds,
       cursor: { ...cursor, staveId },
-      width: columnWidth(),
+      width: scoreEl.clientWidth,
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
     });
@@ -2465,7 +2459,7 @@ async function download(kind) {
   }
   if (kind === "pdf") {
     try {
-      renderScore(scoreEl, score, { width: columnWidth() });
+      renderScore(scoreEl, score, { width: scoreEl.clientWidth });
       const svg = scoreEl.querySelector("svg");
       if (!svg) {
         draw();

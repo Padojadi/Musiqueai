@@ -1,6 +1,6 @@
-const PAGE_WIDTH = 595;
-const PAGE_HEIGHT = 842;
-const MARGIN = 18;
+const PAGE_WIDTH = 842;
+const PAGE_HEIGHT = 595;
+const MARGIN = 32;
 
 function concat(parts) {
   const size = parts.reduce((sum, part) => sum + part.length, 0);
@@ -40,11 +40,10 @@ export function buildPdf(images) {
     const pageId = 3 + index * 3;
     const contentId = pageId + 1;
     const imageId = pageId + 2;
-    const boxWidth = PAGE_WIDTH - MARGIN * 2;
-    const boxHeight = PAGE_HEIGHT - MARGIN * 2;
-    const scale = Math.min(boxWidth / page.width, boxHeight / page.height);
-    const fitted = page.width * scale;
-    const height = page.height * scale;
+    const drawWidth = PAGE_WIDTH - MARGIN * 2;
+    const drawHeight = drawWidth * (page.height / page.width);
+    const fitted = Math.min(drawWidth, drawHeight > PAGE_HEIGHT - MARGIN * 2 ? (PAGE_HEIGHT - MARGIN * 2) * (page.width / page.height) : drawWidth);
+    const height = fitted * (page.height / page.width);
     const x = (PAGE_WIDTH - fitted) / 2;
     const y = PAGE_HEIGHT - MARGIN - height;
     const stream = `q\n${fitted.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im${index} Do\nQ\n`;
@@ -67,32 +66,22 @@ export function buildPdf(images) {
 }
 
 /** Découpe entre les systèmes, pour qu'une page ne coupe pas une portée. */
-export function pageGroups(spans, limit) {
+export function pageBreaks(spans, limit) {
   const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
   if (!list.length || !(limit > 0)) return [];
   const pages = [];
-  let group = [];
   let top = list[0].top;
   let bottom = top;
-  const flush = () => {
-    if (bottom > top) pages.push({ top, height: bottom - top, spans: group });
-  };
   for (const span of list) {
     const next = span.top + span.height;
     if (bottom > top && next - top > limit) {
-      flush();
-      group = [];
+      pages.push({ top, height: bottom - top });
       top = span.top;
     }
-    group.push(span);
     bottom = next;
   }
-  flush();
+  if (bottom > top) pages.push({ top, height: bottom - top });
   return pages;
-}
-
-export function pageBreaks(spans, limit) {
-  return pageGroups(spans, limit).map(({ top, height }) => ({ top, height }));
 }
 
 export function attachScore(pdf, xml) {
@@ -135,30 +124,18 @@ export async function renderScorePdf(svg) {
     const image = await loadImage(url);
     const scale = 2;
     const sourcePageHeight = width * ((PAGE_HEIGHT - MARGIN * 2) / (PAGE_WIDTH - MARGIN * 2));
-    const groups = pageGroups(systemSpans(clone, height), sourcePageHeight);
+    const slices = pageBreaks(systemSpans(clone, height), sourcePageHeight);
     const pages = [];
-    const slices = groups.length ? groups : [{ top: 0, height, spans: [{ top: 0, height }] }];
-    for (const slice of slices) {
-      const spans = slice.spans?.length ? slice.spans : [{ top: slice.top, height: slice.height }];
-      const natural = spans.reduce((sum, span) => sum + span.height, 0);
-      const room = Math.max(0, sourcePageHeight - natural);
-      const gaps = Math.max(0, spans.length - 1);
-      const gap = gaps && room < natural ? room / gaps : 0;
-      const frame = Math.max(natural + gap * gaps, sourcePageHeight);
+    for (const slice of slices.length ? slices : [{ top: 0, height }]) {
       const pixelWidth = Math.max(1, Math.round(width * scale));
-      const pixelHeight = Math.max(1, Math.round(frame * scale));
+      const pixelHeight = Math.max(1, Math.round(slice.height * scale));
       const piece = document.createElement("canvas");
       piece.width = pixelWidth;
       piece.height = pixelHeight;
       const pieceContext = piece.getContext("2d");
       pieceContext.fillStyle = "#fffaf2";
       pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
-      let y = 0;
-      for (const span of spans) {
-        const dest = Math.max(1, span.height * scale);
-        pieceContext.drawImage(image, 0, span.top, width, span.height, 0, y, pixelWidth, dest);
-        y += dest + gap * scale;
-      }
+      pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
       const jpeg = new Uint8Array(await new Promise((resolve) => {
         piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.94);
       }));
