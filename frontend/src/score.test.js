@@ -4,6 +4,7 @@ import {
   addChordPitch,
   addMeasure,
   addPart,
+  addWriting,
   addStave,
   combineVoices,
   buildTimeline,
@@ -15,6 +16,7 @@ import {
   deleteEvent,
   deleteEvents,
   deleteMeasures,
+  deleteWriting,
   exportAbc,
   exportJson,
   exportMusicXml,
@@ -25,6 +27,7 @@ import {
   insertionAfter,
   pastePassage,
   makeEvent,
+  moveWriting,
   mergeScores,
   neighborNote,
   nextLyricLine,
@@ -474,4 +477,23 @@ test("des mesures s'insèrent à l'endroit demandé", () => {
   insertMeasures(score, 2, 3);
   assert.equal(score.measures.length, before + 3);
   assert.ok(score.staves.every((stave) => score.measures[2].events[stave.id]));
+});
+
+test("un texte libre se pose, se déplace et reste distinct des paroles", () => {
+  const score = createScore();
+  const item = addWriting(score, { text: "Refrain", measure: 1, nx: 0.25, ny: -20 });
+  assert.equal(item.text, "Refrain");
+  assert.notEqual(item.id, score.measures[0].events[score.staves[0].id][0]?.id);
+  moveWriting(score, item.id, { measure: 3, nx: 2, ny: -400 });
+  assert.equal(item.measure, 3);
+  assert.equal(item.nx, 1);
+  assert.equal(item.ny, -120);
+  insertMeasures(score, 2, 1);
+  assert.equal(item.measure, 4);
+  deleteMeasures(score, 4, 4);
+  assert.equal(score.writings.length, 0);
+  const kept = addWriting(score, { text: "Solo", measure: 0, nx: 0.5, ny: 12 });
+  assert.equal(deleteWriting(score, kept.id), true);
+  assert.deepEqual(score.writings, []);
+  assert.ok(!JSON.parse(exportJson(score)).measures[0].events[score.staves[0].id].some((event) => event.lyric === "Solo"));
 });
