@@ -130,6 +130,25 @@ test("la page et l'éditeur exigent le cookie", async () => {
     body: JSON.stringify({ username: "lea", password: "chanteuse" }),
   });
   const leaCookie = lea.headers.get("set-cookie").split(";")[0];
+  const bulky = "la".repeat(850_000);
+  const large = await fetch(`${base}/api/scores`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: session },
+    body: JSON.stringify({
+      scores: [{
+        id: "chant-long",
+        title: "Chant long",
+        staves: [{ id: "s1", name: "Mélodie" }],
+        measures: [],
+        note: bulky,
+        updated: 6,
+      }],
+    }),
+  });
+  assert.equal(large.status, 200);
+  assert.equal((await large.json()).saved, 1);
+  const opened = await fetch(`${base}/api/scores/chant-long`, { headers: { Cookie: session } });
+  assert.equal((await opened.json()).score.note, bulky);
   const hidden = await fetch(`${base}/api/scores/chant-1`, { headers: { Cookie: leaCookie } });
   assert.equal(hidden.status, 404);
   assert.equal((await (await fetch(`${base}/api/scores`, { headers: { Cookie: leaCookie } })).json()).scores.length, 0);
