@@ -45,8 +45,44 @@ export function consonantOf(lyric) {
   return null;
 }
 
+const VOICE_MARKS = [
+  ["soprano", "soprano"],
+  ["sop", "soprano"],
+  ["alto", "alto"],
+  ["alt", "alto"],
+  ["tenor", "tenor"],
+  ["ten", "tenor"],
+  ["basse", "bass"],
+  ["bass", "bass"],
+  ["bas", "bass"],
+  ["soliste", "solo"],
+  ["solo", "solo"],
+  ["sol", "solo"],
+  ["melodie", "melody"],
+  ["melody", "melody"],
+  ["mel", "melody"],
+];
+
+function foldMark(value) {
+  return String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/[^a-z].*$/, "");
+}
+
+/** Le préfixe écrit devant la portée : Sop, Alt, Ten, Bas ou Sol. */
+function markedSinger(stave = {}) {
+  for (const raw of [stave.short, stave.name]) {
+    const source = foldMark(raw);
+    if (!source) continue;
+    for (const [prefix, id] of VOICE_MARKS) {
+      if (source.startsWith(prefix)) return id;
+    }
+  }
+  return null;
+}
+
 /** Voix écrite de la portée. Le second plan d'une portée réunie prend l'autre tessiture. */
 export function singerIdFor(stave = {}, voice = 1) {
+  const marked = markedSinger(stave);
+  if (marked) return marked;
   if (stave.part === "women") return voice === 2 ? "alto" : "soprano";
   if (stave.part === "men") return voice === 2 ? "bass" : "tenor";
   const byPart = {
@@ -78,10 +114,6 @@ function explicitSingers(score) {
   return [];
 }
 
-function pitchedStaves(score) {
-  return (score?.staves || []).filter((stave) => stave.clef !== "percussion" && stave.instrument !== "percussion");
-}
-
 export function voiceCarrier(stave = {}) {
   return Boolean(singerIdFor(stave) || stave.instrument === "voice");
 }
@@ -93,22 +125,26 @@ function sungWords(event) {
   });
 }
 
-/** Chanteurs qui disent cette note. La langue choisie fait chanter le texte. */
+/** Le soliste femme chante avec la voix soprano, le soliste homme avec la voix tenor. */
+export function voiceProfile(score, singerId) {
+  if (singerId !== "solo") return singerId;
+  return score?.soloGender === "m" ? "tenor" : "soprano";
+}
+
+/** Chanteurs qui disent cette note. Une voix choisie ne chante que sa portée, et seulement si elle n'est pas muette. */
 export function activeSingers(score, stave = {}, event = {}) {
   if (stave.clef === "percussion" || stave.instrument === "percussion") return [];
-  const words = sungWords(event);
+  const own = singerIdFor(stave, event.voice || 1);
   const chosen = explicitSingers(score);
   if (chosen.length) {
-    const carriers = pitchedStaves(score).some(voiceCarrier);
-    if (!carriers || voiceCarrier(stave) || words) return chosen;
-    return [];
+    if (!own || !chosen.includes(own) || singerGain(score, own) <= 0.001) return [];
+    return [own];
   }
-  if (score?.language && words) return [singerIdFor(stave, event.voice || 1) || "melody"];
+  if (score?.language && sungWords(event)) return [own || "melody"];
   const playback = score?.playbackInstrument || "";
   if (playback && !SINGERS[playback]) return [];
-  const natural = singerIdFor(stave, event.voice || 1);
-  if (natural) return [natural];
-  if (words) return ["melody"];
+  if (own) return [own];
+  if (sungWords(event)) return ["melody"];
   return [];
 }
 
@@ -119,9 +155,9 @@ export function singerGain(score, singerId) {
   return Math.min(1, Math.max(0, value));
 }
 
-/** Instrument joué en plus des chanteurs. Une portée vocale ne se double pas d'un piano. */
+/** Instrument joué en plus des chanteurs. Dès qu'une voix est choisie, l'instrument se tait. */
 export function playedInstrument(score, stave = {}) {
-  if (score?.voicesOnly) return null;
+  if (score?.voicesOnly || explicitSingers(score).length) return null;
   if (stave.clef === "percussion" || stave.instrument === "percussion") return "percussion";
   const playback = score?.playbackInstrument || "";
   if (playback && !SINGERS[playback]) return playback;

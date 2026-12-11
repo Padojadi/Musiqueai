@@ -94,6 +94,7 @@ const voiceLevelsEl = document.querySelector("#voice-levels");
 const voiceMixEl = document.querySelector("#voice-mix");
 const voiceRowsEl = document.querySelector("#voice-rows");
 const languageEl = document.querySelector("#language");
+const soloGenderEl = document.querySelector("#solo-gender");
 const metronomeEl = document.querySelector("#metronome");
 const loopEl = document.querySelector("#loop");
 const volumeEl = document.querySelector("#volume");
@@ -261,6 +262,12 @@ languageEl.addEventListener("change", () => {
   if (!(score.singers || []).length) score.singers = ["melody"];
   player.stop(false);
   paintSingers();
+  remember();
+});
+soloGenderEl.addEventListener("change", () => {
+  if (!score || !allows("instruments")) return;
+  score.soloGender = soloGenderEl.value === "m" ? "m" : "f";
+  player.stop(false);
   remember();
 });
 fillLyricStyle();
@@ -517,6 +524,7 @@ function syncForm() {
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
   if (languageEl.value !== score.language) languageEl.value = score.language;
+  if (soloGenderEl.value !== (score.soloGender === "m" ? "m" : "f")) soloGenderEl.value = score.soloGender === "m" ? "m" : "f";
   paintSingers();
   lyricEl.hidden = !score.showLyrics;
   paintLyricStyle();

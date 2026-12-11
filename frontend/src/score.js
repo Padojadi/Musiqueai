@@ -63,6 +63,18 @@ export function lyricToSing(score, event) {
   return "";
 }
 
+/** Syllabe chantée. Une portée sans texte prend la syllabe dite au même moment par une autre voix. */
+export function lyricAt(score, event, others = []) {
+  const own = lyricToSing(score, event);
+  if (String(own || "").trim() && !lyricHold(own)) return own;
+  if (lyricHold(own)) return own;
+  for (const other of others) {
+    const text = lyricToSing(score, other);
+    if (String(text || "").trim() && !lyricHold(text)) return text;
+  }
+  return "";
+}
+
 export function writeLyric(event, line, text) {
   const index = Math.max(1, Number(line) || 1) - 1;
   const value = text == null ? "" : String(text);

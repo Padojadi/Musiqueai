@@ -1,6 +1,6 @@
-import { buildTimeline, lyricToSing } from "./score.js";
+import { buildTimeline, lyricAt } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
-import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, vowelOf } from "./voice.js";
+import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -84,21 +84,6 @@ function env(gain, when, peak, attack, hold, release) {
   } catch {
     param.value = crest;
   }
-}
-
-function keepAudible(ctx, source, dest) {
-  const shape = ctx.createWaveShaper();
-  const curve = new Float32Array(2049);
-  for (let index = 0; index < curve.length; index += 1) {
-    const x = (index / (curve.length - 1)) * 2 - 1;
-    const amount = Math.abs(x);
-    const y = amount <= 0.8 ? amount : 0.8 + (1 - Math.exp(-(amount - 0.8) * 4)) * 0.17;
-    curve[index] = Math.sign(x) * y;
-  }
-  shape.curve = curve;
-  shape.oversample = "2x";
-  source.connect(shape);
-  shape.connect(dest);
 }
 
 function audibleFrequency(ctx, freq) {
@@ -200,7 +185,7 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   if (!target || !Number.isFinite(when)) return;
   const master = ctx.createGain();
   master.connect(dest);
-  env(master, when, peak * 0.5, 0.04, 0.96, duration);
+  env(master, when, peak * 0.3, 0.04, 0.96, duration);
   const osc = ctx.createOscillator();
   osc.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
   const near = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8;
@@ -448,6 +433,7 @@ function stampOf(score) {
     score.playbackInstrument || "",
     (score.singers || []).join(","),
     score.voicesOnly ? 1 : 0,
+    score.soloGender || "f",
     Object.entries(score.singerMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
     score.keySignature || "",
     score.instrument || "",
@@ -724,7 +710,7 @@ export class Performance {
     }
     const master = offline.createGain();
     master.gain.value = 1;
-    keepAudible(offline, master, offline.destination);
+    master.connect(offline.destination);
     const saved = this.playbackState();
     const memory = this.sliceMemory || new Map();
     this.sliceMemory = memory;
@@ -800,7 +786,7 @@ export class Performance {
     const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
     const master = offline.createGain();
     master.gain.value = 1;
-    keepAudible(offline, master, offline.destination);
+    master.connect(offline.destination);
     const host = {
       context: offline,
       master,
@@ -937,7 +923,12 @@ export class Performance {
         const instrument = playedInstrument(this.score, stave);
         const singers = activeSingers(this.score, stave, item.event);
         const share = peak / Math.sqrt(Math.max(1, singers.length));
-        const rawLyric = lyricToSing(this.score, item.event);
+        const others = [];
+        for (const other of plan) {
+          if (other === item || other.start !== item.start || other.event?.rest) continue;
+          others.push(other.event);
+        }
+        const rawLyric = lyricAt(this.score, item.event, others);
         const language = this.score.language || "fr";
         const sung = new Map();
         for (const singer of singers) {
@@ -962,7 +953,8 @@ export class Performance {
             const remembered = memory.get(key);
             const linked = remembered && start - remembered.end < 0.09;
             const gain = singerGain(this.score, singer);
-            memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
+            const tone = voiceProfile(this.score, singer);
+            memory.set(key, { freq: placePitch(freq, tone), end: start + length, slur: item.event.slur || item.event.tie });
             if (gain <= 0.001) return;
             try {
               sing(
@@ -972,7 +964,7 @@ export class Performance {
                 when,
                 length,
                 share * gain * (pitchIndex === 0 ? 1 : 0.7),
-                singer,
+                tone,
                 sung.get(singer) || "",
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),

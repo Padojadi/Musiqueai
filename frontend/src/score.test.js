@@ -31,6 +31,7 @@ import {
   pasteLyricLine,
   readLyric,
   lyricToSing,
+  lyricAt,
   setMeter,
   shiftEvent,
   shiftPitch,
@@ -424,6 +425,10 @@ test("les chanteurs lisent la syllabe écrite, et un tiret la prolonge", () => {
   event.lyric = "-";
   event.verses = ["Dans"];
   assert.equal(lyricToSing(score, event), "-");
+  const bare = makeEvent({ pitches: [{ step: "a", octave: 3 }] });
+  const written = makeEvent({ pitches: [{ step: "c", octave: 4 }], lyric: "Au" });
+  assert.equal(lyricAt(score, bare, [written]), "Au");
+  assert.equal(lyricAt(score, event, [written]), "-");
 });
 
 test("la copie la plus récente d'une partition l'emporte", () => {
