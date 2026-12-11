@@ -192,7 +192,7 @@ export const PARTS = [
   { id: "alto", group: "choir", label: "Alto", short: "Alt", clef: "treble", instrument: "alto", rank: 30 },
   { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "soprano", rank: 22 },
   { id: "tenor", group: "choir", label: "Tenor", short: "Ten", clef: "bass", instrument: "tenor", rank: 40 },
-  { id: "bass-voice", group: "choir", label: "Bass", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
+  { id: "bass-voice", group: "choir", label: "Basse", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
   { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "tenor", rank: 48 },
   { id: "solo", group: "solo", label: "Soliste", short: "Sol", clef: "treble", instrument: "solo", rank: 10 },
   { id: "flute", group: "orchestra", label: "Flûte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },

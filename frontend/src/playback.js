@@ -1,6 +1,6 @@
-import { buildTimeline, lyricToSing } from "./score.js";
+import { buildTimeline, lyricAt } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
-import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, vowelOf } from "./voice.js";
+import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -185,32 +185,37 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   if (!target || !Number.isFinite(when)) return;
   const master = ctx.createGain();
   master.connect(dest);
-  env(master, when, peak * 0.68, 0.04, 0.96, duration);
+  env(master, when, peak * 0.3, 0.04, 0.96, duration);
   const osc = ctx.createOscillator();
   osc.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
-  const glide = Math.min(0.09, Math.max(0.016, slurred ? singer.portamento : 0.026));
-  const from = audibleFrequency(ctx, fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** (-0.012)) || target;
-  osc.frequency.setValueAtTime(from, when);
-  osc.frequency.exponentialRampToValueAtTime(target, when + glide);
-  osc.detune.setValueAtTime(singer.spread || 0, when);
+  const near = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8;
+  const glide = slurred && near ? Math.min(0.05, Math.max(0.012, singer.portamento || 0.02)) : 0;
+  const from = glide ? (audibleFrequency(ctx, fromFreq) || target) : target;
+  const approach = (node) => {
+    node.frequency.setValueAtTime(from, when);
+    if (glide) node.frequency.exponentialRampToValueAtTime(target, when + glide);
+    node.detune.setValueAtTime(singer.spread || 0, when);
+  };
+  approach(osc);
   const bright = ctx.createOscillator();
   bright.setPeriodicWave(glottalWave(ctx, Math.min(11, (singer.tilt || 6) + 2.2), 0));
-  bright.frequency.setValueAtTime(from, when);
-  bright.frequency.exponentialRampToValueAtTime(target, when + glide);
-  bright.detune.setValueAtTime(singer.spread || 0, when);
-  const lfo = ctx.createOscillator();
-  const depth = ctx.createGain();
-  lfo.frequency.value = singer.rate;
-  depth.gain.setValueAtTime(0, when);
-  depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.7, Math.max(0.28, duration * 0.62)));
-  lfo.connect(depth);
-  depth.connect(osc.detune);
-  depth.connect(bright.detune);
+  approach(bright);
+  let lfo = null;
+  let depth = null;
+  if ((singer.cents || 0) > 0.4) {
+    lfo = ctx.createOscillator();
+    depth = ctx.createGain();
+    lfo.frequency.value = singer.rate || 5;
+    depth.gain.setValueAtTime(0, when);
+    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.7, Math.max(0.28, duration * 0.62)));
+    lfo.connect(depth);
+    depth.connect(osc.detune);
+    depth.connect(bright.detune);
+  }
   const fundamental = ctx.createOscillator();
   fundamental.type = "sine";
-  fundamental.frequency.setValueAtTime(from, when);
-  fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
-  depth.connect(fundamental.detune);
+  approach(fundamental);
+  if (depth) depth.connect(fundamental.detune);
   const fundamentalGain = ctx.createGain();
   setAt(fundamentalGain.gain, singer.sine ?? 0.34, when);
   fundamental.connect(fundamentalGain);
@@ -303,8 +308,10 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     setAt(noiseGain.gain, rough ? 0.03 : burst && !voice ? 0.12 : voice ? (singer.breath ?? 0.006) : 0.06, start);
   }
   const stop = when + duration + 0.12;
-  lfo.start(when);
-  lfo.stop(stop);
+  if (lfo) {
+    lfo.start(when);
+    lfo.stop(stop);
+  }
   osc.start(when);
   osc.stop(stop);
   bright.start(when);
@@ -411,9 +418,12 @@ function scheduleOrnament(ctx, dest, item, when, seconds, freq, peak, instrument
 // On ne fabrique plus ce fichier tout seul : la lecture part du flux direct.
 export const OFFLINE_LIMIT = 15;
 
-export function offlineSeconds(total) {
-  if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
-  return Math.min(OFFLINE_LIMIT, total + 0.5);
+export const EXPORT_LIMIT = 720;
+
+export function offlineSeconds(total, full = false) {
+  const limit = full ? EXPORT_LIMIT : OFFLINE_LIMIT;
+  if (!(total > 0) || !Number.isFinite(total) || total > limit) return 0;
+  return Math.min(limit, total + 0.5);
 }
 
 function stampOf(score) {
@@ -422,6 +432,9 @@ function stampOf(score) {
     score.tempo,
     score.playbackInstrument || "",
     (score.singers || []).join(","),
+    score.voicesOnly ? 1 : 0,
+    score.soloGender || "f",
+    Object.entries(score.singerMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
     score.keySignature || "",
     score.instrument || "",
     score.metronome ? 1 : 0,
@@ -757,7 +770,7 @@ export class Performance {
     };
   }
 
-  async renderToBuffer(score, token = "") {
+  async renderToBuffer(score, token = "", full = false) {
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     let timeline;
     try {
@@ -768,7 +781,7 @@ export class Performance {
     const unit = (60 / tempo) / 96;
     const total = timeline.total * unit;
     if (!(total > 0) || !Number.isFinite(total)) return null;
-    const seconds = offlineSeconds(total);
+    const seconds = offlineSeconds(total, full);
     if (!seconds) return null;
     const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
     const master = offline.createGain();
@@ -910,7 +923,12 @@ export class Performance {
         const instrument = playedInstrument(this.score, stave);
         const singers = activeSingers(this.score, stave, item.event);
         const share = peak / Math.sqrt(Math.max(1, singers.length));
-        const rawLyric = lyricToSing(this.score, item.event);
+        const others = [];
+        for (const other of plan) {
+          if (other === item || other.start !== item.start || other.event?.rest) continue;
+          others.push(other.event);
+        }
+        const rawLyric = lyricAt(this.score, item.event, others);
         const language = this.score.language || "fr";
         const sung = new Map();
         for (const singer of singers) {
@@ -934,6 +952,10 @@ export class Performance {
             const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
             const remembered = memory.get(key);
             const linked = remembered && start - remembered.end < 0.09;
+            const gain = singerGain(this.score, singer);
+            const tone = voiceProfile(this.score, singer);
+            memory.set(key, { freq: placePitch(freq, tone), end: start + length, slur: item.event.slur || item.event.tie });
+            if (gain <= 0.001) return;
             try {
               sing(
                 context,
@@ -941,8 +963,8 @@ export class Performance {
                 freq,
                 when,
                 length,
-                share * (pitchIndex === 0 ? 1 : 0.7),
-                singer,
+                share * gain * (pitchIndex === 0 ? 1 : 0.7),
+                tone,
                 sung.get(singer) || "",
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),
@@ -950,12 +972,11 @@ export class Performance {
               );
             } catch {
               try {
-                tone(context, this.master, freq, when, length, share, "voice");
+                tone(context, this.master, freq, when, length, share * gain, "voice");
               } catch {
                 /* une syllabe illisible ne coupe pas le reste du chant */
               }
             }
-            memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
           });
         });
       } catch {
@@ -1071,7 +1092,7 @@ export class Performance {
   }
 }
 
-function wavBytes(buffer) {
+export function wavBytes(buffer) {
   const channels = buffer.numberOfChannels;
   const rate = buffer.sampleRate;
   const length = buffer.length;

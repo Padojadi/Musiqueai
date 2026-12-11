@@ -3,7 +3,7 @@ import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
-import { Performance } from "./playback.js";
+import { Performance, wavBytes } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
 import {
@@ -75,6 +75,7 @@ import {
 const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
+let voiceExporting = false;
 let pinnedStatus = "";
 player.volume = 0.9;
 
@@ -88,7 +89,12 @@ const arrangerEl = document.querySelector("#arranger");
 const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const choirEl = document.querySelector("#choir");
+const voicesOnlyEl = document.querySelector("#voices-only");
+const voiceLevelsEl = document.querySelector("#voice-levels");
+const voiceMixEl = document.querySelector("#voice-mix");
+const voiceRowsEl = document.querySelector("#voice-rows");
 const languageEl = document.querySelector("#language");
+const soloGenderEl = document.querySelector("#solo-gender");
 const metronomeEl = document.querySelector("#metronome");
 const loopEl = document.querySelector("#loop");
 const volumeEl = document.querySelector("#volume");
@@ -178,6 +184,11 @@ document.addEventListener("click", (event) => {
   if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
   closeLyricStyle();
 });
+document.addEventListener("click", (event) => {
+  if (voiceMixEl.hidden) return;
+  if (voiceMixEl.contains(event.target) || voiceLevelsEl.contains(event.target)) return;
+  closeVoiceMix();
+});
 document.addEventListener("pointermove", onPointerMove);
 document.addEventListener("pointerup", onPointerUp);
 document.addEventListener("keydown", onKey);
@@ -217,12 +228,46 @@ choirEl.addEventListener("click", (event) => {
   paintSingers();
   remember();
 });
+voicesOnlyEl.addEventListener("click", () => {
+  if (!score || !allows("instruments")) return;
+  score.voicesOnly = !score.voicesOnly;
+  player.stop(false);
+  paintSingers();
+  remember();
+});
+voiceLevelsEl.addEventListener("click", () => {
+  if (!score || !allows("instruments")) return;
+  if (voiceMixEl.hidden) openVoiceMix();
+  else closeVoiceMix();
+});
+voiceMixEl.addEventListener("input", (event) => {
+  const input = event.target.closest("[data-voice-volume]");
+  if (!input || !score || !allows("instruments")) return;
+  score.singerMix = { ...(score.singerMix || {}), [input.dataset.voiceVolume]: Number(input.value) / 100 };
+  player.stop(false);
+  remember();
+});
+voiceMixEl.addEventListener("click", (event) => {
+  const one = event.target.closest("[data-export-voice]");
+  if (one) {
+    event.preventDefault();
+    exportVoices([one.dataset.exportVoice], false);
+    return;
+  }
+  if (event.target.closest("#export-voices")) exportVoices(null, true);
+});
 languageEl.addEventListener("change", () => {
   if (!score || !allows("instruments")) return;
   score.language = languageEl.value;
   if (!(score.singers || []).length) score.singers = ["melody"];
   player.stop(false);
   paintSingers();
+  remember();
+});
+soloGenderEl.addEventListener("change", () => {
+  if (!score || !allows("instruments")) return;
+  score.soloGender = soloGenderEl.value === "m" ? "m" : "f";
+  player.stop(false);
   remember();
 });
 fillLyricStyle();
@@ -336,6 +381,7 @@ songsEl.addEventListener("click", (event) => {
 window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
+  if (!voiceMixEl.hidden) placeVoiceMix();
 });
 
 startAccess().then((session) => { if (session) boot(); });
@@ -478,6 +524,7 @@ function syncForm() {
   const playback = score.playbackInstrument || "";
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
   if (languageEl.value !== score.language) languageEl.value = score.language;
+  if (soloGenderEl.value !== (score.soloGender === "m" ? "m" : "f")) soloGenderEl.value = score.soloGender === "m" ? "m" : "f";
   paintSingers();
   lyricEl.hidden = !score.showLyrics;
   paintLyricStyle();
@@ -1521,6 +1568,111 @@ function paintSingers() {
     const on = button.dataset.singer === "all" ? chosen.size === SINGER_ORDER.length : chosen.has(button.dataset.singer);
     button.setAttribute("aria-pressed", String(on));
   });
+  voicesOnlyEl.setAttribute("aria-pressed", String(Boolean(score?.voicesOnly)));
+  paintVoiceMix();
+}
+
+function ensureVoiceRows() {
+  if (voiceRowsEl.childElementCount) return;
+  for (const id of SINGER_ORDER) {
+    const row = document.createElement("div");
+    row.className = "voice-row";
+    const name = document.createElement("span");
+    name.textContent = SINGERS[id].label;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = "100";
+    input.step = "1";
+    input.dataset.voiceVolume = id;
+    input.setAttribute("aria-label", `Volume ${SINGERS[id].label}`);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.exportVoice = id;
+    button.textContent = "WAV";
+    button.title = `Enregistrer ${SINGERS[id].label}`;
+    row.append(name, input, button);
+    voiceRowsEl.append(row);
+  }
+}
+
+function paintVoiceMix() {
+  ensureVoiceRows();
+  const mix = score?.singerMix || {};
+  voiceRowsEl.querySelectorAll("[data-voice-volume]").forEach((input) => {
+    if (document.activeElement === input) return;
+    const value = Number(mix[input.dataset.voiceVolume]);
+    input.value = String(Math.round((Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1) * 100));
+  });
+}
+
+function openVoiceMix() {
+  if (!score || !allows("instruments")) return;
+  voiceMixEl.hidden = false;
+  voiceLevelsEl.setAttribute("aria-expanded", "true");
+  paintVoiceMix();
+  placeVoiceMix();
+}
+
+function closeVoiceMix() {
+  voiceMixEl.hidden = true;
+  voiceLevelsEl.setAttribute("aria-expanded", "false");
+}
+
+function placeVoiceMix() {
+  const rect = voiceLevelsEl.getBoundingClientRect();
+  const width = voiceMixEl.offsetWidth || 320;
+  const height = voiceMixEl.offsetHeight || 360;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  voiceMixEl.style.left = `${left}px`;
+  voiceMixEl.style.top = `${top}px`;
+}
+
+async function exportVoices(ids, mixed) {
+  if (!score || !allows("exporter")) return;
+  if (voiceExporting) return;
+  voiceExporting = true;
+  const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+  const chosen = ids || ((score.singers || []).length ? score.singers : ["melody"]);
+  statusEl.textContent = mixed ? "Enregistrement des voix…" : "Enregistrement de la voix…";
+  try {
+    if (mixed) {
+      const copy = cloneScore(score);
+      copy.voicesOnly = true;
+      copy.singers = chosen;
+      const buffer = await new Performance().renderToBuffer(copy, "", true);
+      if (!buffer) {
+        statusEl.textContent = "Ces voix ne chantent pas, ou le morceau dépasse douze minutes.";
+        return;
+      }
+      saveFile(wavBytes(buffer), "audio/wav", `${base}-voix.wav`);
+      statusEl.textContent = "Voix enregistrées.";
+      return;
+    }
+    let saved = 0;
+    for (const id of chosen) {
+      const copy = cloneScore(score);
+      copy.voicesOnly = true;
+      copy.singers = [id];
+      copy.singerMix = { [id]: 1 };
+      const buffer = await new Performance().renderToBuffer(copy, "", true);
+      if (!buffer) {
+        statusEl.textContent = `${SINGERS[id]?.label || id} ne chante pas dans ce morceau.`;
+        continue;
+      }
+      saveFile(wavBytes(buffer), "audio/wav", `${base}-${SINGERS[id]?.label || id}.wav`);
+      saved += 1;
+      statusEl.textContent = "Voix enregistrée.";
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    if (saved) statusEl.textContent = saved > 1 ? "Voix enregistrées." : "Voix enregistrée.";
+  } catch {
+    statusEl.textContent = "Enregistrement impossible.";
+  } finally {
+    voiceExporting = false;
+  }
 }
 
 function fillInstruments() {

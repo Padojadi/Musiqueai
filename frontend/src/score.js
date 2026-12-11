@@ -63,6 +63,18 @@ export function lyricToSing(score, event) {
   return "";
 }
 
+/** Syllabe chantée. Une portée sans texte prend la syllabe dite au même moment par une autre voix. */
+export function lyricAt(score, event, others = []) {
+  const own = lyricToSing(score, event);
+  if (String(own || "").trim() && !lyricHold(own)) return own;
+  if (lyricHold(own)) return own;
+  for (const other of others) {
+    const text = lyricToSing(score, other);
+    if (String(text || "").trim() && !lyricHold(text)) return text;
+  }
+  return "";
+}
+
 export function writeLyric(event, line, text) {
   const index = Math.max(1, Number(line) || 1) - 1;
   const value = text == null ? "" : String(text);
@@ -150,7 +162,7 @@ const VOICE_FACE = {
   soprano: { name: "Soprano", short: "Sop" },
   alto: { name: "Alto", short: "Alt" },
   tenor: { name: "Tenor", short: "Ten" },
-  "bass-voice": { name: "Bass", short: "Bas" },
+  "bass-voice": { name: "Basse", short: "Bas" },
 };
 
 const NUMBERED_VOICES = [
@@ -158,10 +170,10 @@ const NUMBERED_VOICES = [
   { name: "Soprano", short: "Sop", part: "soprano", instrument: "soprano", group: "choir" },
   { name: "Alto", short: "Alt", part: "alto", instrument: "alto", group: "choir" },
   { name: "Tenor", short: "Ten", part: "tenor", instrument: "tenor", group: "choir" },
-  { name: "Bass", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" },
+  { name: "Basse", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" },
 ];
 
-/** Remplace Lutrin1…5 et l'abréviation lutr par Soliste, Soprano, Alto, Tenor et Bass. */
+/** Remplace Lutrin1…5 et l'abréviation lutr par Soliste, Soprano, Alto, Tenor et Basse. */
 export function nameVoices(score) {
   if (!score?.staves) return score;
   for (const stave of score.staves) {

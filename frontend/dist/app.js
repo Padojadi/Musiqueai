@@ -1404,12 +1404,12 @@
   // src/voice.js
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1, 1.02, 1.04, 1.02], rate: 5.2, cents: 13, portamento: 0.045, spread: 0, tilt: 6.2, chest: 0.12, chestHz: 680, warmth: 0.8, presence: 0.8, sine: 0.32, body: 0.22, shine: 0.55, breath: 3e-3, warmHz: 980, rolloff: 4600, low: 55, high: 76 },
-    solo: { label: "Soliste", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 14, portamento: 0.042, spread: 0, tilt: 6.4, chest: 0.08, chestHz: 720, warmth: 0.4, presence: 1.1, sine: 0.3, body: 0.2, shine: 0.58, breath: 3e-3, warmHz: 1040, rolloff: 4800, low: 57, high: 77 },
-    soprano: { label: "Soprano", shift: [1.04, 1.07, 1.08, 1.05], rate: 5.1, cents: 12, portamento: 0.038, spread: -1, tilt: 5.6, chest: 0.04, chestHz: 900, warmth: 0.2, presence: 0.7, sine: 0.4, body: 0.16, shine: 0.48, breath: 2e-3, warmHz: 1100, rolloff: 5e3, low: 64, high: 78 },
-    alto: { label: "Alto", shift: [0.97, 0.99, 1.01, 1], rate: 5, cents: 12, portamento: 0.048, spread: 1, tilt: 5.8, chest: 0.22, chestHz: 520, warmth: 1.6, presence: 0.4, sine: 0.3, body: 0.26, shine: 0.46, breath: 3e-3, warmHz: 860, rolloff: 4e3, low: 58, high: 71 },
-    tenor: { label: "Tenor", shift: [0.96, 0.98, 1, 0.98], rate: 5.1, cents: 13, portamento: 0.05, spread: -1, tilt: 6.6, chest: 0.28, chestHz: 420, warmth: 1.5, presence: 0.35, sine: 0.26, body: 0.24, shine: 0.44, breath: 3e-3, warmHz: 920, rolloff: 3800, low: 48, high: 69 },
-    bass: { label: "Bass", shift: [0.9, 0.94, 0.97, 0.96], rate: 4.8, cents: 11, portamento: 0.055, spread: 1, tilt: 5.4, chest: 0.4, chestHz: 230, warmth: 2.2, presence: 0, sine: 0.28, body: 0.28, shine: 0.36, breath: 2e-3, warmHz: 720, rolloff: 3200, low: 38, high: 55 }
+    melody: { label: "M\xE9lodie", shift: [1.03, 1.06, 1.08, 1.05], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.1, chestHz: 680, warmth: 0.6, presence: 0.85, sine: 0.32, body: 0.22, shine: 0.52, breath: 2e-3, warmHz: 980, rolloff: 4500, low: 55, high: 79 },
+    solo: { label: "Soliste", shift: [1.04, 1.08, 1.1, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.4, chest: 0.06, chestHz: 740, warmth: 0.35, presence: 1, sine: 0.3, body: 0.18, shine: 0.56, breath: 2e-3, warmHz: 1080, rolloff: 4700, low: 52, high: 79 },
+    soprano: { label: "Soprano", shift: [1.1, 1.16, 1.18, 1.12], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.6, chest: 0.03, chestHz: 980, warmth: 0.15, presence: 1, sine: 0.38, body: 0.14, shine: 0.62, breath: 15e-4, warmHz: 1200, rolloff: 5400, low: 60, high: 81 },
+    alto: { label: "Alto", shift: [0.98, 1, 1.02, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.2, chestHz: 540, warmth: 1.4, presence: 0.45, sine: 0.3, body: 0.26, shine: 0.42, breath: 2e-3, warmHz: 860, rolloff: 4e3, low: 53, high: 74 },
+    tenor: { label: "Tenor", shift: [0.96, 0.99, 1.01, 0.99], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.26, chestHz: 400, warmth: 1.6, presence: 0.3, sine: 0.26, body: 0.26, shine: 0.38, breath: 2e-3, warmHz: 860, rolloff: 3600, low: 47, high: 72 },
+    bass: { label: "Basse", shift: [0.82, 0.86, 0.9, 0.86], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.4, chest: 0.55, chestHz: 210, warmth: 3.2, presence: 0, sine: 0.34, body: 0.36, shine: 0.24, breath: 15e-4, warmHz: 560, rolloff: 1800, low: 36, high: 57 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -1432,7 +1432,39 @@
       amount
     ]);
   }
+  var VOICE_MARKS = [
+    ["soprano", "soprano"],
+    ["sop", "soprano"],
+    ["alto", "alto"],
+    ["alt", "alto"],
+    ["tenor", "tenor"],
+    ["ten", "tenor"],
+    ["basse", "bass"],
+    ["bass", "bass"],
+    ["bas", "bass"],
+    ["soliste", "solo"],
+    ["solo", "solo"],
+    ["sol", "solo"],
+    ["melodie", "melody"],
+    ["melody", "melody"],
+    ["mel", "melody"]
+  ];
+  function foldMark(value) {
+    return String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/[^a-z].*$/, "");
+  }
+  function markedSinger(stave = {}) {
+    for (const raw of [stave.short, stave.name]) {
+      const source = foldMark(raw);
+      if (!source) continue;
+      for (const [prefix2, id] of VOICE_MARKS) {
+        if (source.startsWith(prefix2)) return id;
+      }
+    }
+    return null;
+  }
   function singerIdFor(stave = {}, voice = 1) {
+    const marked = markedSinger(stave);
+    if (marked) return marked;
     if (stave.part === "women") return voice === 2 ? "alto" : "soprano";
     if (stave.part === "men") return voice === 2 ? "bass" : "tenor";
     const byPart = {
@@ -1461,9 +1493,6 @@
     if (SINGERS[score2?.playbackInstrument]) return [score2.playbackInstrument];
     return [];
   }
-  function pitchedStaves(score2) {
-    return (score2?.staves || []).filter((stave) => stave.clef !== "percussion" && stave.instrument !== "percussion");
-  }
   function voiceCarrier(stave = {}) {
     return Boolean(singerIdFor(stave) || stave.instrument === "voice");
   }
@@ -1473,24 +1502,32 @@
       return value && !/^[-–—_]+$/.test(value);
     });
   }
+  function voiceProfile(score2, singerId) {
+    if (singerId !== "solo") return singerId;
+    return score2?.soloGender === "m" ? "tenor" : "soprano";
+  }
   function activeSingers(score2, stave = {}, event = {}) {
     if (stave.clef === "percussion" || stave.instrument === "percussion") return [];
-    const words = sungWords(event);
+    const own = singerIdFor(stave, event.voice || 1);
     const chosen = explicitSingers(score2);
     if (chosen.length) {
-      const carriers = pitchedStaves(score2).some(voiceCarrier);
-      if (!carriers || voiceCarrier(stave) || words) return chosen;
-      return [];
+      if (!own || !chosen.includes(own) || singerGain(score2, own) <= 1e-3) return [];
+      return [own];
     }
-    if (score2?.language && words) return [singerIdFor(stave, event.voice || 1) || "melody"];
+    if (score2?.language && sungWords(event)) return [own || "melody"];
     const playback = score2?.playbackInstrument || "";
     if (playback && !SINGERS[playback]) return [];
-    const natural = singerIdFor(stave, event.voice || 1);
-    if (natural) return [natural];
-    if (words) return ["melody"];
+    if (own) return [own];
+    if (sungWords(event)) return ["melody"];
     return [];
   }
+  function singerGain(score2, singerId) {
+    const value = Number(score2?.singerMix?.[singerId]);
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(1, Math.max(0, value));
+  }
   function playedInstrument(score2, stave = {}) {
+    if (score2?.voicesOnly || explicitSingers(score2).length) return null;
     if (stave.clef === "percussion" || stave.instrument === "percussion") return "percussion";
     const playback = score2?.playbackInstrument || "";
     if (playback && !SINGERS[playback]) return playback;
@@ -1713,7 +1750,7 @@
     { id: "alto", group: "choir", label: "Alto", short: "Alt", clef: "treble", instrument: "alto", rank: 30 },
     { id: "women", group: "choir", label: "Voix de femmes", short: "Femmes", clef: "treble", instrument: "soprano", rank: 22 },
     { id: "tenor", group: "choir", label: "Tenor", short: "Ten", clef: "bass", instrument: "tenor", rank: 40 },
-    { id: "bass-voice", group: "choir", label: "Bass", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
+    { id: "bass-voice", group: "choir", label: "Basse", short: "Bas", clef: "bass", instrument: "bass", rank: 50 },
     { id: "men", group: "choir", label: "Voix d'hommes", short: "Hommes", clef: "bass", instrument: "tenor", rank: 48 },
     { id: "solo", group: "solo", label: "Soliste", short: "Sol", clef: "treble", instrument: "solo", rank: 10 },
     { id: "flute", group: "orchestra", label: "Fl\xFBte", short: "Fl", clef: "treble", instrument: "flute", rank: 60 },
@@ -1877,6 +1914,16 @@
     }
     return "";
   }
+  function lyricAt(score2, event, others = []) {
+    const own = lyricToSing(score2, event);
+    if (String(own || "").trim() && !lyricHold(own)) return own;
+    if (lyricHold(own)) return own;
+    for (const other of others) {
+      const text2 = lyricToSing(score2, other);
+      if (String(text2 || "").trim() && !lyricHold(text2)) return text2;
+    }
+    return "";
+  }
   function writeLyric(event, line, text2) {
     const index = Math.max(1, Number(line) || 1) - 1;
     const value = text2 == null ? "" : String(text2);
@@ -1942,14 +1989,14 @@
     soprano: { name: "Soprano", short: "Sop" },
     alto: { name: "Alto", short: "Alt" },
     tenor: { name: "Tenor", short: "Ten" },
-    "bass-voice": { name: "Bass", short: "Bas" }
+    "bass-voice": { name: "Basse", short: "Bas" }
   };
   var NUMBERED_VOICES = [
     { name: "Soliste", short: "Sol", part: "solo", instrument: "solo", group: "solo" },
     { name: "Soprano", short: "Sop", part: "soprano", instrument: "soprano", group: "choir" },
     { name: "Alto", short: "Alt", part: "alto", instrument: "alto", group: "choir" },
     { name: "Tenor", short: "Ten", part: "tenor", instrument: "tenor", group: "choir" },
-    { name: "Bass", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" }
+    { name: "Basse", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" }
   ];
   function nameVoices(score2) {
     if (!score2?.staves) return score2;
@@ -4827,32 +4874,37 @@ ${xml}
     if (!target || !Number.isFinite(when)) return;
     const master = ctx.createGain();
     master.connect(dest);
-    env(master, when, peak * 0.68, 0.04, 0.96, duration);
+    env(master, when, peak * 0.3, 0.04, 0.96, duration);
     const osc = ctx.createOscillator();
     osc.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
-    const glide = Math.min(0.09, Math.max(0.016, slurred ? singer.portamento : 0.026));
-    const from = audibleFrequency(ctx, fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8 ? fromFreq : target * 2 ** -0.012) || target;
-    osc.frequency.setValueAtTime(from, when);
-    osc.frequency.exponentialRampToValueAtTime(target, when + glide);
-    osc.detune.setValueAtTime(singer.spread || 0, when);
+    const near = fromFreq > 50 && Math.abs(Math.log2(fromFreq / target)) < 0.8;
+    const glide = slurred && near ? Math.min(0.05, Math.max(0.012, singer.portamento || 0.02)) : 0;
+    const from = glide ? audibleFrequency(ctx, fromFreq) || target : target;
+    const approach = (node) => {
+      node.frequency.setValueAtTime(from, when);
+      if (glide) node.frequency.exponentialRampToValueAtTime(target, when + glide);
+      node.detune.setValueAtTime(singer.spread || 0, when);
+    };
+    approach(osc);
     const bright = ctx.createOscillator();
     bright.setPeriodicWave(glottalWave(ctx, Math.min(11, (singer.tilt || 6) + 2.2), 0));
-    bright.frequency.setValueAtTime(from, when);
-    bright.frequency.exponentialRampToValueAtTime(target, when + glide);
-    bright.detune.setValueAtTime(singer.spread || 0, when);
-    const lfo = ctx.createOscillator();
-    const depth = ctx.createGain();
-    lfo.frequency.value = singer.rate;
-    depth.gain.setValueAtTime(0, when);
-    depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.7, Math.max(0.28, duration * 0.62)));
-    lfo.connect(depth);
-    depth.connect(osc.detune);
-    depth.connect(bright.detune);
+    approach(bright);
+    let lfo = null;
+    let depth = null;
+    if ((singer.cents || 0) > 0.4) {
+      lfo = ctx.createOscillator();
+      depth = ctx.createGain();
+      lfo.frequency.value = singer.rate || 5;
+      depth.gain.setValueAtTime(0, when);
+      depth.gain.linearRampToValueAtTime(singer.cents, when + Math.min(0.7, Math.max(0.28, duration * 0.62)));
+      lfo.connect(depth);
+      depth.connect(osc.detune);
+      depth.connect(bright.detune);
+    }
     const fundamental = ctx.createOscillator();
     fundamental.type = "sine";
-    fundamental.frequency.setValueAtTime(from, when);
-    fundamental.frequency.exponentialRampToValueAtTime(target, when + glide);
-    depth.connect(fundamental.detune);
+    approach(fundamental);
+    if (depth) depth.connect(fundamental.detune);
     const fundamentalGain = ctx.createGain();
     setAt(fundamentalGain.gain, singer.sine ?? 0.34, when);
     fundamental.connect(fundamentalGain);
@@ -4945,8 +4997,10 @@ ${xml}
       setAt(noiseGain.gain, rough ? 0.03 : burst && !voice ? 0.12 : voice ? singer.breath ?? 6e-3 : 0.06, start);
     }
     const stop = when + duration + 0.12;
-    lfo.start(when);
-    lfo.stop(stop);
+    if (lfo) {
+      lfo.start(when);
+      lfo.stop(stop);
+    }
     osc.start(when);
     osc.stop(stop);
     bright.start(when);
@@ -5044,9 +5098,11 @@ ${xml}
     tone(ctx, dest, freq, when + 0.18, Math.max(0.05, seconds - 0.18), peak, instrument);
   }
   var OFFLINE_LIMIT = 15;
-  function offlineSeconds(total) {
-    if (!(total > 0) || !Number.isFinite(total) || total > OFFLINE_LIMIT) return 0;
-    return Math.min(OFFLINE_LIMIT, total + 0.5);
+  var EXPORT_LIMIT = 720;
+  function offlineSeconds(total, full = false) {
+    const limit = full ? EXPORT_LIMIT : OFFLINE_LIMIT;
+    if (!(total > 0) || !Number.isFinite(total) || total > limit) return 0;
+    return Math.min(limit, total + 0.5);
   }
   function stampOf(score2) {
     if (!score2) return "";
@@ -5054,6 +5110,9 @@ ${xml}
       score2.tempo,
       score2.playbackInstrument || "",
       (score2.singers || []).join(","),
+      score2.voicesOnly ? 1 : 0,
+      score2.soloGender || "f",
+      Object.entries(score2.singerMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
       score2.keySignature || "",
       score2.instrument || "",
       score2.metronome ? 1 : 0
@@ -5373,7 +5432,7 @@ ${xml}
         phraseMemory: this.phraseMemory
       };
     }
-    async renderToBuffer(score2, token = "") {
+    async renderToBuffer(score2, token = "", full = false) {
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       let timeline;
       try {
@@ -5384,7 +5443,7 @@ ${xml}
       const unit = 60 / tempo / 96;
       const total = timeline.total * unit;
       if (!(total > 0) || !Number.isFinite(total)) return null;
-      const seconds = offlineSeconds(total);
+      const seconds = offlineSeconds(total, full);
       if (!seconds) return null;
       const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
       const master = offline.createGain();
@@ -5522,7 +5581,12 @@ ${xml}
           const instrument = playedInstrument(this.score, stave);
           const singers = activeSingers(this.score, stave, item.event);
           const share = peak / Math.sqrt(Math.max(1, singers.length));
-          const rawLyric = lyricToSing(this.score, item.event);
+          const others = [];
+          for (const other of plan) {
+            if (other === item || other.start !== item.start || other.event?.rest) continue;
+            others.push(other.event);
+          }
+          const rawLyric = lyricAt(this.score, item.event, others);
           const language = this.score.language || "fr";
           const sung = /* @__PURE__ */ new Map();
           for (const singer of singers) {
@@ -5546,6 +5610,10 @@ ${xml}
               const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
               const remembered = memory.get(key);
               const linked = remembered && start - remembered.end < 0.09;
+              const gain = singerGain(this.score, singer);
+              const tone2 = voiceProfile(this.score, singer);
+              memory.set(key, { freq: placePitch(freq, tone2), end: start + length, slur: item.event.slur || item.event.tie });
+              if (gain <= 1e-3) return;
               try {
                 sing(
                   context,
@@ -5553,8 +5621,8 @@ ${xml}
                   freq,
                   when,
                   length,
-                  share * (pitchIndex === 0 ? 1 : 0.7),
-                  singer,
+                  share * gain * (pitchIndex === 0 ? 1 : 0.7),
+                  tone2,
                   sung.get(singer) || "",
                   linked ? remembered.freq : 0,
                   Boolean(linked && remembered.slur),
@@ -5562,11 +5630,10 @@ ${xml}
                 );
               } catch {
                 try {
-                  tone(context, this.master, freq, when, length, share, "voice");
+                  tone2(context, this.master, freq, when, length, share * gain, "voice");
                 } catch {
                 }
               }
-              memory.set(key, { freq: placePitch(freq, singer), end: start + length, slur: item.event.slur || item.event.tie });
             });
           });
         } catch {
@@ -35410,6 +35477,7 @@ ${xml}
   var LIBRARY = "lutrin.library.v1";
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
+  var voiceExporting = false;
   var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
@@ -35422,7 +35490,12 @@ ${xml}
   var tempoEl = document.querySelector("#tempo");
   var instrumentEl = document.querySelector("#instrument");
   var choirEl = document.querySelector("#choir");
+  var voicesOnlyEl = document.querySelector("#voices-only");
+  var voiceLevelsEl = document.querySelector("#voice-levels");
+  var voiceMixEl = document.querySelector("#voice-mix");
+  var voiceRowsEl = document.querySelector("#voice-rows");
   var languageEl = document.querySelector("#language");
+  var soloGenderEl = document.querySelector("#solo-gender");
   var metronomeEl = document.querySelector("#metronome");
   var loopEl = document.querySelector("#loop");
   var volumeEl = document.querySelector("#volume");
@@ -35508,6 +35581,11 @@ ${xml}
     if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
     closeLyricStyle();
   });
+  document.addEventListener("click", (event) => {
+    if (voiceMixEl.hidden) return;
+    if (voiceMixEl.contains(event.target) || voiceLevelsEl.contains(event.target)) return;
+    closeVoiceMix();
+  });
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
   document.addEventListener("keydown", onKey);
@@ -35559,12 +35637,46 @@ ${xml}
     paintSingers();
     remember();
   });
+  voicesOnlyEl.addEventListener("click", () => {
+    if (!score || !allows("instruments")) return;
+    score.voicesOnly = !score.voicesOnly;
+    player.stop(false);
+    paintSingers();
+    remember();
+  });
+  voiceLevelsEl.addEventListener("click", () => {
+    if (!score || !allows("instruments")) return;
+    if (voiceMixEl.hidden) openVoiceMix();
+    else closeVoiceMix();
+  });
+  voiceMixEl.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-voice-volume]");
+    if (!input || !score || !allows("instruments")) return;
+    score.singerMix = { ...score.singerMix || {}, [input.dataset.voiceVolume]: Number(input.value) / 100 };
+    player.stop(false);
+    remember();
+  });
+  voiceMixEl.addEventListener("click", (event) => {
+    const one = event.target.closest("[data-export-voice]");
+    if (one) {
+      event.preventDefault();
+      exportVoices([one.dataset.exportVoice], false);
+      return;
+    }
+    if (event.target.closest("#export-voices")) exportVoices(null, true);
+  });
   languageEl.addEventListener("change", () => {
     if (!score || !allows("instruments")) return;
     score.language = languageEl.value;
     if (!(score.singers || []).length) score.singers = ["melody"];
     player.stop(false);
     paintSingers();
+    remember();
+  });
+  soloGenderEl.addEventListener("change", () => {
+    if (!score || !allows("instruments")) return;
+    score.soloGender = soloGenderEl.value === "m" ? "m" : "f";
+    player.stop(false);
     remember();
   });
   fillLyricStyle();
@@ -35696,6 +35808,7 @@ ${xml}
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
+    if (!voiceMixEl.hidden) placeVoiceMix();
   });
   startAccess().then((session) => {
     if (session) boot();
@@ -35828,6 +35941,7 @@ ${xml}
     const playback = score.playbackInstrument || "";
     instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
     if (languageEl.value !== score.language) languageEl.value = score.language;
+    if (soloGenderEl.value !== (score.soloGender === "m" ? "m" : "f")) soloGenderEl.value = score.soloGender === "m" ? "m" : "f";
     paintSingers();
     lyricEl.hidden = !score.showLyrics;
     paintLyricStyle();
@@ -36926,6 +37040,105 @@ ${xml}
       const on = button.dataset.singer === "all" ? chosen.size === SINGER_ORDER.length : chosen.has(button.dataset.singer);
       button.setAttribute("aria-pressed", String(on));
     });
+    voicesOnlyEl.setAttribute("aria-pressed", String(Boolean(score?.voicesOnly)));
+    paintVoiceMix();
+  }
+  function ensureVoiceRows() {
+    if (voiceRowsEl.childElementCount) return;
+    for (const id of SINGER_ORDER) {
+      const row = document.createElement("div");
+      row.className = "voice-row";
+      const name = document.createElement("span");
+      name.textContent = SINGERS[id].label;
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = "0";
+      input.max = "100";
+      input.step = "1";
+      input.dataset.voiceVolume = id;
+      input.setAttribute("aria-label", `Volume ${SINGERS[id].label}`);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.exportVoice = id;
+      button.textContent = "WAV";
+      button.title = `Enregistrer ${SINGERS[id].label}`;
+      row.append(name, input, button);
+      voiceRowsEl.append(row);
+    }
+  }
+  function paintVoiceMix() {
+    ensureVoiceRows();
+    const mix = score?.singerMix || {};
+    voiceRowsEl.querySelectorAll("[data-voice-volume]").forEach((input) => {
+      if (document.activeElement === input) return;
+      const value = Number(mix[input.dataset.voiceVolume]);
+      input.value = String(Math.round((Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1) * 100));
+    });
+  }
+  function openVoiceMix() {
+    if (!score || !allows("instruments")) return;
+    voiceMixEl.hidden = false;
+    voiceLevelsEl.setAttribute("aria-expanded", "true");
+    paintVoiceMix();
+    placeVoiceMix();
+  }
+  function closeVoiceMix() {
+    voiceMixEl.hidden = true;
+    voiceLevelsEl.setAttribute("aria-expanded", "false");
+  }
+  function placeVoiceMix() {
+    const rect = voiceLevelsEl.getBoundingClientRect();
+    const width = voiceMixEl.offsetWidth || 320;
+    const height = voiceMixEl.offsetHeight || 360;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    voiceMixEl.style.left = `${left}px`;
+    voiceMixEl.style.top = `${top}px`;
+  }
+  async function exportVoices(ids, mixed) {
+    if (!score || !allows("exporter")) return;
+    if (voiceExporting) return;
+    voiceExporting = true;
+    const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+    const chosen = ids || ((score.singers || []).length ? score.singers : ["melody"]);
+    statusEl.textContent = mixed ? "Enregistrement des voix\u2026" : "Enregistrement de la voix\u2026";
+    try {
+      if (mixed) {
+        const copy = cloneScore(score);
+        copy.voicesOnly = true;
+        copy.singers = chosen;
+        const buffer = await new Performance().renderToBuffer(copy, "", true);
+        if (!buffer) {
+          statusEl.textContent = "Ces voix ne chantent pas, ou le morceau d\xE9passe douze minutes.";
+          return;
+        }
+        saveFile(wavBytes(buffer), "audio/wav", `${base}-voix.wav`);
+        statusEl.textContent = "Voix enregistr\xE9es.";
+        return;
+      }
+      let saved = 0;
+      for (const id of chosen) {
+        const copy = cloneScore(score);
+        copy.voicesOnly = true;
+        copy.singers = [id];
+        copy.singerMix = { [id]: 1 };
+        const buffer = await new Performance().renderToBuffer(copy, "", true);
+        if (!buffer) {
+          statusEl.textContent = `${SINGERS[id]?.label || id} ne chante pas dans ce morceau.`;
+          continue;
+        }
+        saveFile(wavBytes(buffer), "audio/wav", `${base}-${SINGERS[id]?.label || id}.wav`);
+        saved += 1;
+        statusEl.textContent = "Voix enregistr\xE9e.";
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+      if (saved) statusEl.textContent = saved > 1 ? "Voix enregistr\xE9es." : "Voix enregistr\xE9e.";
+    } catch {
+      statusEl.textContent = "Enregistrement impossible.";
+    } finally {
+      voiceExporting = false;
+    }
   }
   function fillInstruments() {
     instrumentEl.replaceChildren();

@@ -226,6 +226,15 @@ dialog li span { flex: 1 1 160px; }
   border-radius: 999px;
   font-size: 13px;
 }
+.voice-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.voice-row span { width: 5.4rem; }
+.voice-row button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+}
 .lyric-style {
   position: fixed;
   z-index: 24;

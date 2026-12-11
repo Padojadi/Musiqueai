@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LANGUAGES } from "./languages.js";
-import { activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerIdFor, SINGERS, vowelOf } from "./voice.js";
+import { activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, singerIdFor, SINGERS, voiceProfile, vowelOf } from "./voice.js";
 
 test("le menu propose les langues, une seule fois chacune", () => {
   const ids = LANGUAGES.map((item) => item.id);
@@ -71,22 +71,73 @@ test("la langue choisie change la prononciation et fait chanter le texte", () =>
   assert.match(marks("szkoła", "pl"), /sh/);
   const piano = { id: "p", clef: "treble", instrument: "piano" };
   assert.deepEqual(activeSingers({ staves: [piano], language: "fr", playbackInstrument: "organ" }, piano, { lyric: "la" }), ["melody"]);
-  assert.deepEqual(activeSingers({ staves: [piano], language: "wo", singers: ["soprano", "bass"] }, piano, { lyric: "la" }), ["soprano", "bass"]);
+  assert.deepEqual(activeSingers({ staves: [piano], language: "wo", singers: ["soprano", "bass"] }, piano, { lyric: "la" }), []);
+  assert.equal(playedInstrument({ staves: [piano], singers: ["soprano"], playbackInstrument: "organ" }, piano), null);
 });
 
-test("chaque chanteur a une voix douce, centrée, sans vibrato large", () => {
+test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () => {
   for (const singer of Object.values(SINGERS)) {
-    assert.ok(singer.cents >= 10 && singer.cents <= 16);
-    assert.ok(singer.rate >= 4.6 && singer.rate <= 5.6);
+    assert.equal(singer.cents, 0);
+    assert.equal(singer.spread, 0);
+    assert.ok(singer.portamento > 0 && singer.portamento <= 0.03);
     assert.ok(singer.tilt >= 5 && singer.tilt <= 8);
-    assert.ok((singer.shine ?? 0) >= 0.3);
-    assert.ok((singer.rolloff ?? 5000) >= 2600);
-    assert.ok((singer.shift[0] || 1) >= 0.85);
-    assert.ok(Math.abs(singer.spread) <= 3);
+    assert.ok((singer.shine ?? 0) >= 0.2);
+    assert.ok((singer.rolloff ?? 5000) >= 1600);
+    assert.ok((singer.shift[0] || 1) >= 0.78);
     const formants = formantsOf("a", singer);
     assert.equal(formants.length, 4);
     assert.ok(formants[0][0] > 400 && formants[0][0] < 1200);
   }
+  assert.ok(SINGERS.soprano.low <= 74 && SINGERS.soprano.high >= 75);
+  assert.ok(SINGERS.alto.low <= 67 && SINGERS.alto.high >= 67);
+  assert.ok(SINGERS.tenor.low <= 58 && SINGERS.tenor.high >= 70);
+  assert.ok(SINGERS.bass.low <= 41 && SINGERS.bass.high >= 41);
+  assert.ok(SINGERS.solo.low <= 67 && SINGERS.solo.high >= 70);
+  assert.ok(SINGERS.soprano.rolloff > SINGERS.solo.rolloff);
+  assert.ok(SINGERS.solo.rolloff > SINGERS.alto.rolloff);
+  assert.ok(SINGERS.alto.rolloff > SINGERS.tenor.rolloff);
+  assert.ok(SINGERS.tenor.rolloff > SINGERS.bass.rolloff);
+  assert.equal(SINGERS.bass.label, "Basse");
+});
+
+test("les voix seules coupent les instruments et chaque chanteur a son volume", () => {
+  const piano = { id: "p", clef: "treble", instrument: "piano" };
+  assert.equal(playedInstrument({ voicesOnly: true, staves: [piano] }, piano), null);
+  assert.equal(playedInstrument({ voicesOnly: true, staves: [{ id: "d", clef: "percussion", instrument: "percussion" }] }, { clef: "percussion", instrument: "percussion" }), null);
+  assert.equal(playedInstrument({ staves: [piano], singers: ["soprano"], playbackInstrument: "piano" }, piano), null);
+  assert.equal(playedInstrument({ staves: [piano] }, piano), "piano");
+  assert.equal(singerGain({}, "soprano"), 1);
+  assert.equal(singerGain({ singerMix: { soprano: 0.4 } }, "soprano"), 0.4);
+  assert.equal(singerGain({ singerMix: { soprano: 4 } }, "soprano"), 1);
+  assert.equal(singerGain({ singerMix: { bass: -1 } }, "bass"), 0);
+});
+
+test("chaque voix choisie chante seulement la portée de son préfixe", () => {
+  const soprano = { id: "so", short: "Sop", name: "Soprano", part: "soprano", clef: "treble" };
+  const alto = { id: "al", short: "Alt", name: "Alto", part: "alto", clef: "treble" };
+  const tenor = { id: "te", short: "Ten", name: "Tenor", part: "tenor", clef: "bass" };
+  const bass = { id: "ba", short: "Bas", name: "Basse", part: "bass-voice", clef: "bass" };
+  const solo = { id: "sl", short: "Sol", name: "Soliste", part: "solo", clef: "treble" };
+  const piano = { id: "p", short: "Pno", name: "Piano", part: "piano", instrument: "piano", clef: "treble" };
+  const score = { staves: [solo, soprano, alto, tenor, bass, piano], singers: ["soprano", "alto", "tenor", "bass", "solo"] };
+  assert.deepEqual(activeSingers(score, soprano, { lyric: "Sei" }), ["soprano"]);
+  assert.deepEqual(activeSingers(score, alto, { lyric: "Sei" }), ["alto"]);
+  assert.deepEqual(activeSingers(score, tenor, {}), ["tenor"]);
+  assert.deepEqual(activeSingers(score, bass, {}), ["bass"]);
+  assert.deepEqual(activeSingers(score, solo, { lyric: "Sei" }), ["solo"]);
+  assert.deepEqual(activeSingers(score, piano, { lyric: "Sei" }), []);
+  assert.deepEqual(activeSingers({ ...score, singers: ["soprano"] }, alto, { lyric: "Sei" }), []);
+  assert.deepEqual(activeSingers({ ...score, singers: ["soprano", "alto"], singerMix: { alto: 0 } }, alto, {}), []);
+  assert.deepEqual(activeSingers({ ...score, singers: ["soprano", "alto"], singerMix: { alto: 0 } }, soprano, { lyric: "Sei" }), ["soprano"]);
+  assert.equal(playedInstrument(score, piano), null);
+  assert.equal(singerIdFor({ short: "Sop" }), "soprano");
+  assert.equal(singerIdFor({ short: "Alt" }), "alto");
+  assert.equal(singerIdFor({ short: "Ten" }), "tenor");
+  assert.equal(singerIdFor({ short: "Bas" }), "bass");
+  assert.equal(singerIdFor({ short: "Sol" }), "solo");
+  assert.equal(voiceProfile({ soloGender: "f" }, "solo"), "soprano");
+  assert.equal(voiceProfile({ soloGender: "m" }, "solo"), "tenor");
+  assert.equal(voiceProfile({}, "alto"), "alto");
 });
 
 test("plusieurs chanteurs peuvent chanter la même mélodie", () => {
@@ -94,7 +145,8 @@ test("plusieurs chanteurs peuvent chanter la même mélodie", () => {
   const piano = { id: "p", clef: "treble", instrument: "piano", part: "piano" };
   assert.deepEqual(activeSingers({ staves: [melody] }, melody, {}), ["melody"]);
   assert.equal(playedInstrument({ staves: [melody] }, melody), null);
-  assert.deepEqual(activeSingers({ staves: [melody], singers: ["soprano", "bass"] }, melody, {}), ["soprano", "bass"]);
+  assert.deepEqual(activeSingers({ staves: [melody], singers: ["melody"] }, melody, {}), ["melody"]);
+  assert.deepEqual(activeSingers({ staves: [melody], singers: ["soprano", "bass"] }, melody, {}), []);
   assert.deepEqual(activeSingers({ staves: [piano, melody], singers: ["soprano", "alto", "tenor", "bass"] }, piano, {}), []);
   assert.equal(playedInstrument({ staves: [piano] }, piano), "piano");
   assert.ok(placePitch(880, "bass") < 400);
