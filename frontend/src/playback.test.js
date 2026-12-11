@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OFFLINE_LIMIT, offlineSeconds, phonePlan } from "./playback.js";
+import { EXPORT_LIMIT, OFFLINE_LIMIT, offlineSeconds, phonePlan } from "./playback.js";
 import { addMeasure, buildTimeline, createScore } from "./score.js";
 import { pronounce } from "./voice.js";
 
@@ -15,6 +15,9 @@ test("un chant n'est plus rendu hors ligne au rafraîchissement", () => {
   const total = buildTimeline(score).total * ((60 / score.tempo) / 96);
   assert.ok(total > 60);
   assert.equal(offlineSeconds(total), 0);
+  assert.equal(offlineSeconds(180, true), 180.5);
+  assert.equal(offlineSeconds(EXPORT_LIMIT, true), EXPORT_LIMIT);
+  assert.equal(offlineSeconds(EXPORT_LIMIT + 1, true), 0);
 });
 
 test("les syllabes sont dites dans l'ordre du texte", () => {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=61">
+  <link rel="stylesheet" href="styles.css?v=62">
 </head>
 <body>
   <header class="bar">
@@ -39,7 +39,9 @@
       <button type="button" data-singer="soprano">Soprano</button>
       <button type="button" data-singer="alto">Alto</button>
       <button type="button" data-singer="tenor">Tenor</button>
-      <button type="button" data-singer="bass">Bass</button>
+      <button type="button" data-singer="bass">Basse</button>
+      <button type="button" id="voices-only" title="Chanter sans les instruments">Voix seules</button>
+      <button type="button" id="voice-levels" aria-expanded="false" aria-controls="voice-mix" title="Volume et enregistrement de chaque voix">Volumes</button>
       <select id="language" aria-label="Langue chantée" title="Langue chantée"></select>
     </div>
     <button type="button" id="metronome" data-module="ecouter" title="Métronome">♩=</button>
@@ -144,6 +146,14 @@
     <h2 id="notice-title"></h2>
     <ul id="notice-list"></ul>
   </aside>
+  <div id="voice-mix" class="lyric-style" hidden>
+    <p class="lyric-style-title">Chaque voix</p>
+    <p>Le volume de chaque chanteur, puis l'enregistrement de sa voix seule.</p>
+    <div id="voice-rows"></div>
+    <div class="lyric-toggles">
+      <button type="button" id="export-voices">Toutes les voix</button>
+    </div>
+  </div>
   <div id="lyric-style" class="lyric-style" hidden>
     <p class="lyric-style-title">Police des paroles</p>
     <label>Police <select id="lyric-family" aria-label="Police des paroles"></select></label>
@@ -207,6 +217,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=61"></script>
+  <script src="dist/app.js?v=62"></script>
 </body>
 </html>

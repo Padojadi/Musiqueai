@@ -5,12 +5,12 @@ export { pronounce, vowelOf } from "./pronounce.js";
 export const SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
 
 export const SINGERS = {
-  melody: { label: "Mélodie", shift: [1, 1.02, 1.04, 1.02], rate: 5.2, cents: 13, portamento: 0.045, spread: 0, tilt: 6.2, chest: 0.12, chestHz: 680, warmth: 0.8, presence: 0.8, sine: 0.32, body: 0.22, shine: 0.55, breath: 0.003, warmHz: 980, rolloff: 4600, low: 55, high: 76 },
-  solo: { label: "Soliste", shift: [1.01, 1.03, 1.05, 1.03], rate: 5.2, cents: 14, portamento: 0.042, spread: 0, tilt: 6.4, chest: 0.08, chestHz: 720, warmth: 0.4, presence: 1.1, sine: 0.3, body: 0.2, shine: 0.58, breath: 0.003, warmHz: 1040, rolloff: 4800, low: 57, high: 77 },
-  soprano: { label: "Soprano", shift: [1.04, 1.07, 1.08, 1.05], rate: 5.1, cents: 12, portamento: 0.038, spread: -1, tilt: 5.6, chest: 0.04, chestHz: 900, warmth: 0.2, presence: 0.7, sine: 0.4, body: 0.16, shine: 0.48, breath: 0.002, warmHz: 1100, rolloff: 5000, low: 64, high: 78 },
-  alto: { label: "Alto", shift: [0.97, 0.99, 1.01, 1], rate: 5, cents: 12, portamento: 0.048, spread: 1, tilt: 5.8, chest: 0.22, chestHz: 520, warmth: 1.6, presence: 0.4, sine: 0.3, body: 0.26, shine: 0.46, breath: 0.003, warmHz: 860, rolloff: 4000, low: 58, high: 71 },
-  tenor: { label: "Tenor", shift: [0.96, 0.98, 1, 0.98], rate: 5.1, cents: 13, portamento: 0.05, spread: -1, tilt: 6.6, chest: 0.28, chestHz: 420, warmth: 1.5, presence: 0.35, sine: 0.26, body: 0.24, shine: 0.44, breath: 0.003, warmHz: 920, rolloff: 3800, low: 48, high: 69 },
-  bass: { label: "Bass", shift: [0.9, 0.94, 0.97, 0.96], rate: 4.8, cents: 11, portamento: 0.055, spread: 1, tilt: 5.4, chest: 0.4, chestHz: 230, warmth: 2.2, presence: 0, sine: 0.28, body: 0.28, shine: 0.36, breath: 0.002, warmHz: 720, rolloff: 3200, low: 38, high: 55 },
+  melody: { label: "Mélodie", shift: [1.03, 1.06, 1.08, 1.05], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.1, chestHz: 680, warmth: 0.6, presence: 0.85, sine: 0.32, body: 0.22, shine: 0.52, breath: 0.002, warmHz: 980, rolloff: 4500, low: 55, high: 79 },
+  solo: { label: "Soliste", shift: [1.04, 1.08, 1.1, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.4, chest: 0.06, chestHz: 740, warmth: 0.35, presence: 1, sine: 0.3, body: 0.18, shine: 0.56, breath: 0.002, warmHz: 1080, rolloff: 4700, low: 52, high: 79 },
+  soprano: { label: "Soprano", shift: [1.1, 1.16, 1.18, 1.12], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.6, chest: 0.03, chestHz: 980, warmth: 0.15, presence: 1, sine: 0.38, body: 0.14, shine: 0.62, breath: 0.0015, warmHz: 1200, rolloff: 5400, low: 60, high: 81 },
+  alto: { label: "Alto", shift: [0.98, 1, 1.02, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.2, chestHz: 540, warmth: 1.4, presence: 0.45, sine: 0.3, body: 0.26, shine: 0.42, breath: 0.002, warmHz: 860, rolloff: 4000, low: 53, high: 74 },
+  tenor: { label: "Tenor", shift: [0.96, 0.99, 1.01, 0.99], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.26, chestHz: 400, warmth: 1.6, presence: 0.3, sine: 0.26, body: 0.26, shine: 0.38, breath: 0.002, warmHz: 860, rolloff: 3600, low: 47, high: 72 },
+  bass: { label: "Basse", shift: [0.82, 0.86, 0.9, 0.86], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.4, chest: 0.55, chestHz: 210, warmth: 3.2, presence: 0, sine: 0.34, body: 0.36, shine: 0.24, breath: 0.0015, warmHz: 560, rolloff: 1800, low: 36, high: 57 },
 };
 
 const FORMANTS = {
@@ -112,8 +112,16 @@ export function activeSingers(score, stave = {}, event = {}) {
   return [];
 }
 
+/** Volume propre au chanteur, de 0 à 1. Absent, il reste au niveau plein. */
+export function singerGain(score, singerId) {
+  const value = Number(score?.singerMix?.[singerId]);
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
+}
+
 /** Instrument joué en plus des chanteurs. Une portée vocale ne se double pas d'un piano. */
 export function playedInstrument(score, stave = {}) {
+  if (score?.voicesOnly) return null;
   if (stave.clef === "percussion" || stave.instrument === "percussion") return "percussion";
   const playback = score?.playbackInstrument || "";
   if (playback && !SINGERS[playback]) return playback;
