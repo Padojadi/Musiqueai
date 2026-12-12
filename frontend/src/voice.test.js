@@ -99,23 +99,24 @@ test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () =
   assert.equal(SINGERS.bass.label, "Basse");
 });
 
-test("les femmes chantent le timbre et la tessiture du soprano enregistré", () => {
+test("les femmes chantent le timbre et la tessiture de la voix principale", () => {
   for (const id of ["soprano", "alto"]) {
     const singer = SINGERS[id];
-    assert.equal(singer.low, 63);
-    assert.equal(singer.high, 78);
-    assert.deepEqual(singer.shift, [0.88, 1.05, 1.13, 1.18]);
-    assert.equal(singer.sine, 0.48);
-    assert.equal(singer.presence, 1);
+    assert.equal(singer.low, 55);
+    assert.equal(singer.high, 76);
+    assert.deepEqual(singer.shift, [0.78, 1.01, 1.08, 1.2]);
+    assert.equal(singer.sine, 0.52);
+    assert.equal(singer.presence, 0.55);
     assert.equal(singer.cents, 0);
   }
   const formants = formantsOf("a", SINGERS.soprano);
-  assert.ok(Math.abs(formants[1][0] - 1260) < 1);
-  assert.ok(Math.abs(formants[2][0] - 2938) < 1);
+  assert.ok(Math.abs(formants[1][0] - 1212) < 1);
+  assert.ok(Math.abs(formants[2][0] - 2808) < 1);
   assert.deepEqual(formantsOf("a", SINGERS.alto).map((row) => row[0]), formants.map((row) => row[0]));
-  const c5 = placePitch(523.25, "soprano");
-  assert.ok(c5 > 500 && c5 < 560);
-  assert.ok(placePitch(196, "alto") > 390);
+  const center = placePitch(311.13, "soprano");
+  assert.ok(center > 300 && center < 330);
+  const g3 = placePitch(196, "alto");
+  assert.ok(g3 > 180 && g3 < 210);
   assert.equal(SINGERS.tenor.low, 47);
   assert.equal(SINGERS.bass.low, 36);
   assert.equal(SINGERS.alto.rolloff, SINGERS.soprano.rolloff);
