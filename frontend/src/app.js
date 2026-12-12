@@ -47,6 +47,8 @@ import {
   neighborNote,
   noteIndexBefore,
   removeStave,
+  isInstrumentStave,
+  removeInstrumentStaves,
   setMeter,
   staveNotes,
   shiftEvent,
@@ -106,6 +108,7 @@ const clefEl = document.querySelector("#clef");
 const keyEl = document.querySelector("#key");
 const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
+const instrumentLineEl = document.querySelector("#instrument-line");
 const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
 const writingEl = document.querySelector("#writing");
@@ -573,6 +576,7 @@ function syncForm() {
     staveEl.appendChild(option);
   }
   staveEl.value = staveId;
+  paintInstrumentLines();
   const place = selected();
   setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
   const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -877,6 +881,14 @@ function writingMenu() {
     ...(allows("harmoniser") ? [
       { label: selection ? "Harmoniser la sélection" : "Harmoniser à 4 voix", run: () => runHarmony("harmonize") },
       { label: "Corriger l'harmonisation", run: () => runHarmony("correct") },
+      ...(score.staves.some(isInstrumentStave) ? [{
+        label: "Retirer les instruments",
+        run: () => dropInstruments(null),
+      }] : []),
+      ...(isInstrumentStave(currentStave()) ? [{
+        label: `Retirer ${currentStave().name}`,
+        run: () => dropInstruments([currentStave().id]),
+      }] : []),
     ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
@@ -939,6 +951,61 @@ function reportHarmony(message) {
   statusEl.textContent = message;
   const note = document.querySelector("#harmony-note");
   if (note) note.textContent = message;
+}
+
+function instrumentLineLabel(stave, lines) {
+  const shared = lines.filter((item) => item.name === stave.name).length > 1;
+  const clef = { treble: "clé de sol", bass: "clé de fa", alto: "clé d'ut" }[stave.clef];
+  return shared && clef ? `${stave.name}, ${clef}` : stave.name;
+}
+
+function paintInstrumentLines() {
+  if (!instrumentLineEl || !score) return;
+  const previous = instrumentLineEl.value;
+  const lines = score.staves.filter(isInstrumentStave);
+  instrumentLineEl.replaceChildren();
+  if (!lines.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Aucun instrument";
+    instrumentLineEl.append(option);
+    instrumentLineEl.disabled = true;
+    return;
+  }
+  instrumentLineEl.disabled = false;
+  for (const stave of lines) {
+    const option = document.createElement("option");
+    option.value = stave.id;
+    option.textContent = instrumentLineLabel(stave, lines);
+    instrumentLineEl.append(option);
+  }
+  instrumentLineEl.value = lines.some((stave) => stave.id === previous) ? previous : lines[0].id;
+}
+
+function dropInstruments(ids) {
+  if (!score || !allows("harmoniser")) return;
+  const lines = score.staves.filter(isInstrumentStave);
+  if (!lines.length) {
+    reportHarmony("Aucun instrument à retirer. Les voix restent.");
+    return;
+  }
+  const chosen = ids ? lines.filter((stave) => ids.includes(stave.id)) : lines;
+  if (!chosen.length) {
+    reportHarmony("Choisissez une ligne d'instrument. Les voix restent.");
+    return;
+  }
+  commit();
+  const result = removeInstrumentStaves(score, chosen.map((stave) => stave.id));
+  if (!score.staves.some((stave) => stave.id === staveId)) staveId = score.staves[0].id;
+  if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  const names = result.removed.map((stave) => instrumentLineLabel(stave, result.removed));
+  const unique = names.filter((name, index) => names.indexOf(name) === index);
+  reportHarmony(unique.length > 1
+    ? `Lignes retirées : ${unique.join(", ")}. Les voix restent.`
+    : `Ligne retirée : ${unique[0]}. Les voix restent.`);
 }
 
 function hideNotice() {
@@ -1115,6 +1182,8 @@ function onClick(event) {
   }
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
+  if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
+  if (cmd === "remove-instruments") return dropInstruments(null);
   if (cmd === "combine") {
     commit();
     const result = combineVoices(score, staveId);

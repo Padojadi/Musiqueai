@@ -708,6 +708,41 @@ export function removeStave(score, staveId) {
   for (const measure of score.measures) delete measure.events[staveId];
 }
 
+const VOICE_PARTS = new Set(["melody", "soprano", "alto", "tenor", "bass-voice", "women", "men", "solo"]);
+
+/** Une ligne d'orchestre ou d'accompagnement. Les voix et le soliste n'en font pas partie. */
+export function isInstrumentStave(stave) {
+  if (!stave) return false;
+  if (stave.group === "choir" || stave.group === "solo" || VOICE_PARTS.has(stave.part)) return false;
+  return stave.group === "orchestra" || stave.group === "accompaniment";
+}
+
+/** Retire des lignes d'instruments. Sans liste, retire toutes. Une voix passée dans la liste est ignorée. */
+export function removeInstrumentStaves(score, staveIds = null) {
+  const wanted = staveIds ? new Set(staveIds) : null;
+  const dropping = score.staves.filter((stave) => (
+    isInstrumentStave(stave) && (!wanted || wanted.has(stave.id))
+  ));
+  const kept = score.staves.filter((stave) => !dropping.includes(stave));
+  if (!dropping.length || !kept.length) {
+    return { removed: [], kept: score.staves.map((stave) => stave.id) };
+  }
+  const dropIds = new Set(dropping.map((stave) => stave.id));
+  score.staves = kept;
+  for (const measure of score.measures) {
+    for (const id of dropIds) delete measure.events[id];
+  }
+  return {
+    removed: dropping.map((stave) => ({
+      id: stave.id,
+      name: stave.name,
+      part: stave.part,
+      clef: stave.clef,
+    })),
+    kept: kept.map((stave) => stave.id),
+  };
+}
+
 export function addMeasure(score) {
   score.measures.push(blankMeasure(score));
 }
