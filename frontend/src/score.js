@@ -676,6 +676,7 @@ export function insertMeasures(score, index, count = 1) {
   const blanks = [];
   for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score));
   score.measures.splice(at, 0, ...blanks);
+  shiftWritings(score, at, blanks.length);
   return at;
 }
 
@@ -724,9 +725,11 @@ export function deleteMeasures(score, from, to) {
   const count = end - start + 1;
   if (count >= score.measures.length) {
     score.measures.splice(0, score.measures.length, blankMeasure(score));
+    score.writings = [];
     return 0;
   }
   score.measures.splice(start, count);
+  dropWritings(score, start, count);
   return start;
 }
 
@@ -734,6 +737,66 @@ export function deleteMeasure(score, measureIndex) {
   if (score.measures.length < 2) return;
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
   score.measures.splice(index, 1);
+  dropWritings(score, index, 1);
+}
+
+function clampWriting(score, item) {
+  const last = Math.max(0, (score.measures || []).length - 1);
+  item.measure = Math.max(0, Math.min(last, Math.round(Number(item.measure) || 0)));
+  item.nx = Math.max(0, Math.min(1, Number(item.nx) || 0));
+  item.ny = Math.max(-120, Math.min(520, Number(item.ny) || 0));
+  item.text = String(item.text ?? "Texte").slice(0, 240);
+  return item;
+}
+
+/** Un texte libre, distinct des paroles, ancré à une mesure. */
+export function addWriting(score, place = {}) {
+  if (!Array.isArray(score.writings)) score.writings = [];
+  const item = clampWriting(score, {
+    id: uid("w"),
+    text: place.text || "Texte",
+    measure: place.measure,
+    nx: place.nx,
+    ny: place.ny,
+  });
+  score.writings.push(item);
+  return item;
+}
+
+export function moveWriting(score, id, place = {}) {
+  const item = (score.writings || []).find((writing) => writing.id === id);
+  if (!item) return null;
+  if (place.measure != null) item.measure = place.measure;
+  if (place.nx != null) item.nx = place.nx;
+  if (place.ny != null) item.ny = place.ny;
+  return clampWriting(score, item);
+}
+
+export function writeWriting(score, id, text) {
+  const item = (score.writings || []).find((writing) => writing.id === id);
+  if (!item) return null;
+  item.text = text;
+  return clampWriting(score, item);
+}
+
+export function deleteWriting(score, id) {
+  const before = (score.writings || []).length;
+  score.writings = (score.writings || []).filter((writing) => writing.id !== id);
+  return score.writings.length !== before;
+}
+
+function shiftWritings(score, at, count) {
+  for (const writing of score.writings || []) {
+    if (writing.measure >= at) writing.measure += count;
+  }
+}
+
+function dropWritings(score, start, count) {
+  score.writings = (score.writings || []).flatMap((writing) => {
+    if (writing.measure >= start && writing.measure < start + count) return [];
+    if (writing.measure >= start + count) writing.measure -= count;
+    return [writing];
+  });
 }
 
 export function setMeter(score, timeSignature) {

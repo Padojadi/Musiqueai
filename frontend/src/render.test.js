@@ -260,3 +260,24 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(caretBottom - caretTop < 40);
   assert.ok(caretBottom > caretTop);
 });
+
+test("un texte libre s'écrit sur la partition, à part des paroles", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 40, y: 80, width: 48, height: 18 });
+  const { createScore, addWriting } = await import("./score.js");
+  const { frameAt, renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  const item = addWriting(score, { text: "À Dieu", measure: 0, nx: 0.2, ny: -30 });
+  const hits = renderScore(host, score, { width: 1000, writingId: item.id });
+  const text = host.querySelector("[data-writing-id]");
+  assert.equal(text.textContent, "À Dieu");
+  assert.equal(text.getAttribute("font-style"), "italic");
+  assert.equal(text.getAttribute("fill"), "#8c2f2a");
+  assert.equal(host.querySelectorAll("[data-lyric-row]").length, 0);
+  const frame = frameAt(hits, 20, hits.find((hit) => hit.kind === "frame").originY);
+  assert.equal(frame.measureIndex, 0);
+});

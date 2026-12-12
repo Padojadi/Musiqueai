@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=63">
+  <link rel="stylesheet" href="styles.css?v=64">
 </head>
 <body>
   <header class="bar">
@@ -85,9 +85,11 @@
     </div>
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
+      <button type="button" data-cmd="writing" title="Écrire un autre texte, n'importe où sur le chant">Texte</button>
       <select id="lyric-line" aria-label="Ligne de paroles" title="Ligne de paroles"></select>
       <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
+      <input id="writing" aria-label="Texte libre" placeholder="Texte" autocomplete="off" hidden>
     </div>
     <div class="group" data-module="harmoniser">
       <button type="button" data-cmd="harmonize" title="Harmoniser la mélodie à quatre voix, avec solo, cordes et piano">Harmoniser</button>
@@ -221,6 +223,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=63"></script>
+  <script src="dist/app.js?v=64"></script>
 </body>
 </html>

@@ -5,13 +5,14 @@ import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, wavBytes } from "./playback.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, hitAt, lyricLook, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
   addPart,
   insertMeasures,
   addStave,
+  addWriting,
   capturePassage,
   combineVoices,
   cloneEvents,
@@ -21,6 +22,7 @@ import {
   pasteLyricLine,
   readLyric,
   writeLyric,
+  writeWriting,
   createExample,
   createScore,
   exportJson,
@@ -28,6 +30,7 @@ import {
   deleteEvents,
   deleteMeasure,
   deleteMeasures,
+  deleteWriting,
   exportAbc,
   exportMusicXml,
   findLocation,
@@ -37,6 +40,7 @@ import {
   isScore,
   makeEvent,
   mergeScores,
+  moveWriting,
   nameVoices,
   pastePassage,
   reflowFrom,
@@ -104,6 +108,7 @@ const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
 const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
+const writingEl = document.querySelector("#writing");
 const lyricLineEl = document.querySelector("#lyric-line");
 const lyricFontEl = document.querySelector("#lyric-font");
 const lyricStyleEl = document.querySelector("#lyric-style");
@@ -119,6 +124,8 @@ const menuEl = document.querySelector("#menu");
 let score = null;
 let staveId = null;
 let selectedId = null;
+let writingId = null;
+let placingWriting = false;
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
@@ -367,6 +374,23 @@ lyricEl.addEventListener("keydown", (event) => {
     nudge(event.key === "ArrowUp" ? step : -step);
   }
 });
+writingEl.addEventListener("input", () => {
+  if (!score || !writingId || !allows("paroles")) return;
+  writeWriting(score, writingId, writingEl.value);
+  remember();
+  draw();
+});
+writingEl.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    writingEl.blur();
+    return;
+  }
+  if ((event.key === "Backspace" || event.key === "Delete") && writingEl.value === "") {
+    event.preventDefault();
+    removeWriting();
+  }
+});
 chordEl.addEventListener("input", () => patchSelected("chord", chordEl.value));
 document.querySelector("#save-scores").addEventListener("click", () => saveAccount());
 document.querySelector("#saved-scores").addEventListener("click", () => openSaved());
@@ -505,6 +529,8 @@ function openScore(next) {
     sessions.delete(score.id);
   }
   tuplet = null;
+  writingId = null;
+  placingWriting = false;
   chordMode = false;
   pinnedStatus = "";
   draw();
@@ -549,6 +575,10 @@ function syncForm() {
   staveEl.value = staveId;
   const place = selected();
   setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
+  const writing = (score.writings || []).find((item) => item.id === writingId) || null;
+  if (!writing) writingId = null;
+  writingEl.hidden = !writing;
+  if (writing) setControl(writingEl, writing.text);
   paintLyricLines();
   setControl(chordEl, place?.event.chord || "");
 }
@@ -572,6 +602,7 @@ function draw() {
       width: scoreEl.clientWidth,
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
+      writingId,
     });
   } catch (error) {
     scoreEl.replaceChildren();
@@ -1024,6 +1055,17 @@ function onClick(event) {
     }
     return;
   }
+  if (cmd === "writing") {
+    if (!allows("paroles")) return;
+    placingWriting = !placingWriting;
+    if (placingWriting) pinStatus("Cliquez l'endroit du texte.");
+    else {
+      pinnedStatus = "";
+      draw();
+    }
+    markButtons();
+    return;
+  }
   if (cmd === "lyric-style") {
     if (lyricStyleEl.hidden) openLyricStyle();
     else closeLyricStyle();
@@ -1159,6 +1201,20 @@ function onScore(event) {
   const point = scorePoint(svg, event.clientX, event.clientY);
   const x = point.x;
   const y = point.y;
+  const writingNode = event.target?.closest?.("[data-writing-id]");
+  if (placingWriting && allows("paroles")) {
+    placeWriting(x, y);
+    return;
+  }
+  if (writingNode && allows("paroles")) {
+    writingId = writingNode.getAttribute("data-writing-id");
+    selectedId = null;
+    selection = null;
+    draw();
+    writingEl.focus();
+    writingEl.select();
+    return;
+  }
   const marked = event.target?.closest?.("[data-note-id]");
   const pitchIndex = pitchIndexAt(event.clientX, event.clientY, event.target);
   const markedHit = marked
@@ -1202,6 +1258,13 @@ function onKey(event) {
     }
   }
   if (event.target.matches("input, select, textarea")) return;
+  if (event.key === "Escape" && placingWriting) {
+    event.preventDefault();
+    placingWriting = false;
+    pinnedStatus = "";
+    draw();
+    return;
+  }
   if (!allows("ecrire")) {
     if (score.showLyrics && allows("paroles") && (event.key === " " || event.key === "ArrowRight" || event.key === "-")) {
       event.preventDefault();
@@ -1760,7 +1823,42 @@ function patchSelected(field, value) {
   draw();
 }
 
+function removeWriting() {
+  if (!score || !writingId || !allows("paroles")) return;
+  commit();
+  deleteWriting(score, writingId);
+  writingId = null;
+  remember();
+  draw();
+  statusEl.textContent = "Texte effacé.";
+}
+
+function placeWriting(x, y) {
+  const frame = frameAt(hits, x, y);
+  if (!frame || !score) return;
+  commit();
+  const item = addWriting(score, {
+    text: "Texte",
+    measure: frame.measureIndex,
+    nx: (x - frame.x) / Math.max(1, frame.w),
+    ny: y - frame.originY,
+  });
+  writingId = item.id;
+  placingWriting = false;
+  pinnedStatus = "";
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  writingEl.focus();
+  writingEl.select();
+}
+
 function removeSelected() {
+  if (writingId && (score?.writings || []).some((item) => item.id === writingId)) {
+    removeWriting();
+    return;
+  }
   if (selection?.allStaves) {
     const span = measureSpan();
     if (!span) return;
@@ -2106,6 +2204,18 @@ function indexFromHit(hit, x) {
 function onPointerDown(event) {
   pinnedStatus = "";
   if (event.button !== 0 || event.shiftKey || !score) return;
+  if (placingWriting) return;
+  const writing = event.target?.closest?.("[data-writing-id]");
+  if (writing && allows("paroles")) {
+    drag = {
+      kind: "writing",
+      id: writing.getAttribute("data-writing-id"),
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+    };
+    return;
+  }
   const point = pointerPoint(event);
   if (!point) return;
   const hit = hitAt(hits, point.x, point.y);
@@ -2122,6 +2232,23 @@ function onPointerDown(event) {
 
 function onPointerMove(event) {
   if (!drag || !score) return;
+  if (drag.kind === "writing") {
+    if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    const point = pointerPoint(event);
+    if (!point) return;
+    const frame = frameAt(hits, point.x, point.y);
+    if (!frame) return;
+    if (!drag.moved) commit();
+    drag.moved = true;
+    writingId = drag.id;
+    moveWriting(score, drag.id, {
+      measure: frame.measureIndex,
+      nx: (point.x - frame.x) / Math.max(1, frame.w),
+      ny: point.y - frame.originY,
+    });
+    draw();
+    return;
+  }
   if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
   const point = pointerPoint(event);
   if (!point) return;
@@ -2151,6 +2278,7 @@ function onPointerMove(event) {
 
 function onPointerUp() {
   if (!drag) return;
+  if (drag.kind === "writing" && drag.moved) remember();
   suppressScoreClick = drag.moved;
   drag = null;
 }
@@ -2646,6 +2774,7 @@ function markButtons() {
   document.querySelector("[data-cmd='tuplet']")?.setAttribute("aria-pressed", String(Boolean(tuplet)));
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
   document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
+  document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
   document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));

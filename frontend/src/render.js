@@ -307,6 +307,7 @@ export function renderScore(container, score, options = {}) {
   renderer.resize(width, height);
   const context = renderer.getContext();
   const hits = [];
+  const frames = [];
   const notes = new Map();
 
   for (let line = 0; line < lines; line += 1) {
@@ -359,6 +360,16 @@ export function renderScore(container, score, options = {}) {
         columns.push({ stave, model });
         system[staveIndex].push(stave);
       }
+      const top = heading + line * (systemHeight + 28);
+      const frameX = offset === 0 ? 8 : x;
+      frames.push({
+        measureIndex,
+        x: frameX,
+        w: Math.max(8, x + staveWidth - frameX),
+        y: top - 48,
+        h: systemHeight + 72,
+        originY: top,
+      });
       if (offset === 0) connectSystem(context, columns);
 
       const voices = [];
@@ -538,7 +549,50 @@ export function renderScore(container, score, options = {}) {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", score.title || "Partition");
   }
+  drawWritings(context, score, frames, hits, options.writingId);
   return hits;
+}
+
+function drawWritings(context, score, frames, hits, writingId) {
+  for (const writing of score.writings || []) {
+    const frame = frames.find((item) => item.measureIndex === writing.measure) || frames[0];
+    if (!frame) continue;
+    const nx = Math.max(0, Math.min(1, Number(writing.nx) || 0));
+    const ny = Number(writing.ny) || 0;
+    const x = frame.x + frame.w * nx;
+    const y = frame.originY + ny;
+    const text = svgText(writing.text || "Texte", x, y, "start", "18");
+    text.setAttribute("data-writing-id", writing.id);
+    text.setAttribute("font-style", "italic");
+    text.setAttribute("font-family", "\"Literata\", Georgia, serif");
+    if (writing.id === writingId) text.setAttribute("fill", "#8c2f2a");
+    context.svg.appendChild(text);
+    const box = svgBox(text);
+    const width = box?.width || Math.max(28, String(writing.text || "Texte").length * 9);
+    const height = box?.height || 22;
+    const left = box?.x ?? x;
+    const top = box?.y ?? (y - 16);
+    hits.push({
+      kind: "writing",
+      id: writing.id,
+      measureIndex: frame.measureIndex,
+      x: left - 4,
+      y: top - 2,
+      w: width + 8,
+      h: height + 6,
+    });
+  }
+  for (const frame of frames) {
+    hits.push({
+      kind: "frame",
+      measureIndex: frame.measureIndex,
+      x: frame.x,
+      y: frame.y,
+      w: frame.w,
+      h: frame.h,
+      originY: frame.originY,
+    });
+  }
 }
 
 function drawHeading(context, score, width) {
@@ -747,6 +801,11 @@ function svgBox(element) {
 
 function link(context, first, last, type) {
   new StaveConnector(first, last).setType(type).setContext(context).draw();
+}
+
+export function frameAt(hits, x, y) {
+  const frames = hits.filter((hit) => hit.kind === "frame" && x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h);
+  return frames.sort((a, b) => a.w - b.w)[0] || null;
 }
 
 export function hitAt(hits, x, y) {
