@@ -68,9 +68,9 @@ export function portraitWidth(available) {
   return Math.max(860, Math.min((available || 1100) - 24, 1180));
 }
 
-/** Cinq mesures sur chaque ligne. */
+/** Quatre mesures sur chaque ligne. */
 export function measuresOnLine() {
-  return 5;
+  return 4;
 }
 
 /** Le nombre de notes de la portée la plus chargée. Une mesure vide garde une part. */
@@ -100,6 +100,8 @@ export function lyricLook(score) {
     color,
   };
 }
+
+const SYSTEM_GAP = 12;
 
 function voltaType(measures, index) {
   const value = measures[index].volta;
@@ -337,12 +339,12 @@ export function renderScore(container, score, options = {}) {
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
-  const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
+  const staveGap = (sung ? 136 : 92) + extraLines * (look.size + 8);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const systemHeight = 70 + score.staves.length * staveGap;
   const heading = 72;
-  const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
+  const height = heading + 12 + lines * (systemHeight + (sung ? 28 : 16) + extraLines * (look.size + 8));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -379,7 +381,7 @@ export function renderScore(container, score, options = {}) {
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
-        const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
+        const y = heading + line * (systemHeight + SYSTEM_GAP) + staveIndex * staveGap;
         if (inPassage) {
           const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
           wash.setAttribute("data-passage", "1");
@@ -411,7 +413,7 @@ export function renderScore(container, score, options = {}) {
         columns.push({ stave, model });
         system[staveIndex].push(stave);
       }
-      const top = heading + line * (systemHeight + 28);
+      const top = heading + line * (systemHeight + SYSTEM_GAP);
       const frameX = offset === 0 ? 8 : x;
       frames.push({
         measureIndex,
@@ -582,8 +584,8 @@ export function renderScore(container, score, options = {}) {
         }
       }
     }
-    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
-    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
+    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + SYSTEM_GAP);
+    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + SYSTEM_GAP) : height;
     const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     marker.setAttribute("data-system", String(line));
     marker.setAttribute("data-top", String(systemTop));
@@ -691,7 +693,7 @@ function lyricLineY(system, staveIndex, systemHeight, staveGap) {
   const bottom = stave.getYForLine(stave.getNumLines() - 1);
   const nextTop = staveIndex + 1 < system.length
     ? system[staveIndex + 1][0].getYForLine(0)
-    : stave.getY() + (systemHeight + 28 - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
+    : stave.getY() + (systemHeight + SYSTEM_GAP - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
   return (bottom + nextTop) / 2;
 }
 

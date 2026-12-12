@@ -78,7 +78,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(hitAt(hits, note.x + 2, note.y + 2)?.kind, "note");
 
   const open = createScore();
-  open.measures = open.measures.slice(0, 5);
+  open.measures = open.measures.slice(0, 4);
   renderScore(host, open, { width: 1100 });
   const staffLines = [...host.querySelectorAll("[data-staff-line]")];
   const drawn = Number(host.querySelector("svg").style.width.replace("px", ""));
@@ -284,7 +284,7 @@ test("un texte libre s'écrit sur la partition, à part des paroles", async () =
   assert.equal(frame.measureIndex, 0);
 });
 
-test("la page portrait garde chaque syllabe sur sa note, avec cinq mesures par ligne", async () => {
+test("la page portrait garde chaque syllabe sur sa note, avec quatre mesures par ligne", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
@@ -303,7 +303,7 @@ test("la page portrait garde chaque syllabe sur sa note, avec cinq mesures par l
     step: event.pitches[0]?.step || "r",
   })));
   const sheet = portraitWidth(1400, 1000);
-  assert.equal(measuresOnLine(sheet), 5);
+  assert.equal(measuresOnLine(sheet), 4);
   renderScore(host, example, { width: 1400, viewHeight: 1000 });
   const after = example.measures.map((measure) => (measure.events[staveId] || []).map((event) => ({
     id: event.id,
@@ -314,7 +314,7 @@ test("la page portrait garde chaque syllabe sur sa note, avec cinq mesures par l
   assert.deepEqual(after, before);
   const drawnWidth = Number(host.querySelector("svg").style.width.replace("px", ""));
   const perLine = measuresOnLine(drawnWidth);
-  assert.equal(perLine, 5);
+  assert.equal(perLine, 4);
   assert.equal(host.querySelectorAll("[data-system]").length, Math.ceil(example.measures.length / perLine));
   const positions = [...host.querySelectorAll("[data-lyric]")].map((text) => ({
     id: text.getAttribute("data-note-id"),
