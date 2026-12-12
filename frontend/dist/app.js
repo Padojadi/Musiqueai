@@ -34927,10 +34927,8 @@ ${xml}
   function portraitWidth(available) {
     return Math.max(860, Math.min((available || 1100) - 24, 1180));
   }
-  function measuresOnLine(width) {
-    if (width < 1240) return 6;
-    if (width < 1400) return 7;
-    return 8;
+  function measuresOnLine() {
+    return 5;
   }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};

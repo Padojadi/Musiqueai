@@ -63,16 +63,14 @@ export function noteLook(score) {
   return { font: font.id, label: font.label, scale };
 }
 
-/** Largeur d'une page que l'on fait défiler en hauteur, assez large pour six mesures lisibles. */
+/** Largeur d'une page que l'on fait défiler en hauteur, assez large pour cinq mesures lisibles. */
 export function portraitWidth(available) {
   return Math.max(860, Math.min((available || 1100) - 24, 1180));
 }
 
-/** Entre six et huit mesures sur la ligne, selon la largeur de la page. */
-export function measuresOnLine(width) {
-  if (width < 1240) return 6;
-  if (width < 1400) return 7;
-  return 8;
+/** Cinq mesures sur chaque ligne. */
+export function measuresOnLine() {
+  return 5;
 }
 
 export function lyricLook(score) {
