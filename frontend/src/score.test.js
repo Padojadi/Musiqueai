@@ -31,6 +31,7 @@ import {
   makeEvent,
   moveWriting,
   restEvents,
+  hideRests,
   restMeasures,
   mergeScores,
   neighborNote,
@@ -254,6 +255,19 @@ test("effacer des notes laisse les suivantes dans leur mesure", () => {
   assert.equal(score.measures.length, measuresBefore);
   assert.ok(score.measures[0].events[staveId].every((event) => event.rest));
   assert.equal(score.measures[1].events[staveId][0].id, ids[4]);
+  assert.equal(score.measures[0].events[staveId][0].placeholder, true);
+  const written = makeEvent({ rest: true, duration: "q" });
+  insertEvent(score, staveId, 2, 0, written);
+  const hidden = hideRests(score, staveId);
+  assert.equal(hidden, 4);
+  assert.ok(score.measures[0].events[staveId].every((event) => event.hidden));
+  assert.equal(score.measures[2].events[staveId][0].hidden, undefined);
+  assert.equal(score.measures[0].events[staveId][2].id, ids[2]);
+  assert.equal(score.measures[1].events[staveId][0].id, ids[4]);
+  const again = hideRests(score, null, [score.measures[2].events[staveId][0].id]);
+  assert.equal(again, 1);
+  assert.equal(score.measures[2].events[staveId][0].hidden, true);
+  assert.equal(score.measures[1].events[staveId][0].pitches[0].step, "c");
 });
 
 test("un ensemble de notes se copie, se colle et s'efface", () => {

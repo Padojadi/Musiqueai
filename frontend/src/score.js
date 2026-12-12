@@ -440,6 +440,8 @@ export function cloneEvents(events) {
 
 function silenceEvent(event) {
   event.rest = true;
+  event.placeholder = true;
+  event.hidden = false;
   event.pitches = [];
   event.lyric = "";
   event.verses = [];
@@ -477,6 +479,24 @@ export function restMeasures(score, from, to) {
     }
   }
   return end - start + 1;
+}
+
+/** Cache les silences demandés. Sans liste, seulement ceux qui ont remplacé une note. Les autres notes ne bougent pas. */
+export function hideRests(score, staveId, ids = null) {
+  const wanted = ids ? new Set(ids) : null;
+  let count = 0;
+  for (const measure of score.measures) {
+    const lists = staveId ? [measure.events[staveId]] : Object.values(measure.events || {});
+    for (const list of lists) {
+      for (const event of list || []) {
+        if (!event?.rest || event.hidden) continue;
+        if (wanted ? !wanted.has(event.id) : !event.placeholder) continue;
+        event.hidden = true;
+        count += 1;
+      }
+    }
+  }
+  return count;
 }
 
 export function deleteEvents(score, staveId, ids) {
