@@ -34930,6 +34930,14 @@ ${xml}
   function measuresOnLine() {
     return 5;
   }
+  function noteCountIn(measure, staves) {
+    let most = 0;
+    for (const stave of staves || []) {
+      const count = (measure?.events?.[stave.id] || []).filter((event) => !event.rest).length;
+      if (count > most) most = count;
+    }
+    return Math.max(1, most);
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -35171,14 +35179,25 @@ ${xml}
       const count = Math.min(perLine, score2.measures.length - from);
       const left = 8 + labelPad;
       const right = Math.max(left + 48, width - 8);
-      const slot = (right - left) / count;
+      const weights = [];
+      for (let offset = 0; offset < count; offset += 1) {
+        weights.push(noteCountIn(score2.measures[from + offset], score2.staves));
+      }
+      const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+      let used = left;
+      const spans = weights.map((weight, index) => {
+        const staveWidth = index === weights.length - 1 ? right - used : (right - left) * weight / weightSum;
+        const span = { x: used, width: staveWidth, notes: weight };
+        used += staveWidth;
+        return span;
+      });
       const system = Array.from({ length: score2.staves.length }, () => []);
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
         const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
-        const x = left + offset * slot;
-        const staveWidth = offset === count - 1 ? right - x : slot;
+        const x = spans[offset].x;
+        const staveWidth = spans[offset].width;
         const passage = options.passage;
         const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
         const columns = [];
@@ -35226,6 +35245,15 @@ ${xml}
           h: systemHeight + 72,
           originY: top
         });
+        const span = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        span.setAttribute("data-measure-span", String(measureIndex));
+        span.setAttribute("data-note-count", String(spans[offset].notes));
+        span.setAttribute("x", String(x));
+        span.setAttribute("y", "0");
+        span.setAttribute("width", String(staveWidth));
+        span.setAttribute("height", "0");
+        span.setAttribute("fill", "none");
+        context.svg.appendChild(span);
         if (offset === 0) connectSystem(context, columns);
         const voices = [];
         const groups = [];
@@ -35509,24 +35537,15 @@ ${xml}
     line.setAttribute("stroke-width", "1");
     context.svg.appendChild(line);
   }
-  function lyricSizeForText(value, gap, look) {
-    const text2 = String(value || "");
-    if (!text2) return look.size;
-    const room = Math.max(12, gap - 6);
-    const unit = look.size * 0.56;
-    if (text2.length * unit <= room) return look.size;
-    return Math.max(12, Math.min(look.size, Math.floor(room / (text2.length * 0.56))));
-  }
   function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
+    const size = look.size;
     for (const event of events) {
       const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
       if (!value) continue;
       const note = notes.get(event.id);
       if (!note) continue;
       const x = note.getAbsoluteX();
-      const next = events.map((item) => notes.get(item.id)?.getAbsoluteX()).filter((item) => Number.isFinite(item) && item > x + 1).sort((a, b) => a - b)[0];
-      const size = lyricSizeForText(value, Number.isFinite(next) ? next - x : 72, look);
       const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
       text2.setAttribute("data-lyric", String(lyricLine));
       text2.setAttribute("data-lyric-row", String(lyricLine));
@@ -35542,12 +35561,6 @@ ${xml}
       if (look.underline) text2.setAttribute("text-decoration", "underline");
       text2.textContent = value;
       svg.appendChild(text2);
-      const room = Math.max(8, (Number.isFinite(next) ? next - x : 80) - 4);
-      const measured = svgBox(text2);
-      if (measured && measured.width > room) {
-        const fitted = Math.max(11, Math.min(size, Math.floor(size * room / measured.width)));
-        text2.setAttribute("font-size", String(fitted));
-      }
       if (!look.highlight) continue;
       let box = null;
       try {

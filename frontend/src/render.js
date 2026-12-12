@@ -73,6 +73,16 @@ export function measuresOnLine() {
   return 5;
 }
 
+/** Le nombre de notes de la portée la plus chargée. Une mesure vide garde une part. */
+export function noteCountIn(measure, staves) {
+  let most = 0;
+  for (const stave of staves || []) {
+    const count = (measure?.events?.[stave.id] || []).filter((event) => !event.rest).length;
+    if (count > most) most = count;
+  }
+  return Math.max(1, most);
+}
+
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
   const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -345,14 +355,25 @@ export function renderScore(container, score, options = {}) {
     const count = Math.min(perLine, score.measures.length - from);
     const left = 8 + labelPad;
     const right = Math.max(left + 48, width - 8);
-    const slot = (right - left) / count;
+    const weights = [];
+    for (let offset = 0; offset < count; offset += 1) {
+      weights.push(noteCountIn(score.measures[from + offset], score.staves));
+    }
+    const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    let used = left;
+    const spans = weights.map((weight, index) => {
+      const staveWidth = index === weights.length - 1 ? right - used : (right - left) * weight / weightSum;
+      const span = { x: used, width: staveWidth, notes: weight };
+      used += staveWidth;
+      return span;
+    });
     const system = Array.from({ length: score.staves.length }, () => []);
     for (let offset = 0; offset < count; offset += 1) {
       const measureIndex = from + offset;
       const measure = score.measures[measureIndex];
       const nextOnSystem = offset + 1 < count ? score.measures[measureIndex + 1] : null;
-      const x = left + offset * slot;
-      const staveWidth = offset === count - 1 ? right - x : slot;
+      const x = spans[offset].x;
+      const staveWidth = spans[offset].width;
       const passage = options.passage;
       const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
       const columns = [];
@@ -400,6 +421,15 @@ export function renderScore(container, score, options = {}) {
         h: systemHeight + 72,
         originY: top,
       });
+      const span = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      span.setAttribute("data-measure-span", String(measureIndex));
+      span.setAttribute("data-note-count", String(spans[offset].notes));
+      span.setAttribute("x", String(x));
+      span.setAttribute("y", "0");
+      span.setAttribute("width", String(staveWidth));
+      span.setAttribute("height", "0");
+      span.setAttribute("fill", "none");
+      context.svg.appendChild(span);
       if (offset === 0) connectSystem(context, columns);
 
       const voices = [];
@@ -705,28 +735,15 @@ function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
   context.svg.appendChild(line);
 }
 
-function lyricSizeForText(value, gap, look) {
-  const text = String(value || "");
-  if (!text) return look.size;
-  const room = Math.max(12, gap - 6);
-  const unit = look.size * 0.56;
-  if (text.length * unit <= room) return look.size;
-  return Math.max(12, Math.min(look.size, Math.floor(room / (text.length * 0.56))));
-}
-
 function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
   const svg = context.svg;
+  const size = look.size;
   for (const event of events) {
     const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
     if (!value) continue;
     const note = notes.get(event.id);
     if (!note) continue;
     const x = note.getAbsoluteX();
-    const next = events
-      .map((item) => notes.get(item.id)?.getAbsoluteX())
-      .filter((item) => Number.isFinite(item) && item > x + 1)
-      .sort((a, b) => a - b)[0];
-    const size = lyricSizeForText(value, Number.isFinite(next) ? next - x : 72, look);
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("data-lyric", String(lyricLine));
     text.setAttribute("data-lyric-row", String(lyricLine));
@@ -742,12 +759,6 @@ function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     if (look.underline) text.setAttribute("text-decoration", "underline");
     text.textContent = value;
     svg.appendChild(text);
-    const room = Math.max(8, (Number.isFinite(next) ? next - x : 80) - 4);
-    const measured = svgBox(text);
-    if (measured && measured.width > room) {
-      const fitted = Math.max(11, Math.min(size, Math.floor(size * room / measured.width)));
-      text.setAttribute("font-size", String(fitted));
-    }
     if (!look.highlight) continue;
     let box = null;
     try { box = text.getBBox(); } catch { box = null; }
