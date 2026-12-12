@@ -182,6 +182,8 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
   background: var(--sheet);
   border-radius: 20px;
 }
+.sheet [data-barline] { cursor: ew-resize; }
+.sheet [data-delete-measures] { cursor: pointer; }
 .piano {
   position: relative;
   height: 104px;

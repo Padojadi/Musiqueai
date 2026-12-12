@@ -91,7 +91,9 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   choir.measures = choir.measures.slice(0, 4);
   addPart(choir, "choir");
   renderScore(host, choir, { width: 1100 });
-  const groupingBars = [...host.querySelectorAll("rect")].filter((rect) => Number(rect.getAttribute("height")) > 80);
+  const groupingBars = [...host.querySelectorAll("rect")].filter((rect) => (
+    Number(rect.getAttribute("height")) > 80 && !rect.hasAttribute("data-barline")
+  ));
   assert.equal(groupingBars.length, 2);
   const left = Math.min(...groupingBars.map((rect) => Number(rect.getAttribute("x"))));
   assert.ok(groupingBars.every((rect) => Math.abs(Number(rect.getAttribute("x")) - left) < 12));
@@ -418,4 +420,35 @@ test("la mesure s'élargit avec le nombre de notes", async () => {
   const ys = points.filter((_, index) => index % 2 === 1);
   const stemHeight = Math.max(...ys) - Math.min(...ys);
   assert.ok(Math.abs(stemHeight - 27.75) < 0.6, `hampe ${stemHeight}`);
+});
+
+test("une barre se décale, et les mesures sélectionnées offrent une croix", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.Element = dom.window.Element;
+  globalThis.Node = dom.window.Node;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { createScore } = await import("./score.js");
+  const { hitAt, renderScore, setBarShare } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.measures = score.measures.slice(0, 4);
+  assert.equal(setBarShare(score, 0, 0.75, { left: 1, right: 1 }), true);
+  assert.equal(setBarShare(score, 3, 0.2), false);
+  renderScore(host, score, { width: 1100, passage: { from: 1, to: 2 }, barline: 0 });
+  const widths = [...host.querySelectorAll("[data-measure-span]")].map((node) => Number(node.getAttribute("width")));
+  assert.equal(widths.length, 4);
+  assert.ok(Math.abs(widths[0] / widths[1] - 3) < 0.08);
+  assert.equal(host.querySelectorAll("[data-barline]").length, 3);
+  assert.ok(host.querySelector("[data-barline-selected='0']"));
+  assert.ok(host.querySelector("[data-delete-measures]"));
+  const bar = [...host.querySelectorAll("[data-barline]")].map((node) => ({
+    x: Number(node.getAttribute("x")) + 8,
+    y: Number(node.getAttribute("y")) + 8,
+  }))[0];
+  const hits = renderScore(host, score, { width: 1100 });
+  assert.equal(hitAt(hits, bar.x, bar.y)?.kind, "barline");
 });

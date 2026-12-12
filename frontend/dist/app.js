@@ -34965,6 +34965,29 @@ ${xml}
     if (missing < shortest * 0.5) return 0;
     return Math.round(missing / shortest);
   }
+  function weightOf(measure, staves, timeSignature = "4/4") {
+    const natural = noteCountIn(measure, staves, timeSignature);
+    const factor = Number(measure?.widthFactor);
+    const scale = Number.isFinite(factor) && factor > 0 ? factor : 1;
+    return natural * scale;
+  }
+  function setBarShare(score2, measureIndex, share, base) {
+    const perLine = measuresOnLine();
+    const nextIndex = measureIndex + 1;
+    const left = score2?.measures?.[measureIndex];
+    const right = score2?.measures?.[nextIndex];
+    if (!left || !right) return false;
+    if (Math.floor(measureIndex / perLine) !== Math.floor(nextIndex / perLine)) return false;
+    const time = score2.timeSignature;
+    const naturalLeft = noteCountIn(left, score2.staves, time);
+    const naturalRight = noteCountIn(right, score2.staves, time);
+    const leftWeight = Number(base?.left) > 0 ? Number(base.left) : weightOf(left, score2.staves, time);
+    const rightWeight = Number(base?.right) > 0 ? Number(base.right) : weightOf(right, score2.staves, time);
+    const clamped = Math.max(0.18, Math.min(0.82, Number(share) || 0.5));
+    left.widthFactor = clamped * (leftWeight + rightWeight) / naturalLeft;
+    right.widthFactor = (1 - clamped) * (leftWeight + rightWeight) / naturalRight;
+    return true;
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -35220,7 +35243,7 @@ ${xml}
       const right = Math.max(left + 48, width - 8);
       const weights = [];
       for (let offset = 0; offset < count; offset += 1) {
-        weights.push(noteCountIn(score2.measures[from + offset], score2.staves, score2.timeSignature));
+        weights.push(weightOf(score2.measures[from + offset], score2.staves, score2.timeSignature));
       }
       const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
       let used = left;
@@ -35293,6 +35316,59 @@ ${xml}
         span.setAttribute("height", "0");
         span.setAttribute("fill", "none");
         context.svg.appendChild(span);
+        const band = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        band.setAttribute("data-measure-band", String(measureIndex));
+        band.setAttribute("x", String(frameX));
+        band.setAttribute("y", String(top - 34));
+        band.setAttribute("width", String(Math.max(8, x + staveWidth - frameX)));
+        band.setAttribute("height", "26");
+        band.setAttribute("fill", "none");
+        band.setAttribute("pointer-events", "none");
+        context.svg.appendChild(band);
+        hits2.push({
+          kind: "measure",
+          measureIndex,
+          x: frameX,
+          y: top - 34,
+          w: Math.max(8, x + staveWidth - frameX),
+          h: 26
+        });
+        if (nextOnSystem) {
+          const barX = x + staveWidth;
+          const barTop = top;
+          const barBottom = top + Math.max(0, score2.staves.length - 1) * staveGap + 40;
+          const grab = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          grab.setAttribute("data-barline", String(measureIndex));
+          grab.setAttribute("x", String(barX - 8));
+          grab.setAttribute("y", String(barTop - 8));
+          grab.setAttribute("width", "16");
+          grab.setAttribute("height", String(Math.max(24, barBottom - barTop + 16)));
+          grab.setAttribute("fill", "none");
+          grab.setAttribute("pointer-events", "all");
+          context.svg.appendChild(grab);
+          hits2.push({
+            kind: "barline",
+            measureIndex,
+            nextIndex: measureIndex + 1,
+            x: barX - 8,
+            y: barTop - 8,
+            w: 16,
+            h: Math.max(24, barBottom - barTop + 16),
+            barX
+          });
+          if (options.barline === measureIndex) {
+            const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            mark.setAttribute("data-barline-selected", String(measureIndex));
+            mark.setAttribute("x1", String(barX));
+            mark.setAttribute("x2", String(barX));
+            mark.setAttribute("y1", String(barTop));
+            mark.setAttribute("y2", String(barBottom));
+            mark.setAttribute("stroke", "#8c2f2a");
+            mark.setAttribute("stroke-width", "3");
+            mark.setAttribute("pointer-events", "none");
+            context.svg.appendChild(mark);
+          }
+        }
         if (offset === 0) connectSystem(context, columns);
         const voices = [];
         const groups = [];
@@ -35451,6 +35527,7 @@ ${xml}
       context.svg.appendChild(marker);
     }
     drawCurves(context, score2, notes);
+    drawMeasureDelete(context, frames, options.passage);
     drawHeading(context, score2, width);
     const svg = host.querySelector("svg");
     if (svg) {
@@ -35507,6 +35584,40 @@ ${xml}
         originY: frame.originY
       });
     }
+  }
+  function drawMeasureDelete(context, frames, passage) {
+    if (!passage || !frames?.length) return;
+    const chosen = frames.filter((frame) => frame.measureIndex >= passage.from && frame.measureIndex <= passage.to);
+    if (!chosen.length) return;
+    const top = Math.min(...chosen.map((frame) => frame.originY));
+    const line = chosen.filter((frame) => frame.originY === top);
+    const last = line[line.length - 1];
+    const x = last.x + last.w - 18;
+    const y = Math.max(18, last.originY - 18);
+    const svg = context.svg;
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-delete-measures", "1");
+    group.setAttribute("transform", `translate(${x} ${y})`);
+    const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = "Supprimer les mesures";
+    const disk = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    disk.setAttribute("r", "13");
+    disk.setAttribute("fill", "#fff7f5");
+    disk.setAttribute("stroke", "#c4271a");
+    disk.setAttribute("stroke-width", "2");
+    group.append(title, disk);
+    for (const [x1, y1, x2, y2] of [[-5, -5, 5, 5], [-5, 5, 5, -5]]) {
+      const arm = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      arm.setAttribute("x1", String(x1));
+      arm.setAttribute("y1", String(y1));
+      arm.setAttribute("x2", String(x2));
+      arm.setAttribute("y2", String(y2));
+      arm.setAttribute("stroke", "#c4271a");
+      arm.setAttribute("stroke-width", "2.4");
+      arm.setAttribute("stroke-linecap", "round");
+      group.append(arm);
+    }
+    svg.appendChild(group);
   }
   function drawHeading(context, score2, width) {
     const svg = context.svg;
@@ -35712,9 +35823,14 @@ ${xml}
     return frames.sort((a, b) => a.w - b.w)[0] || null;
   }
   function hitAt(hits2, x, y) {
-    const note = hits2.find((hit) => hit.kind === "note" && x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h);
+    const inside = (hit) => x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
+    const barline = hits2.find((hit) => hit.kind === "barline" && inside(hit));
+    if (barline) return barline;
+    const note = hits2.find((hit) => hit.kind === "note" && inside(hit));
     if (note) return note;
-    return hits2.find((hit) => hit.kind === "stave" && x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) || null;
+    const measure = hits2.find((hit) => hit.kind === "measure" && inside(hit));
+    if (measure) return measure;
+    return hits2.find((hit) => hit.kind === "stave" && inside(hit)) || null;
   }
 
   // src/app.js
@@ -36291,6 +36407,7 @@ ${xml}
         width: scoreEl.clientWidth,
         viewHeight: window.innerHeight,
         passage: measureSpan(),
+        barline: Number.isInteger(selection?.barline) ? selection.barline : null,
         pitchFocus: pitchFocus(),
         writingId
       });
@@ -36310,10 +36427,11 @@ ${xml}
     if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
   }
   function passageLabel() {
+    if (Number.isInteger(selection?.barline)) return "Barre s\xE9lectionn\xE9e. Glissez-la horizontalement.";
     const span = measureSpan();
     if (!span) return "";
     const count = span.to - span.from + 1;
-    return count > 1 ? `Mesures ${span.from + 1} \xE0 ${span.to + 1}, toutes les port\xE9es.` : `Mesure ${span.from + 1}, toutes les port\xE9es.`;
+    return count > 1 ? `Mesures ${span.from + 1} \xE0 ${span.to + 1}.` : `Mesure ${span.from + 1}.`;
   }
   async function toggleMic() {
     if (!allows("chanter") || !score) return;
@@ -36907,6 +37025,10 @@ ${xml}
     }
     const svg = scoreEl.querySelector("svg");
     if (!svg || !score) return;
+    if (event.target?.closest?.("[data-delete-measures]")) {
+      removeSelected();
+      return;
+    }
     const syllable = event.target?.closest?.("[data-lyric-row]");
     if (syllable) {
       score.lyricLine = Number(syllable.getAttribute("data-lyric-row")) || 1;
@@ -37648,7 +37770,7 @@ ${xml}
       selectedId = null;
       remember();
       draw();
-      statusEl.textContent = "Passage effac\xE9.";
+      statusEl.textContent = "Mesures supprim\xE9es.";
       return;
     }
     const notes = selectedNotes();
@@ -37949,10 +38071,15 @@ ${xml}
   }
   function onPointerDown(event) {
     pinnedStatus = "";
-    if (event.button !== 0 || event.shiftKey || !score) return;
+    if (event.button !== 0 || !score) return;
     if (placingWriting) return;
+    if (event.target?.closest?.("[data-delete-measures]")) {
+      removeSelected();
+      suppressScoreClick = true;
+      return;
+    }
     const writing = event.target?.closest?.("[data-writing-id]");
-    if (writing && allows("paroles")) {
+    if (writing && allows("paroles") && !event.shiftKey) {
       drag = {
         kind: "writing",
         id: writing.getAttribute("data-writing-id"),
@@ -37962,10 +38089,42 @@ ${xml}
       };
       return;
     }
+    if (event.target?.closest?.("[data-lyric-row]")) return;
     const point = pointerPoint(event);
     if (!point) return;
     const hit = hitAt(hits, point.x, point.y);
     if (!hit) return;
+    const onNote = Boolean(event.target?.closest?.("[data-note-id]"));
+    if (hit.kind === "barline" && !onNote && !event.shiftKey) {
+      const left = score.measures[hit.measureIndex];
+      const right = score.measures[hit.nextIndex];
+      drag = {
+        kind: "barline",
+        measureIndex: hit.measureIndex,
+        barX: hit.barX,
+        base: {
+          left: weightOf(left, score.staves, score.timeSignature),
+          right: weightOf(right, score.staves, score.timeSignature)
+        },
+        leftWidth: spanWidth(hit.measureIndex),
+        rightWidth: spanWidth(hit.nextIndex),
+        x: event.clientX,
+        y: event.clientY,
+        moved: false
+      };
+      return;
+    }
+    if (hit.kind === "measure" || event.shiftKey && hit.measureIndex != null && !onNote) {
+      drag = {
+        kind: "measures",
+        anchor: hit.kind === "barline" && point.x >= hit.barX ? hit.nextIndex : hit.measureIndex,
+        x: event.clientX,
+        y: event.clientY,
+        moved: false
+      };
+      return;
+    }
+    if (event.shiftKey || hit.kind === "barline") return;
     drag = {
       staveId: hit.staveId,
       index: indexFromHit(hit, point.x),
@@ -37975,8 +38134,49 @@ ${xml}
       moved: false
     };
   }
+  function spanWidth(measureIndex) {
+    const node = scoreEl.querySelector(`[data-measure-span="${measureIndex}"]`);
+    return Number(node?.getAttribute("width")) || 0;
+  }
+  function measureIndexAt(hit, x) {
+    if (!hit) return null;
+    if (hit.kind === "barline") return x >= hit.barX ? hit.nextIndex : hit.measureIndex;
+    if (hit.measureIndex == null) return null;
+    return hit.measureIndex;
+  }
   function onPointerMove(event) {
-    if (!drag || !score) return;
+    if (!drag || !score) {
+      paintPointer(event);
+      return;
+    }
+    if (drag.kind === "barline") {
+      if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
+      const point2 = pointerPoint(event);
+      if (!point2 || !(drag.leftWidth > 0) || !(drag.rightWidth > 0)) return;
+      if (!drag.moved) commit();
+      drag.moved = true;
+      const pair = drag.leftWidth + drag.rightWidth;
+      const nextLeft = Math.max(72, Math.min(pair - 72, drag.leftWidth + (point2.x - drag.barX)));
+      setBarShare(score, drag.measureIndex, nextLeft / pair, drag.base);
+      selection = { barline: drag.measureIndex };
+      selectedId = null;
+      draw();
+      return;
+    }
+    if (drag.kind === "measures") {
+      if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+      const point2 = pointerPoint(event);
+      if (!point2) return;
+      const hit2 = hitAt(hits, point2.x, point2.y) || frameAt(hits, point2.x, point2.y);
+      const measureIndex = measureIndexAt(hit2, point2.x);
+      if (measureIndex == null) return;
+      drag.moved = true;
+      selection = { allStaves: true, staveId, anchorMeasure: drag.anchor, focusMeasure: measureIndex };
+      selectedId = null;
+      cursor = { measureIndex, eventIndex: 0 };
+      draw();
+      return;
+    }
     if (drag.kind === "writing") {
       if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
       const point2 = pointerPoint(event);
@@ -37997,8 +38197,22 @@ ${xml}
     if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
     const point = pointerPoint(event);
     if (!point) return;
-    const hit = hitAt(hits, point.x, point.y);
+    const raw = hitAt(hits, point.x, point.y);
+    const hit = raw && (raw.kind === "note" || raw.kind === "stave") ? raw : hits.find((item) => item.kind === "stave" && item.staveId === drag.staveId && point.x >= item.x && point.x <= item.x + item.w) || raw;
     if (!hit) return;
+    if (hit.kind !== "note" && hit.kind !== "stave") {
+      const measureIndex = measureIndexAt(hit, point.x);
+      if (measureIndex == null || drag.index < 0) return;
+      drag.moved = true;
+      const notes2 = staveNotes(score, drag.staveId);
+      const focusIndex2 = notes2.findLastIndex((note2) => note2.measureIndex <= measureIndex);
+      if (focusIndex2 < 0) return;
+      staveId = drag.staveId;
+      selection = { staveId, anchorIndex: drag.index, focusIndex: focusIndex2 };
+      cursor = { measureIndex: notes2[focusIndex2].measureIndex, eventIndex: notes2[focusIndex2].eventIndex + 1 };
+      draw();
+      return;
+    }
     if (hit.staveId !== drag.staveId) {
       drag.moved = true;
       const from = Math.min(drag.measureIndex, hit.measureIndex);
@@ -38020,8 +38234,38 @@ ${xml}
     cursor = { measureIndex: note.measureIndex, eventIndex: note.eventIndex + 1 };
     draw();
   }
+  function paintPointer(event) {
+    const point = pointerPoint(event);
+    const hit = point ? hitAt(hits, point.x, point.y) : null;
+    const onNote = Boolean(event.target?.closest?.("[data-note-id]"));
+    if (event.target?.closest?.("[data-delete-measures]")) scoreEl.style.cursor = "pointer";
+    else if (hit?.kind === "barline" && !onNote) scoreEl.style.cursor = "ew-resize";
+    else if (hit?.kind === "measure" && !onNote) scoreEl.style.cursor = "pointer";
+    else scoreEl.style.cursor = "";
+  }
   function onPointerUp() {
     if (!drag) return;
+    if (drag.kind === "barline") {
+      if (drag.moved) remember();
+      else {
+        selection = { barline: drag.measureIndex };
+        selectedId = null;
+        draw();
+      }
+      suppressScoreClick = true;
+      drag = null;
+      return;
+    }
+    if (drag.kind === "measures") {
+      if (!drag.moved) {
+        selection = { allStaves: true, staveId, anchorMeasure: drag.anchor, focusMeasure: drag.anchor };
+        selectedId = null;
+        draw();
+      }
+      suppressScoreClick = true;
+      drag = null;
+      return;
+    }
     if (drag.kind === "writing" && drag.moved) remember();
     suppressScoreClick = drag.moved;
     drag = null;
@@ -38189,6 +38433,7 @@ ${xml}
       selection.anchorMeasure = Math.max(0, Math.min(selection.anchorMeasure, last));
       selection.focusMeasure = Math.max(0, Math.min(selection.focusMeasure, last));
     }
+    if (Number.isInteger(selection?.barline) && selection.barline >= score.measures.length - 1) selection = null;
     if (selectedId && !findLocation(score, selectedId)) {
       selectedId = null;
       selectedPitch = null;
