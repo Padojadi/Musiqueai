@@ -11,7 +11,7 @@ export const SINGERS = {
   // du mi bémol 4 au fa dièse 5, formants vers 700, 1260 et 2940 Hz.
   // Le soprano et l'alto chantent cette voix.
   soprano: { label: "Soprano", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 0.0018, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
-  alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 0.0018, warmHz: 900, rolloff: 4500, low: 63, high: 78 },
+  alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 0.0018, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
   tenor: { label: "Tenor", shift: [0.96, 0.99, 1.01, 0.99], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.26, chestHz: 400, warmth: 1.6, presence: 0.3, sine: 0.26, body: 0.26, shine: 0.38, breath: 0.002, warmHz: 860, rolloff: 3600, low: 47, high: 72 },
   bass: { label: "Basse", shift: [0.82, 0.86, 0.9, 0.86], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.4, chest: 0.55, chestHz: 210, warmth: 3.2, presence: 0, sine: 0.34, body: 0.36, shine: 0.24, breath: 0.0015, warmHz: 560, rolloff: 1800, low: 36, high: 57 },
 };

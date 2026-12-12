@@ -93,9 +93,8 @@ test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () =
   assert.ok(SINGERS.tenor.low <= 58 && SINGERS.tenor.high >= 70);
   assert.ok(SINGERS.bass.low <= 41 && SINGERS.bass.high >= 41);
   assert.ok(SINGERS.solo.low <= 67 && SINGERS.solo.high >= 70);
-  assert.ok(SINGERS.soprano.rolloff > SINGERS.solo.rolloff);
-  assert.ok(SINGERS.solo.rolloff > SINGERS.alto.rolloff);
-  assert.ok(SINGERS.alto.rolloff > SINGERS.tenor.rolloff);
+  assert.equal(SINGERS.alto.rolloff, SINGERS.soprano.rolloff);
+  assert.ok(SINGERS.soprano.rolloff > SINGERS.tenor.rolloff);
   assert.ok(SINGERS.tenor.rolloff > SINGERS.bass.rolloff);
   assert.equal(SINGERS.bass.label, "Basse");
 });
@@ -119,6 +118,7 @@ test("les femmes chantent le timbre et la tessiture du soprano enregistré", () 
   assert.ok(placePitch(196, "alto") > 390);
   assert.equal(SINGERS.tenor.low, 47);
   assert.equal(SINGERS.bass.low, 36);
+  assert.equal(SINGERS.alto.rolloff, SINGERS.soprano.rolloff);
   assert.equal(SINGERS.tenor.rolloff, 3600);
   assert.equal(SINGERS.bass.rolloff, 1800);
 });
