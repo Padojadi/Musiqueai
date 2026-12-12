@@ -28,6 +28,8 @@ import {
   pastePassage,
   makeEvent,
   moveWriting,
+  restEvents,
+  restMeasures,
   mergeScores,
   neighborNote,
   nextLyricLine,
@@ -221,6 +223,35 @@ test("les notes sélectionnées montent ensemble d'un degré", () => {
   shiftEvent(score, ids[0], -1);
   assert.equal(staveNotes(score, staveId)[0].event.pitches[0].step, "c");
   assert.equal(staveNotes(score, staveId)[1].event.pitches[0].step, "f");
+});
+
+test("effacer des notes laisse les suivantes dans leur mesure", () => {
+  const score = createScore();
+  const staveId = score.staves[0].id;
+  const ids = [];
+  for (let index = 0; index < 5; index += 1) {
+    ids.push(insertEvent(score, staveId, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 4, accidental: null }],
+      duration: "q",
+    })));
+  }
+  const measuresBefore = score.measures.length;
+  assert.equal(score.measures[0].events[staveId].length, 4);
+  assert.equal(score.measures[1].events[staveId][0].id, ids[4]);
+  restEvents(score, staveId, [ids[0], ids[1]]);
+  assert.equal(score.measures.length, measuresBefore);
+  assert.equal(score.measures[0].events[staveId].length, 4);
+  assert.equal(score.measures[0].events[staveId][0].rest, true);
+  assert.equal(score.measures[0].events[staveId][1].rest, true);
+  assert.equal(score.measures[0].events[staveId][0].duration, "q");
+  assert.equal(score.measures[0].events[staveId][2].id, ids[2]);
+  assert.equal(score.measures[0].events[staveId][3].id, ids[3]);
+  assert.equal(score.measures[1].events[staveId][0].id, ids[4]);
+  assert.equal(score.measures[1].events[staveId][0].pitches[0].step, "c");
+  restMeasures(score, 0, 0);
+  assert.equal(score.measures.length, measuresBefore);
+  assert.ok(score.measures[0].events[staveId].every((event) => event.rest));
+  assert.equal(score.measures[1].events[staveId][0].id, ids[4]);
 });
 
 test("un ensemble de notes se copie, se colle et s'efface", () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { correctHarmony, harmonize, spell, voiceFaults } from "./harmony.js";
-import { addPart, createScore, makeEvent } from "./score.js";
+import { addPart, addStave, createScore, makeEvent } from "./score.js";
 import { KEYS, midiOf } from "./theory.js";
 
 function writeTune(score, notes) {
@@ -149,6 +149,78 @@ test("une partition vide n'est pas harmonisée", () => {
   assert.equal(result.ok, false);
   assert.match(result.message, /mélodie/);
   assert.equal(score.staves.length, before);
+});
+
+test("l'harmonisation peut ne couvrir que les notes choisies", () => {
+  const score = createScore();
+  writeTune(score, [
+    { step: "c", octave: 4, lyric: "Do" },
+    { step: "d", octave: 4, lyric: "ré" },
+    { step: "e", octave: 4, lyric: "mi" },
+    { step: "f", octave: 4, lyric: "fa" },
+    { step: "g", octave: 4, lyric: "sol" },
+  ]);
+  const melodyId = score.staves[0].id;
+  const events = score.measures.flatMap((measure) => measure.events[melodyId]);
+  const keptId = events[4].id;
+  const empty = harmonize(score, []);
+  assert.equal(empty.ok, false);
+  assert.match(empty.message, /Sélectionnez/);
+  const result = harmonize(score, [events[0].id, events[1].id]);
+  assert.equal(result.ok, true);
+  assert.equal(result.count, 2);
+  assert.match(result.message, /harmonisées/);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const sopranoEvents = score.measures.flatMap((measure) => measure.events[soprano.id]);
+  assert.equal(sopranoEvents[0].lyric, "Do");
+  assert.equal(sopranoEvents[0].chord, "I");
+  assert.equal(sopranoEvents[2].pitches[0].step, "e");
+  assert.equal(sopranoEvents[2].lyric, "mi");
+  assert.equal(sopranoEvents[2].chord || "", "");
+  assert.equal(sopranoEvents[4].id, keptId);
+  assert.equal(sopranoEvents[4].pitches[0].step, "g");
+  assert.equal(sopranoEvents[4].lyric, "sol");
+  const alto = score.staves.find((stave) => stave.part === "alto");
+  const altoFirst = score.measures[0].events[alto.id];
+  assert.equal(altoFirst.length, 4);
+  assert.equal(altoFirst[0].rest, false);
+  assert.equal(altoFirst[1].rest, false);
+  assert.equal(altoFirst[2].rest, true);
+  assert.equal(altoFirst[3].rest, true);
+  assert.equal((score.measures[1].events[alto.id] || []).length, 0);
+  const violin = score.staves.find((stave) => stave.part === "violin");
+  assert.equal((score.measures[1].events[violin.id] || []).length, 0);
+  assert.ok(midiOf(altoFirst[0].pitches[0], "C") < 60);
+});
+
+test("les notes choisies sur une autre portée deviennent la mélodie harmonisée", () => {
+  const score = createScore();
+  writeTune(score, [
+    { step: "c", octave: 4 },
+    { step: "d", octave: 4 },
+    { step: "e", octave: 4 },
+    { step: "f", octave: 4 },
+  ]);
+  const upper = score.staves[0].id;
+  const lowerId = addStave(score, "bass");
+  const lowerNotes = ["g", "a", "b", "c"].map((step, index) => {
+    const event = makeEvent({
+      pitches: [{ step, octave: index === 3 ? 5 : 4, accidental: null }],
+      duration: "q",
+    });
+    score.measures[0].events[lowerId].push(event);
+    return event;
+  });
+  const beforeUpper = score.measures[0].events[upper].map((event) => event.pitches[0].step).join("");
+  const result = harmonize(score, [lowerNotes[0].id, lowerNotes[1].id]);
+  assert.equal(result.ok, true);
+  assert.equal(result.count, 2);
+  assert.equal(score.measures[0].events[upper].map((event) => event.pitches[0].step).join(""), beforeUpper);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const written = score.measures[0].events[soprano.id].filter((event) => !event.rest);
+  assert.equal(written.length, 2);
+  assert.equal(written[0].pitches[0].step, "g");
+  assert.equal(written[1].pitches[0].step, "a");
 });
 
 test("la correction enlève les quintes parallèles sans déplacer le soprano", () => {

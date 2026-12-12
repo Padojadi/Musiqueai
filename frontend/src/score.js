@@ -438,6 +438,47 @@ export function cloneEvents(events) {
   });
 }
 
+function silenceEvent(event) {
+  event.rest = true;
+  event.pitches = [];
+  event.lyric = "";
+  event.verses = [];
+  event.chord = "";
+  event.articulations = [];
+  event.ornament = null;
+  event.dynamic = null;
+  event.hairpin = null;
+  event.tie = false;
+  event.slur = false;
+  delete event.correction;
+}
+
+/** Remplace les notes par des silences de même durée, sans déplacer les suivantes. */
+export function restEvents(score, staveId, ids) {
+  const idSet = new Set(ids);
+  let count = 0;
+  for (const measure of score.measures) {
+    for (const event of measure.events[staveId] || []) {
+      if (!idSet.has(event.id)) continue;
+      silenceEvent(event);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** Vide les notes des mesures choisies et laisse ces mesures à leur place. */
+export function restMeasures(score, from, to) {
+  const start = Math.max(0, Math.min(from, to, score.measures.length - 1));
+  const end = Math.max(0, Math.min(Math.max(from, to), score.measures.length - 1));
+  for (let index = start; index <= end; index += 1) {
+    for (const list of Object.values(score.measures[index].events || {})) {
+      for (const event of list || []) silenceEvent(event);
+    }
+  }
+  return end - start + 1;
+}
+
 export function deleteEvents(score, staveId, ids) {
   const idSet = new Set(ids);
   let start = score.measures.length;
