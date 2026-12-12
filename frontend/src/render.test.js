@@ -81,9 +81,10 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   open.measures = open.measures.slice(0, 5);
   renderScore(host, open, { width: 1100 });
   const staffLines = [...host.querySelectorAll("[data-staff-line]")];
-  assert.equal(staffLines.length, 10);
+  const drawn = Number(host.querySelector("svg").style.width.replace("px", ""));
+  assert.equal(staffLines.length, 5);
   const spans = staffLines.map((line) => Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")));
-  assert.ok(spans.every((span) => span > 900));
+  assert.ok(spans.every((span) => span > drawn * 0.7));
   assert.ok(Math.max(...spans) - Math.min(...spans) < 1);
 
   const choir = createScore();
@@ -171,7 +172,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
 
   const stacked = createScore();
   stacked.showLyrics = true;
-  stacked.measures = stacked.measures.slice(0, 5);
+  stacked.measures = stacked.measures.slice(0, 8);
   insertEvent(stacked, stacked.staves[0].id, 0, 0, makeEvent({
     pitches: [{ step: "e", octave: 4, accidental: null }],
     duration: "q",
@@ -214,7 +215,8 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   const arranger = host.querySelector("[data-heading='arranger']");
   assert.equal(title.textContent, "Chant du soir");
   assert.equal(title.getAttribute("text-anchor"), "middle");
-  assert.ok(Math.abs(Number(title.getAttribute("x")) - 400) < 1);
+  const pageWidth = Number(host.querySelector("svg").style.width.replace("px", ""));
+  assert.ok(Math.abs(Number(title.getAttribute("x")) - pageWidth / 2) < 1);
   assert.equal(composer.textContent, "Martin");
   assert.equal(arranger.textContent, "Durand");
   assert.equal(composer.getAttribute("text-anchor"), "end");
@@ -280,4 +282,63 @@ test("un texte libre s'écrit sur la partition, à part des paroles", async () =
   assert.equal(host.querySelectorAll("[data-lyric-row]").length, 0);
   const frame = frameAt(hits, 20, hits.find((hit) => hit.kind === "frame").originY);
   assert.equal(frame.measureIndex, 0);
+});
+
+test("la page portrait garde chaque syllabe sur sa note, avec six à huit mesures", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { createExample, writeLyric } = await import("./score.js");
+  const { measuresOnLine, portraitWidth, renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const example = createExample();
+  const staveId = example.staves[0].id;
+  const before = example.measures.map((measure) => (measure.events[staveId] || []).map((event) => ({
+    id: event.id,
+    lyric: event.lyric || "",
+    duration: event.duration,
+    step: event.pitches[0]?.step || "r",
+  })));
+  const sheet = portraitWidth(1400, 1000);
+  assert.ok(measuresOnLine(sheet) >= 6 && measuresOnLine(sheet) <= 8);
+  renderScore(host, example, { width: 1400, viewHeight: 1000 });
+  const after = example.measures.map((measure) => (measure.events[staveId] || []).map((event) => ({
+    id: event.id,
+    lyric: event.lyric || "",
+    duration: event.duration,
+    step: event.pitches[0]?.step || "r",
+  })));
+  assert.deepEqual(after, before);
+  const drawnWidth = Number(host.querySelector("svg").style.width.replace("px", ""));
+  const perLine = measuresOnLine(drawnWidth);
+  assert.ok(perLine >= 6 && perLine <= 8);
+  assert.equal(host.querySelectorAll("[data-system]").length, Math.ceil(example.measures.length / perLine));
+  const positions = [...host.querySelectorAll("[data-lyric]")].map((text) => ({
+    id: text.getAttribute("data-note-id"),
+    x: text.getAttribute("x"),
+    lyric: text.textContent,
+  }));
+  assert.ok(positions.length >= 8);
+  for (const text of positions) {
+    const owner = before.flat().find((event) => event.id === text.id);
+    assert.equal(text.lyric, owner.lyric);
+    assert.ok(host.querySelector(`.vf-stavenote[data-note-id="${text.id}"]`));
+  }
+  const target = before.flat().find((event) => event.lyric === "clair");
+  writeLyric(example.measures.flatMap((measure) => measure.events[staveId] || []).find((event) => event.id === target.id), 1, "Anticonstitutionnellement");
+  renderScore(host, example, { width: 1400, viewHeight: 1000 });
+  const again = [...host.querySelectorAll("[data-lyric]")].map((text) => ({
+    id: text.getAttribute("data-note-id"),
+    x: text.getAttribute("x"),
+    size: Number(text.getAttribute("font-size")),
+  }));
+  for (const text of positions) {
+    const next = again.find((item) => item.id === text.id);
+    assert.equal(next.x, text.x);
+  }
+  assert.ok(again.find((item) => item.id === target.id).size < 22);
+  assert.ok(again.find((item) => item.id === target.id).size >= 12);
 });
