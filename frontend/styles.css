@@ -175,15 +175,13 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 .more summary::-webkit-details-marker { display: none; }
 .toolbar.extra { padding: 0 0 12px; }
-.score { display: flex; flex-direction: column; align-items: center; padding: 12px 22px 0; outline: none; }
-.sheet { width: auto; max-width: 100%; }
+.score { padding: 12px 22px 0; outline: none; }
+.sheet { width: 100%; }
 .sheet svg {
   display: block;
   background: var(--sheet);
   border-radius: 20px;
 }
-.sheet [data-barline] { cursor: ew-resize; }
-.sheet [data-delete-measures] { cursor: pointer; }
 .piano {
   position: relative;
   height: 104px;
