@@ -2231,6 +2231,42 @@
       return copy;
     });
   }
+  function silenceEvent(event) {
+    event.rest = true;
+    event.pitches = [];
+    event.lyric = "";
+    event.verses = [];
+    event.chord = "";
+    event.articulations = [];
+    event.ornament = null;
+    event.dynamic = null;
+    event.hairpin = null;
+    event.tie = false;
+    event.slur = false;
+    delete event.correction;
+  }
+  function restEvents(score2, staveId2, ids) {
+    const idSet = new Set(ids);
+    let count = 0;
+    for (const measure of score2.measures) {
+      for (const event of measure.events[staveId2] || []) {
+        if (!idSet.has(event.id)) continue;
+        silenceEvent(event);
+        count += 1;
+      }
+    }
+    return count;
+  }
+  function restMeasures(score2, from, to) {
+    const start = Math.max(0, Math.min(from, to, score2.measures.length - 1));
+    const end = Math.max(0, Math.min(Math.max(from, to), score2.measures.length - 1));
+    for (let index = start; index <= end; index += 1) {
+      for (const list of Object.values(score2.measures[index].events || {})) {
+        for (const event of list || []) silenceEvent(event);
+      }
+    }
+    return end - start + 1;
+  }
   function deleteEvents(score2, staveId2, ids) {
     const idSet = new Set(ids);
     let start = score2.measures.length;
@@ -2263,24 +2299,6 @@
     measure.events[staveId2].splice(at, 0, ...copies);
     reflowFrom(score2, staveId2, measureIndex);
     return copies.map((event) => event.id);
-  }
-  function deleteEvent(score2, eventId) {
-    const place = findLocation(score2, eventId);
-    if (!place) return null;
-    const list = score2.measures[place.measureIndex].events[place.staveId];
-    const event = list[place.eventIndex];
-    if (event.tupletGroup) {
-      const group = event.tupletGroup;
-      for (const measure of score2.measures) {
-        for (const item of measure.events[place.staveId] || []) {
-          if (item.tupletGroup === group) item.tupletGroup = null;
-        }
-      }
-    }
-    list.splice(place.eventIndex, 1);
-    reflowFrom(score2, place.staveId, place.measureIndex);
-    const next = list[place.eventIndex] || list[place.eventIndex - 1] || null;
-    return next ? next.id : null;
   }
   function sortPitches(pitches, keySignature) {
     return [...pitches].sort((a, b) => midiOf(a, keySignature) - midiOf(b, keySignature));
@@ -2477,19 +2495,6 @@
       }
     });
     return { at, count: passage.measures.length };
-  }
-  function deleteMeasures(score2, from, to) {
-    const start = Math.max(0, Math.min(from, to, score2.measures.length - 1));
-    const end = Math.max(0, Math.min(Math.max(from, to), score2.measures.length - 1));
-    const count = end - start + 1;
-    if (count >= score2.measures.length) {
-      score2.measures.splice(0, score2.measures.length, blankMeasure(score2));
-      score2.writings = [];
-      return 0;
-    }
-    score2.measures.splice(start, count);
-    dropWritings(score2, start, count);
-    return start;
   }
   function deleteMeasure(score2, measureIndex) {
     if (score2.measures.length < 2) return;
@@ -3133,27 +3138,34 @@
       pitches: sortPitches(unique.map((midi) => spell(midi, key)), key)
     });
   }
-  function writeVoice(score2, stave, plans, name, key, options = {}) {
+  function placeEvents(score2, stave, plans, key, build, keep) {
     for (const plan of plans) {
-      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => noteEvent(
-        item.event,
-        item.voices ? item.voices[name] : null,
-        key,
-        {
-          lyric: Boolean(options.lyric),
-          chord: options.chord && item.chord ? item.chord.name : ""
-        }
-      ));
+      if (keep && !plan.row.some((item) => item.write)) continue;
+      const current = (score2.measures[plan.measureIndex].events[stave.id] || []).slice();
+      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item, index) => {
+        if (!keep || item.write) return build(item);
+        if (current[index]) return current[index];
+        return noteEvent(item.event, null, key);
+      });
     }
   }
-  function writeChordStaff(score2, stave, plans, names, key) {
-    for (const plan of plans) {
-      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => chordEvent(
-        item.event,
-        names.map((name) => item.voices?.[name]).filter((midi) => midi != null),
-        key
-      ));
-    }
+  function writeVoice(score2, stave, plans, name, key, options = {}) {
+    placeEvents(score2, stave, plans, key, (item) => noteEvent(
+      item.event,
+      item.voices ? item.voices[name] : null,
+      key,
+      {
+        lyric: Boolean(options.lyric),
+        chord: options.chord && item.chord ? item.chord.name : ""
+      }
+    ), options.keep);
+  }
+  function writeChordStaff(score2, stave, plans, names, key, keep) {
+    placeEvents(score2, stave, plans, key, (item) => chordEvent(
+      item.event,
+      names.map((name) => item.voices?.[name]).filter((midi) => midi != null),
+      key
+    ), keep);
   }
   function ensurePart(score2, partId) {
     const existing = score2.staves.filter((stave) => stave.part === partId);
@@ -3174,38 +3186,70 @@
     }
     return ensurePart(score2, "soprano")[0];
   }
-  function writeDoubling(score2, partId, plans, voice, shift, key, { create, lyric }) {
+  function writeDoubling(score2, partId, plans, voice, shift, key, { create, lyric, keep }) {
     const present = score2.staves.filter((stave2) => stave2.part === partId);
     const staves = present.length ? present : create ? ensurePart(score2, partId) : [];
     const stave = staves[0];
     if (!stave) return;
-    for (const plan of plans) {
-      score2.measures[plan.measureIndex].events[stave.id] = plan.row.map((item) => {
-        if (!item.voices) return noteEvent(item.event, null, key);
-        let midi = item.voices[voice] + shift;
-        if (shift && midi < 28) midi = item.voices[voice];
-        return noteEvent(item.event, midi, key, { lyric: Boolean(lyric) });
-      });
-    }
+    placeEvents(score2, stave, plans, key, (item) => {
+      if (!item.voices) return noteEvent(item.event, null, key);
+      let midi = item.voices[voice] + shift;
+      if (shift && midi < 28) midi = item.voices[voice];
+      return noteEvent(item.event, midi, key, { lyric: Boolean(lyric) });
+    }, keep);
   }
-  function writePiano(score2, plans, key, { create }) {
+  function writePiano(score2, plans, key, { create, keep }) {
     const present = score2.staves.filter((stave) => stave.part === "piano");
     const staves = present.length ? present : create ? ensurePart(score2, "piano") : [];
     const right = staves.find((stave) => stave.clef !== "bass");
     const left = staves.find((stave) => stave.clef === "bass");
     if (!right || !left) return;
-    writeChordStaff(score2, right, plans, ["s", "a"], key);
-    writeChordStaff(score2, left, plans, ["t", "b"], key);
+    writeChordStaff(score2, right, plans, ["s", "a"], key, keep);
+    writeChordStaff(score2, left, plans, ["t", "b"], key, keep);
   }
-  function writeAccompaniment(score2, plans, key, { create, solo }) {
+  function writeAccompaniment(score2, plans, key, { create, solo, keep }) {
     if (solo) {
       const sourceIsSolo = score2.staves.some((stave) => stave.part === "solo" && stave.id === plans.sourceId);
-      if (!sourceIsSolo) writeDoubling(score2, "solo", plans, "s", 0, key, { create, lyric: true });
+      if (!sourceIsSolo) writeDoubling(score2, "solo", plans, "s", 0, key, { create, lyric: true, keep });
     }
     for (const [partId, voice, shift] of DOUBLINGS) {
-      writeDoubling(score2, partId, plans, voice, shift, key, { create });
+      writeDoubling(score2, partId, plans, voice, shift, key, { create, keep });
     }
-    writePiano(score2, plans, key, { create });
+    writePiano(score2, plans, key, { create, keep });
+  }
+  function chosenNotes(score2, source, eventIds) {
+    if (!eventIds) return null;
+    const wanted = new Set(eventIds);
+    const onSource = /* @__PURE__ */ new Set();
+    const positions = [];
+    score2.measures.forEach((measure, measureIndex) => {
+      (measure.events[source.id] || []).forEach((event, eventIndex) => {
+        if (!wanted.has(event.id)) return;
+        if (!event.rest) onSource.add(event.id);
+        positions.push({ measureIndex, eventIndex });
+      });
+      for (const [staveId2, events] of Object.entries(measure.events || {})) {
+        if (staveId2 === source.id) continue;
+        (events || []).forEach((event, eventIndex) => {
+          if (wanted.has(event.id)) positions.push({ measureIndex, eventIndex });
+        });
+      }
+    });
+    if (onSource.size) return onSource;
+    const chosen = /* @__PURE__ */ new Set();
+    for (const place of positions) {
+      const event = score2.measures[place.measureIndex].events[source.id]?.[place.eventIndex];
+      if (event && !event.rest) chosen.add(event.id);
+    }
+    if (chosen.size) return chosen;
+    const measures = new Set(positions.map((place) => place.measureIndex));
+    score2.measures.forEach((measure, measureIndex) => {
+      if (!measures.has(measureIndex)) return;
+      for (const event of measure.events[source.id] || []) {
+        if (!event.rest) chosen.add(event.id);
+      }
+    });
+    return chosen;
   }
   function choirStaves(score2) {
     const soprano = score2.staves.find((stave) => stave.part === "soprano");
@@ -3223,13 +3267,22 @@
       });
     }
   }
-  function harmonize(score2) {
+  function harmonize(score2, eventIds = null) {
     const source = melodyStave(score2);
     if (!source) return { ok: false, message: "\xC9crivez d'abord la m\xE9lodie \xE0 harmoniser." };
+    const chosen = chosenNotes(score2, source, eventIds);
+    if (chosen && !chosen.size) {
+      return { ok: false, message: "S\xE9lectionnez des notes de la m\xE9lodie \xE0 harmoniser." };
+    }
     const key = score2.keySignature || "C";
-    clearCorrections(score2);
+    if (!chosen) clearCorrections(score2);
     const plans = realize(score2, source);
     plans.sourceId = source.id;
+    for (const plan of plans) {
+      for (const item of plan.row) {
+        item.write = Boolean(item.voices) && (!chosen || chosen.has(item.event?.id));
+      }
+    }
     const soprano = claimSoprano(score2, source);
     const alto = ensurePart(score2, "alto")[0];
     const tenor = ensurePart(score2, "tenor")[0];
@@ -3237,17 +3290,15 @@
     if (!soprano || !alto || !tenor || !bass) {
       return { ok: false, message: "Les quatre voix n'ont pas pu \xEAtre ajout\xE9es." };
     }
-    writeVoice(score2, soprano, plans, "s", key, { lyric: true, chord: true });
-    writeVoice(score2, alto, plans, "a", key);
-    writeVoice(score2, tenor, plans, "t", key);
-    writeVoice(score2, bass, plans, "b", key);
-    writeAccompaniment(score2, plans, key, { create: true, solo: true });
-    const count = plans.reduce((sum, plan) => sum + plan.row.filter((item) => item.voices).length, 0);
-    return {
-      ok: true,
-      count,
-      message: `Harmonisation \xE0 quatre voix (${count} notes), avec solo, cordes et piano.`
-    };
+    const keep = Boolean(chosen);
+    writeVoice(score2, soprano, plans, "s", key, { lyric: true, chord: true, keep });
+    writeVoice(score2, alto, plans, "a", key, { keep });
+    writeVoice(score2, tenor, plans, "t", key, { keep });
+    writeVoice(score2, bass, plans, "b", key, { keep });
+    writeAccompaniment(score2, plans, key, { create: true, solo: true, keep });
+    const count = plans.reduce((sum, plan) => sum + plan.row.filter((item) => item.write).length, 0);
+    const message = chosen ? `Harmonisation de ${count} note${count > 1 ? "s" : ""} s\xE9lectionn\xE9e${count > 1 ? "s" : ""}.` : `Harmonisation \xE0 quatre voix (${count} notes), avec solo, cordes et piano.`;
+    return { ok: true, count, message };
   }
   function eventMark(event, key) {
     if (!event) return "";
@@ -36439,7 +36490,7 @@ ${xml}
         { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") }
       ] : [],
       ...allows("harmoniser") ? [
-        { label: "Harmoniser \xE0 4 voix", run: () => runHarmony("harmonize") },
+        { label: selection ? "Harmoniser la s\xE9lection" : "Harmoniser \xE0 4 voix", run: () => runHarmony("harmonize") },
         { label: "Corriger l'harmonisation", run: () => runHarmony("correct") }
       ] : [],
       ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
@@ -36522,12 +36573,28 @@ ${xml}
     box.hidden = false;
     reportHarmony(title);
   }
+  function harmonyEventIds() {
+    if (!selection || !score) return null;
+    if (selection.allStaves) {
+      const span = measureSpan();
+      if (!span) return [];
+      const ids = [];
+      for (const stave of score.staves) {
+        for (const note of staveNotes(score, stave.id)) {
+          if (note.measureIndex < span.from || note.measureIndex > span.to || note.event.rest) continue;
+          ids.push(note.event.id);
+        }
+      }
+      return ids;
+    }
+    return selectedNotes().filter((note) => !note.event.rest).map((note) => note.event.id);
+  }
   function runHarmony(kind) {
     if (!allows("harmoniser") || !score) return;
     const snapshot = cloneScore(score);
     let result;
     try {
-      result = kind === "correct" ? correctHarmony(score) : harmonize(score);
+      result = kind === "correct" ? correctHarmony(score) : harmonize(score, harmonyEventIds());
     } catch (error) {
       score = snapshot;
       console.error(error);
@@ -37439,13 +37506,13 @@ ${xml}
       if (!span) return;
       player.stop(false);
       commit();
-      const at = deleteMeasures(score, span.from, span.to);
-      cursor = { measureIndex: Math.min(at, score.measures.length - 1), eventIndex: 0 };
+      restMeasures(score, span.from, span.to);
+      cursor = { measureIndex: span.from, eventIndex: 0 };
       selection = null;
       selectedId = null;
       remember();
       draw();
-      statusEl.textContent = "Passage effac\xE9.";
+      statusEl.textContent = "Notes effac\xE9es. Les mesures restent en place.";
       return;
     }
     const notes = selectedNotes();
@@ -37453,22 +37520,24 @@ ${xml}
       player.stop(false);
       commit();
       const first2 = notes[0];
-      deleteEvents(score, selection.staveId, notes.map((note) => note.event.id));
+      restEvents(score, selection.staveId, notes.map((note) => note.event.id));
       staveId = selection.staveId;
       cursor = { measureIndex: first2.measureIndex, eventIndex: first2.eventIndex };
       selection = null;
       remember();
       draw();
+      statusEl.textContent = "Notes effac\xE9es. Les autres notes restent en place.";
       return;
     }
     const place = selected();
     if (!place) return;
     player.stop(false);
     commit();
-    deleteEvent(score, place.event.id);
+    restEvents(score, place.staveId, [place.event.id]);
     cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex };
     remember();
     draw();
+    statusEl.textContent = "Note effac\xE9e. Les autres notes restent en place.";
   }
   function measureSpan(current = selection) {
     if (!current?.allStaves || !score?.measures.length) return null;
@@ -38270,6 +38339,10 @@ ${xml}
     document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
     document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
     document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
+    const harmonyButton = document.querySelector("[data-cmd='harmonize']");
+    if (harmonyButton) {
+      harmonyButton.title = selection ? "Harmoniser seulement les notes s\xE9lectionn\xE9es" : "Harmoniser la m\xE9lodie \xE0 quatre voix, avec solo, cordes et piano";
+    }
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
   }

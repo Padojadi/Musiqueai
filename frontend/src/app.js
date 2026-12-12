@@ -26,10 +26,8 @@ import {
   createExample,
   createScore,
   exportJson,
-  deleteEvent,
   deleteEvents,
   deleteMeasure,
-  deleteMeasures,
   deleteWriting,
   exportAbc,
   exportMusicXml,
@@ -44,6 +42,8 @@ import {
   nameVoices,
   pastePassage,
   reflowFrom,
+  restEvents,
+  restMeasures,
   neighborNote,
   noteIndexBefore,
   removeStave,
@@ -875,7 +875,7 @@ function writingMenu() {
       { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") },
     ] : []),
     ...(allows("harmoniser") ? [
-      { label: "Harmoniser à 4 voix", run: () => runHarmony("harmonize") },
+      { label: selection ? "Harmoniser la sélection" : "Harmoniser à 4 voix", run: () => runHarmony("harmonize") },
       { label: "Corriger l'harmonisation", run: () => runHarmony("correct") },
     ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
@@ -965,12 +965,29 @@ function showNotice(title, lines) {
   reportHarmony(title);
 }
 
+function harmonyEventIds() {
+  if (!selection || !score) return null;
+  if (selection.allStaves) {
+    const span = measureSpan();
+    if (!span) return [];
+    const ids = [];
+    for (const stave of score.staves) {
+      for (const note of staveNotes(score, stave.id)) {
+        if (note.measureIndex < span.from || note.measureIndex > span.to || note.event.rest) continue;
+        ids.push(note.event.id);
+      }
+    }
+    return ids;
+  }
+  return selectedNotes().filter((note) => !note.event.rest).map((note) => note.event.id);
+}
+
 function runHarmony(kind) {
   if (!allows("harmoniser") || !score) return;
   const snapshot = cloneScore(score);
   let result;
   try {
-    result = kind === "correct" ? correctHarmony(score) : harmonize(score);
+    result = kind === "correct" ? correctHarmony(score) : harmonize(score, harmonyEventIds());
   } catch (error) {
     score = snapshot;
     console.error(error);
@@ -1864,13 +1881,13 @@ function removeSelected() {
     if (!span) return;
     player.stop(false);
     commit();
-    const at = deleteMeasures(score, span.from, span.to);
-    cursor = { measureIndex: Math.min(at, score.measures.length - 1), eventIndex: 0 };
+    restMeasures(score, span.from, span.to);
+    cursor = { measureIndex: span.from, eventIndex: 0 };
     selection = null;
     selectedId = null;
     remember();
     draw();
-    statusEl.textContent = "Passage effacé.";
+    statusEl.textContent = "Notes effacées. Les mesures restent en place.";
     return;
   }
   const notes = selectedNotes();
@@ -1878,22 +1895,24 @@ function removeSelected() {
     player.stop(false);
     commit();
     const first = notes[0];
-    deleteEvents(score, selection.staveId, notes.map((note) => note.event.id));
+    restEvents(score, selection.staveId, notes.map((note) => note.event.id));
     staveId = selection.staveId;
     cursor = { measureIndex: first.measureIndex, eventIndex: first.eventIndex };
     selection = null;
     remember();
     draw();
+    statusEl.textContent = "Notes effacées. Les autres notes restent en place.";
     return;
   }
   const place = selected();
   if (!place) return;
   player.stop(false);
   commit();
-  deleteEvent(score, place.event.id);
+  restEvents(score, place.staveId, [place.event.id]);
   cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex };
   remember();
   draw();
+  statusEl.textContent = "Note effacée. Les autres notes restent en place.";
 }
 
 function measureSpan(current = selection) {
@@ -2776,6 +2795,12 @@ function markButtons() {
   document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
   document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
   document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
+  const harmonyButton = document.querySelector("[data-cmd='harmonize']");
+  if (harmonyButton) {
+    harmonyButton.title = selection
+      ? "Harmoniser seulement les notes sélectionnées"
+      : "Harmoniser la mélodie à quatre voix, avec solo, cordes et piano";
+  }
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
 }
