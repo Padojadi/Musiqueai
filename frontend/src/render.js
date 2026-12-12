@@ -305,7 +305,11 @@ function paintScore(container, score, options = {}) {
   host.className = "sheet";
   container.appendChild(host);
 
-  const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
+  const asked = Math.round(Number(options.perLine));
+  const perLine = Math.max(1, Math.min(
+    score.measures.length || 1,
+    asked >= 1 ? asked : (width < 560 ? 1 : width < 900 ? 2 : 4),
+  ));
   const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
   const look = lyricLook(score);
   const depth = lyricDepthOf(score);

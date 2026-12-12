@@ -27,6 +27,10 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(svg.querySelectorAll("path").length > 20);
   assert.ok(svg.querySelectorAll("[data-system]").length >= 1);
   assert.equal(exampleHits.filter((hit) => hit.kind === "note").length, example.measures.flatMap((measure) => measure.events[example.staves[0].id]).length);
+  renderScore(host, example, { width: 420, perLine: 4 });
+  assert.equal(host.querySelectorAll("[data-system]").length, Math.ceil(example.measures.length / 4));
+  renderScore(host, example, { width: 420 });
+  assert.equal(host.querySelectorAll("[data-system]").length, example.measures.length);
 
   const score = createScore();
   score.keySignature = "D";
