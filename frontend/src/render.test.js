@@ -339,6 +339,44 @@ test("la page portrait garde chaque syllabe sur sa note, avec cinq mesures par l
     const next = again.find((item) => item.id === text.id);
     assert.equal(next.x, text.x);
   }
-  assert.ok(again.find((item) => item.id === target.id).size < 22);
-  assert.ok(again.find((item) => item.id === target.id).size >= 12);
+  const sizes = new Set(again.map((item) => item.size));
+  assert.deepEqual([...sizes], [22]);
+  const families = new Set([...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-family")));
+  assert.equal(families.size, 1);
+});
+
+test("la mesure s'élargit avec le nombre de notes", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { noteCountIn, renderScore } = await import("./render.js");
+  const score = createScore();
+  score.measures = score.measures.slice(0, 3);
+  score.showLyrics = true;
+  const staveId = score.staves[0].id;
+  const fill = (measure, count, duration) => {
+    for (let index = 0; index < count; index += 1) {
+      insertEvent(score, staveId, measure, index, makeEvent({
+        pitches: [{ step: "c", octave: 4, accidental: null }],
+        duration,
+        lyric: "la",
+      }));
+    }
+  };
+  fill(0, 4, "q");
+  fill(1, 2, "h");
+  fill(2, 8, "8");
+  assert.deepEqual(score.measures.map((measure) => noteCountIn(measure, score.staves)), [4, 2, 8]);
+  const host = document.getElementById("score");
+  renderScore(host, score, { width: 1200 });
+  const widths = [...host.querySelectorAll("[data-measure-span]")].map((node) => Number(node.getAttribute("width")));
+  assert.equal(widths.length, 3);
+  assert.ok(Math.abs(widths[0] / widths[1] - 2) < 0.08);
+  assert.ok(Math.abs(widths[2] / widths[0] - 2) < 0.08);
+  const lyricSizes = new Set([...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size")));
+  assert.deepEqual([...lyricSizes], ["22"]);
 });
