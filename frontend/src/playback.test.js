@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EXPORT_LIMIT, OFFLINE_LIMIT, offlineSeconds, phonePlan } from "./playback.js";
+import { EXPORT_LIMIT, OFFLINE_LIMIT, mp3Bytes, offlineSeconds, phonePlan } from "./playback.js";
 import { addMeasure, buildTimeline, createScore } from "./score.js";
 import { pronounce } from "./voice.js";
 
@@ -27,4 +27,20 @@ test("les syllabes sont dites dans l'ordre du texte", () => {
   assert.ok(soleil.indexOf("l") < soleil.indexOf("j"));
   const held = phonePlan(pronounce("a"), 0.4).map((step) => step.phone.vowel);
   assert.deepEqual(held, ["a"]);
+});
+
+test("le chant exporté est un fichier MP3", () => {
+  const length = 4410;
+  const channel = new Float32Array(length);
+  for (let index = 0; index < length; index += 1) channel[index] = Math.sin(index / 20) * 0.2;
+  const buffer = {
+    numberOfChannels: 2,
+    sampleRate: 44100,
+    length,
+    getChannelData: () => channel,
+  };
+  const mp3 = mp3Bytes(buffer, 96);
+  assert.ok(mp3.length > 100);
+  assert.equal(mp3[0], 0xff);
+  assert.equal(mp3[1] & 0xe0, 0xe0);
 });

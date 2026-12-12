@@ -1,3 +1,4 @@
+import { encodeMp3 } from "./tools/audio.js";
 import { buildTimeline, lyricAt } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
 import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
@@ -1125,6 +1126,14 @@ export function wavBytes(buffer) {
     }
   }
   return new Uint8Array(bytes);
+}
+
+export function mp3Bytes(buffer, kbps = 160) {
+  const channels = [];
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    channels.push(buffer.getChannelData(channel));
+  }
+  return encodeMp3(channels, buffer.sampleRate, kbps);
 }
 
 function soundingFrequency(ctx, pitch, keySignature) {
