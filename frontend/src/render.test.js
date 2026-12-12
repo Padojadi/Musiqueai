@@ -379,4 +379,43 @@ test("la mesure s'élargit avec le nombre de notes", async () => {
   assert.ok(Math.abs(widths[2] / widths[0] - 2) < 0.08);
   const lyricSizes = new Set([...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size")));
   assert.deepEqual([...lyricSizes], ["22"]);
+
+  const rested = createScore();
+  rested.measures = rested.measures.slice(0, 3);
+  const restStave = rested.staves[0].id;
+  insertEvent(rested, restStave, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+  }));
+  insertEvent(rested, restStave, 1, 0, makeEvent({
+    pitches: [{ step: "d", octave: 4, accidental: null }],
+    duration: "h",
+  }));
+  insertEvent(rested, restStave, 1, 1, makeEvent({ rest: true, duration: "h" }));
+  insertEvent(rested, restStave, 2, 0, makeEvent({
+    pitches: [{ step: "e", octave: 4, accidental: null }],
+    duration: "h",
+  }));
+  insertEvent(rested, restStave, 2, 1, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "h",
+  }));
+  assert.deepEqual(rested.measures.map((measure) => noteCountIn(measure, rested.staves)), [4, 2, 2]);
+  renderScore(host, rested, { width: 1200 });
+  const restWidths = [...host.querySelectorAll("[data-measure-span]")].map((node) => Number(node.getAttribute("width")));
+  assert.ok(Math.abs(restWidths[0] / restWidths[1] - 2) < 0.08);
+  assert.ok(Math.abs(restWidths[1] / restWidths[2] - 1) < 0.08);
+
+  const stemmed = createScore();
+  stemmed.measures = stemmed.measures.slice(0, 1);
+  insertEvent(stemmed, stemmed.staves[0].id, 0, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "q",
+  }));
+  renderScore(host, stemmed, { width: 900 });
+  const stem = host.querySelector(".vf-stem path");
+  const points = [...stem.getAttribute("d").matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+  const ys = points.filter((_, index) => index % 2 === 1);
+  const stemHeight = Math.max(...ys) - Math.min(...ys);
+  assert.ok(Math.abs(stemHeight - 27.75) < 0.6, `hampe ${stemHeight}`);
 });
