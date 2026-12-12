@@ -743,6 +743,23 @@ export function removeInstrumentStaves(score, staveIds = null) {
   };
 }
 
+/** Efface le chiffrage (I, V, ii…). `eventIds` limite l'effacement. Les notes restent. */
+export function clearChords(score, eventIds = null) {
+  const wanted = eventIds ? new Set(eventIds) : null;
+  let count = 0;
+  for (const measure of score.measures) {
+    for (const list of Object.values(measure.events || {})) {
+      for (const event of list || []) {
+        if (!event?.chord) continue;
+        if (wanted && !wanted.has(event.id)) continue;
+        event.chord = "";
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
 export function addMeasure(score) {
   score.measures.push(blankMeasure(score));
 }

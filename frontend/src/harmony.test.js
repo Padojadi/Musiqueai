@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { correctHarmony, harmonize, spell, voiceFaults } from "./harmony.js";
-import { addPart, addStave, createScore, makeEvent } from "./score.js";
+import { addPart, addStave, clearChords, createScore, makeEvent } from "./score.js";
 import { KEYS, midiOf } from "./theory.js";
 
 function writeTune(score, notes) {
@@ -347,4 +347,30 @@ test("les notes corrigées s'écrivent en bleu", async () => {
   const svg = host.querySelector("svg");
   assert.match(svg.innerHTML, /#2458a6/);
   assert.ok(svg.querySelector("[data-correction]"));
+});
+
+test("le chiffrage s'efface et les notes restent", () => {
+  const score = createScore();
+  writeTune(score, [
+    { step: "c", octave: 4, lyric: "Do" },
+    { step: "d", octave: 4, lyric: "Ré" },
+    { step: "e", octave: 4, lyric: "Mi" },
+    { step: "f", octave: 4, lyric: "Fa" },
+  ]);
+  assert.equal(harmonize(score).ok, true);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const notes = score.measures.flatMap((measure) => measure.events[soprano.id]).filter((event) => !event.rest);
+  assert.equal(notes[0].chord, "I");
+  const step = notes[0].pitches[0].step;
+  const cleared = clearChords(score, [notes[0].id]);
+  assert.equal(cleared, 1);
+  assert.equal(notes[0].chord, "");
+  assert.ok(notes.slice(1).some((event) => event.chord));
+  const rest = clearChords(score);
+  assert.ok(rest >= 1);
+  assert.ok(notes.every((event) => !event.chord));
+  assert.equal(notes[0].lyric, "Do");
+  assert.equal(notes[0].pitches[0].step, step);
+  assert.equal(score.staves.some((stave) => stave.part === "alto"), true);
+  assert.equal(clearChords(score), 0);
 });

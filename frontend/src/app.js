@@ -49,6 +49,7 @@ import {
   removeStave,
   isInstrumentStave,
   removeInstrumentStaves,
+  clearChords,
   setMeter,
   staveNotes,
   shiftEvent,
@@ -889,6 +890,7 @@ function writingMenu() {
         label: `Retirer ${currentStave().name}`,
         run: () => dropInstruments([currentStave().id]),
       }] : []),
+      { label: selection ? "Effacer le chiffrage de la sélection" : "Effacer le chiffrage", run: () => eraseChords() },
     ] : []),
     ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
@@ -1006,6 +1008,27 @@ function dropInstruments(ids) {
   reportHarmony(unique.length > 1
     ? `Lignes retirées : ${unique.join(", ")}. Les voix restent.`
     : `Ligne retirée : ${unique[0]}. Les voix restent.`);
+}
+
+function eraseChords() {
+  if (!score || !allows("harmoniser")) return;
+  const ids = selection ? harmonyEventIds() : null;
+  if (Array.isArray(ids) && !ids.length) {
+    reportHarmony("Ces notes n'ont pas de chiffrage.");
+    return;
+  }
+  commit();
+  const count = clearChords(score, ids);
+  if (!count) {
+    past.pop();
+    reportHarmony("Aucun chiffrage à effacer.");
+    return;
+  }
+  remember();
+  draw();
+  reportHarmony(count > 1
+    ? `Chiffrage effacé sur ${count} notes. Les notes restent.`
+    : "Chiffrage effacé. Les notes restent.");
 }
 
 function hideNotice() {
@@ -1184,6 +1207,7 @@ function onClick(event) {
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
   if (cmd === "remove-instruments") return dropInstruments(null);
+  if (cmd === "clear-chords") return eraseChords();
   if (cmd === "combine") {
     commit();
     const result = combineVoices(score, staveId);
@@ -2894,6 +2918,12 @@ function markButtons() {
     harmonyButton.title = selection
       ? "Harmoniser seulement les notes sélectionnées"
       : "Harmoniser la mélodie à quatre voix, avec solo, cordes et piano";
+  }
+  const chordClear = document.querySelector("[data-cmd='clear-chords']");
+  if (chordClear) {
+    chordClear.title = selection
+      ? "Effacer le chiffrage des notes sélectionnées. Les notes restent."
+      : "Effacer le chiffrage des harmonisations. Les notes restent.";
   }
   metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
   loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
