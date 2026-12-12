@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=81">
+  <link rel="stylesheet" href="styles.css?v=82">
 </head>
 <body>
   <header class="bar">
@@ -144,6 +144,7 @@
         <button type="button" data-cmd="export" data-module="exporter" data-value="xml" title="MusicXML">XML</button>
         <button type="button" data-cmd="export" data-module="exporter" data-value="pdf" title="PDF">PDF</button>
         <button type="button" data-cmd="export" data-module="exporter" data-value="midi" title="MIDI">MIDI</button>
+        <button type="button" data-cmd="export" data-module="exporter" data-value="mp3" title="Exporter le chant et chaque voix en MP3">MP3</button>
         <button type="button" data-cmd="import" data-module="importer" title="Importer JSON, MusicXML, MIDI ou PDF">↥</button>
         <input id="file" class="file-picker" type="file" accept=".json,.xml,.musicxml,.mxl,.mid,.midi,.pdf,application/json,application/xml,audio/midi,application/pdf">
       </div>
@@ -159,10 +160,10 @@
   </aside>
   <div id="voice-mix" class="lyric-style" hidden>
     <p class="lyric-style-title">Chaque voix</p>
-    <p>Le volume de chaque chanteur, puis l'enregistrement de sa voix seule.</p>
+    <p>Le volume de chaque chanteur, puis l'export MP3 du chant et de chaque voix.</p>
     <div id="voice-rows"></div>
     <div class="lyric-toggles">
-      <button type="button" id="export-voices">Toutes les voix</button>
+      <button type="button" id="export-voices" title="Exporter le chant et chaque voix en MP3">Chant et voix</button>
     </div>
   </div>
   <div id="lyric-style" class="lyric-style" hidden>
@@ -228,6 +229,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=81"></script>
+  <script src="dist/app.js?v=82"></script>
 </body>
 </html>

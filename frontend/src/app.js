@@ -3,7 +3,7 @@ import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
-import { Performance, wavBytes } from "./playback.js";
+import { Performance, mp3Bytes } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
@@ -61,7 +61,7 @@ import {
   uid,
 } from "./score.js";
 import { LANGUAGES } from "./languages.js";
-import { SINGER_ORDER, SINGERS } from "./voice.js";
+import { SINGER_ORDER, SINGERS, singerIdFor } from "./voice.js";
 import {
   ARTICULATIONS,
   CLEFS,
@@ -1790,8 +1790,8 @@ function ensureVoiceRows() {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.exportVoice = id;
-    button.textContent = "WAV";
-    button.title = `Enregistrer ${SINGERS[id].label}`;
+    button.textContent = "MP3";
+    button.title = `Exporter ${SINGERS[id].label} en MP3`;
     row.append(name, input, button);
     voiceRowsEl.append(row);
   }
@@ -1831,46 +1831,50 @@ function placeVoiceMix() {
   voiceMixEl.style.top = `${top}px`;
 }
 
+function writtenVoices(score) {
+  const found = new Set();
+  for (const stave of score?.staves || []) {
+    for (const voice of [1, 2]) {
+      const id = singerIdFor(stave, voice);
+      if (SINGERS[id]) found.add(id);
+    }
+  }
+  const list = SINGER_ORDER.filter((id) => found.has(id));
+  return list.length ? list : ["melody"];
+}
+
 async function exportVoices(ids, mixed) {
   if (!score || !allows("exporter")) return;
   if (voiceExporting) return;
   voiceExporting = true;
   const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
-  const chosen = ids || ((score.singers || []).length ? score.singers : ["melody"]);
-  statusEl.textContent = mixed ? "Enregistrement des voix…" : "Enregistrement de la voix…";
+  const chosen = ids || ((score.singers || []).length ? score.singers : writtenVoices(score));
+  const jobs = mixed ? [null, ...chosen] : chosen;
+  let saved = 0;
+  let voices = 0;
   try {
-    if (mixed) {
+    for (const id of jobs) {
       const copy = cloneScore(score);
       copy.voicesOnly = true;
-      copy.singers = chosen;
+      copy.singers = id ? [id] : chosen;
+      if (id) copy.singerMix = { [id]: 1 };
+      const label = SINGERS[id]?.label || id;
+      statusEl.textContent = id ? `Export de ${label}…` : "Export du chant…";
       const buffer = await new Performance().renderToBuffer(copy, "", true);
       if (!buffer) {
-        statusEl.textContent = "Ces voix ne chantent pas, ou le morceau dépasse douze minutes.";
-        return;
-      }
-      saveFile(wavBytes(buffer), "audio/wav", `${base}-voix.wav`);
-      statusEl.textContent = "Voix enregistrées.";
-      return;
-    }
-    let saved = 0;
-    for (const id of chosen) {
-      const copy = cloneScore(score);
-      copy.voicesOnly = true;
-      copy.singers = [id];
-      copy.singerMix = { [id]: 1 };
-      const buffer = await new Performance().renderToBuffer(copy, "", true);
-      if (!buffer) {
-        statusEl.textContent = `${SINGERS[id]?.label || id} ne chante pas dans ce morceau.`;
+        if (!mixed) statusEl.textContent = `${label} ne chante pas dans ce morceau.`;
         continue;
       }
-      saveFile(wavBytes(buffer), "audio/wav", `${base}-${SINGERS[id]?.label || id}.wav`);
+      saveFile(mp3Bytes(buffer), "audio/mpeg", id ? `${base}-${label}.mp3` : `${base}-chant.mp3`);
       saved += 1;
-      statusEl.textContent = "Voix enregistrée.";
+      if (id) voices += 1;
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
-    if (saved) statusEl.textContent = saved > 1 ? "Voix enregistrées." : "Voix enregistrée.";
+    if (!saved) statusEl.textContent = "Ces voix ne chantent pas, ou le morceau dépasse douze minutes.";
+    else if (mixed) statusEl.textContent = voices ? `Chant et ${voices} voix exportés en MP3.` : "Chant exporté en MP3.";
+    else statusEl.textContent = voices > 1 ? "Voix exportées en MP3." : "Voix exportée en MP3.";
   } catch {
-    statusEl.textContent = "Enregistrement impossible.";
+    statusEl.textContent = "Export MP3 impossible.";
   } finally {
     voiceExporting = false;
   }
@@ -2924,6 +2928,10 @@ async function download(kind) {
   const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
   if (kind === "midi") {
     saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
+    return;
+  }
+  if (kind === "mp3") {
+    exportVoices(null, true);
     return;
   }
   if (kind === "pdf") {
