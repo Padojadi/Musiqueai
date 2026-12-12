@@ -22,7 +22,7 @@ import {
   Flow,
 } from "vexflow";
 import { completeTupletGroups } from "./score.js";
-import { vexKey } from "./theory.js";
+import { eventUnits, measureUnits, vexKey } from "./theory.js";
 
 export const LYRIC_FONTS = [
   { id: "Literata", label: "Literata", family: '"Literata", Georgia, serif' },
@@ -73,14 +73,43 @@ export function measuresOnLine() {
   return 4;
 }
 
-/** Le nombre de notes de la portée la plus chargée. Une mesure vide garde une part. */
-export function noteCountIn(measure, staves) {
+/** Notes et silences de la voix la plus chargée. Un silence, visible ou non, compte comme une note. */
+export function noteCountIn(measure, staves, timeSignature = "4/4") {
+  const capacity = measureUnits(timeSignature);
   let most = 0;
   for (const stave of staves || []) {
-    const count = (measure?.events?.[stave.id] || []).filter((event) => !event.rest).length;
-    if (count > most) most = count;
+    const voices = new Map();
+    for (const event of measure?.events?.[stave.id] || []) {
+      const voice = event.voice || 1;
+      const list = voices.get(voice) || [];
+      list.push(event);
+      voices.set(voice, list);
+    }
+    for (const list of voices.values()) {
+      most = Math.max(most, list.length + unwrittenRests(list, capacity));
+    }
   }
   return Math.max(1, most);
+}
+
+/** Silences qui complètent la mesure sans être écrits. Chacun a la durée du signe le plus court. */
+function unwrittenRests(events, capacity) {
+  let used = 0;
+  let shortest = Infinity;
+  for (const event of events) {
+    let units = 0;
+    try {
+      units = eventUnits(event, Boolean(event.tupletGroup));
+    } catch {
+      units = 0;
+    }
+    used += units;
+    if (units > 0 && units < shortest) shortest = units;
+  }
+  if (!Number.isFinite(shortest)) return 0;
+  const missing = capacity - used;
+  if (missing < shortest * 0.5) return 0;
+  return Math.round(missing / shortest);
 }
 
 export function lyricLook(score) {
@@ -102,6 +131,8 @@ export function lyricLook(score) {
 }
 
 const SYSTEM_GAP = 12;
+const FULL_STEM = Flow.STEM_HEIGHT;
+const STEM_SCALE = 0.85;
 
 function voltaType(measures, index) {
   const value = measures[index].volta;
@@ -319,6 +350,16 @@ function drawCurves(context, score, notes) {
 }
 
 export function renderScore(container, score, options = {}) {
+  const previousStem = Flow.STEM_HEIGHT;
+  Flow.STEM_HEIGHT = FULL_STEM * STEM_SCALE;
+  try {
+    return drawScore(container, score, options);
+  } finally {
+    Flow.STEM_HEIGHT = previousStem;
+  }
+}
+
+function drawScore(container, score, options = {}) {
   const selectedIds = options.selectedIds instanceof Set
     ? options.selectedIds
     : new Set(options.selectedId ? [options.selectedId] : []);
@@ -359,7 +400,7 @@ export function renderScore(container, score, options = {}) {
     const right = Math.max(left + 48, width - 8);
     const weights = [];
     for (let offset = 0; offset < count; offset += 1) {
-      weights.push(noteCountIn(score.measures[from + offset], score.staves));
+        weights.push(noteCountIn(score.measures[from + offset], score.staves, score.timeSignature));
     }
     const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     let used = left;
