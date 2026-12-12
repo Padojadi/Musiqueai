@@ -100,6 +100,29 @@ test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () =
   assert.equal(SINGERS.bass.label, "Basse");
 });
 
+test("les femmes chantent le timbre et la tessiture du soprano enregistré", () => {
+  for (const id of ["soprano", "alto"]) {
+    const singer = SINGERS[id];
+    assert.equal(singer.low, 63);
+    assert.equal(singer.high, 78);
+    assert.deepEqual(singer.shift, [0.88, 1.05, 1.13, 1.18]);
+    assert.equal(singer.sine, 0.48);
+    assert.equal(singer.presence, 1);
+    assert.equal(singer.cents, 0);
+  }
+  const formants = formantsOf("a", SINGERS.soprano);
+  assert.ok(Math.abs(formants[1][0] - 1260) < 1);
+  assert.ok(Math.abs(formants[2][0] - 2938) < 1);
+  assert.deepEqual(formantsOf("a", SINGERS.alto).map((row) => row[0]), formants.map((row) => row[0]));
+  const c5 = placePitch(523.25, "soprano");
+  assert.ok(c5 > 500 && c5 < 560);
+  assert.ok(placePitch(196, "alto") > 390);
+  assert.equal(SINGERS.tenor.low, 47);
+  assert.equal(SINGERS.bass.low, 36);
+  assert.equal(SINGERS.tenor.rolloff, 3600);
+  assert.equal(SINGERS.bass.rolloff, 1800);
+});
+
 test("les voix seules coupent les instruments et chaque chanteur a son volume", () => {
   const piano = { id: "p", clef: "treble", instrument: "piano" };
   assert.equal(playedInstrument({ voicesOnly: true, staves: [piano] }, piano), null);
