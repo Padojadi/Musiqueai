@@ -168,6 +168,13 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(pairedLyrics.length, 2);
   assert.ok(Math.abs(pairedLyrics[0] - (pairedStaff[4] + pairedStaff[5]) / 2) < 1);
   assert.ok(pairedLyrics[1] > pairedStaff[9]);
+  const bassLyricGap = pairedLyrics[1] - pairedStaff[9];
+  assert.ok(bassLyricGap > 36 && bassLyricGap < 52, `basse ${bassLyricGap}`);
+  const stem = host.querySelector(".vf-stem path");
+  const points = [...stem.getAttribute("d").matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+  const ys = points.filter((_, index) => index % 2 === 1);
+  const stemHeight = Math.max(...ys) - Math.min(...ys);
+  assert.ok(Math.abs(stemHeight - 27.75) < 0.6, `hampe ${stemHeight}`);
 
   const stacked = createScore();
   stacked.showLyrics = true;

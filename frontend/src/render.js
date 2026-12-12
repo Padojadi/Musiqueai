@@ -19,6 +19,7 @@ import {
   Tuplet,
   Voice,
   Volta,
+  Flow,
 } from "vexflow";
 import { completeTupletGroups } from "./score.js";
 import { vexKey } from "./theory.js";
@@ -196,6 +197,9 @@ const HIDDEN_STAFF = [
   { visible: false },
 ];
 
+const SYSTEM_GAP = 12;
+const BASS_LYRIC_GAP = 44;
+
 function beginBarType(measure, systemStart) {
   if (measure.startRepeat) return Barline.type.REPEAT_BEGIN;
   if (systemStart) return Barline.type.SINGLE;
@@ -282,6 +286,16 @@ function drawCurves(context, score, notes) {
 }
 
 export function renderScore(container, score, options = {}) {
+  const previousStem = Flow.STEM_HEIGHT;
+  Flow.STEM_HEIGHT = previousStem * 0.85;
+  try {
+    return paintScore(container, score, options);
+  } finally {
+    Flow.STEM_HEIGHT = previousStem;
+  }
+}
+
+function paintScore(container, score, options = {}) {
   const selectedIds = options.selectedIds instanceof Set
     ? options.selectedIds
     : new Set(options.selectedId ? [options.selectedId] : []);
@@ -297,12 +311,12 @@ export function renderScore(container, score, options = {}) {
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
-  const staveGap = (sung ? 200 : 112) + extraLines * (look.size + 14) * 2;
+  const staveGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-  const systemHeight = 70 + score.staves.length * staveGap;
+  const systemHeight = 48 + score.staves.length * staveGap;
   const heading = 72;
-  const height = heading + 12 + lines * (systemHeight + (sung ? 48 : 28) + extraLines * (look.size + 14));
+  const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -328,7 +342,7 @@ export function renderScore(container, score, options = {}) {
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
-        const y = heading + line * (systemHeight + 28) + staveIndex * staveGap;
+        const y = heading + line * (systemHeight + SYSTEM_GAP) + staveIndex * staveGap;
         if (inPassage) {
           const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
           wash.setAttribute("data-passage", "1");
@@ -360,7 +374,7 @@ export function renderScore(container, score, options = {}) {
         columns.push({ stave, model });
         system[staveIndex].push(stave);
       }
-      const top = heading + line * (systemHeight + 28);
+      const top = heading + line * (systemHeight + SYSTEM_GAP);
       const frameX = offset === 0 ? 8 : x;
       frames.push({
         measureIndex,
@@ -483,7 +497,7 @@ export function renderScore(container, score, options = {}) {
         if (cursor && cursor.staveId === group.column.model.id && cursor.measureIndex === measureIndex) {
           const staveIndex = score.staves.findIndex((item) => item.id === group.column.model.id);
           const lyricY = score.showLyrics
-            ? lyricLineY(system, staveIndex, systemHeight, staveGap) + ((Number(score.lyricLine) || 1) - 1) * (look.size + 10)
+            ? lyricLineY(system, staveIndex, systemHeight, staveGap, group.column.model.clef) + ((Number(score.lyricLine) || 1) - 1) * (look.size + 10)
             : null;
           drawCaret(context, stave, staveEvents, staveNotes, cursor.eventIndex, lyricY, look.size);
         }
@@ -515,13 +529,13 @@ export function renderScore(container, score, options = {}) {
         score.showLyrics ? Number(score.lyricLine) || 1 : 0,
       );
       for (let lyricLine = 1; lyricLine <= lines; lyricLine += 1) {
-        const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
+        const y = lyricLineY(system, staveIndex, systemHeight, staveGap, model.clef) + (lyricLine - 1) * (look.size + 10);
         drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score.lyricLine || 1));
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
-    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
-    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + 28) : height;
+    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + SYSTEM_GAP);
+    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + SYSTEM_GAP) : height;
     const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     marker.setAttribute("data-system", String(line));
     marker.setAttribute("data-top", String(systemTop));
@@ -623,13 +637,15 @@ function svgText(value, x, y, anchor, size) {
   return text;
 }
 
-function lyricLineY(system, staveIndex, systemHeight, staveGap) {
+function lyricLineY(system, staveIndex, systemHeight, staveGap, clef) {
   const stave = system[staveIndex][0];
   const bottom = stave.getYForLine(stave.getNumLines() - 1);
   const nextTop = staveIndex + 1 < system.length
     ? system[staveIndex + 1][0].getYForLine(0)
-    : stave.getY() + (systemHeight + 28 - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
-  return (bottom + nextTop) / 2;
+    : stave.getY() + (systemHeight + SYSTEM_GAP - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
+  const midway = (bottom + nextTop) / 2;
+  if (clef === "bass") return Math.min(midway, bottom + BASS_LYRIC_GAP);
+  return midway;
 }
 
 function hasLyricText(event) {
