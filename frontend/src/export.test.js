@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createExample, makeEvent, insertEvent } from "./score.js";
 import { exportMidi } from "./midi.js";
-import { buildPdf } from "./pdf.js";
+import { PAGE_HEIGHT, PAGE_WIDTH, buildPdf } from "./pdf.js";
 
 function readVar(bytes, offset) {
   let value = 0;
@@ -90,4 +90,9 @@ test("le PDF embarque l'image de la partition", () => {
   assert.match(text, /\/DCTDecode/);
   assert.equal(text.endsWith("%%EOF"), true);
   assert.ok(pdf.includes(0xff) && pdf.includes(0xd8));
+  assert.match(text, new RegExp(`MediaBox \\[0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}\\]`));
+  assert.ok(PAGE_HEIGHT > PAGE_WIDTH);
+  const placed = text.match(/q\n([0-9.]+) 0 0 ([0-9.]+)/);
+  assert.ok(placed);
+  assert.ok(Number(placed[1]) > PAGE_WIDTH * 0.7);
 });
