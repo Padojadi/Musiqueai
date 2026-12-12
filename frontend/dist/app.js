@@ -34930,13 +34930,40 @@ ${xml}
   function measuresOnLine() {
     return 4;
   }
-  function noteCountIn(measure, staves) {
+  function noteCountIn(measure, staves, timeSignature = "4/4") {
+    const capacity = measureUnits(timeSignature);
     let most = 0;
     for (const stave of staves || []) {
-      const count = (measure?.events?.[stave.id] || []).filter((event) => !event.rest).length;
-      if (count > most) most = count;
+      const voices = /* @__PURE__ */ new Map();
+      for (const event of measure?.events?.[stave.id] || []) {
+        const voice = event.voice || 1;
+        const list = voices.get(voice) || [];
+        list.push(event);
+        voices.set(voice, list);
+      }
+      for (const list of voices.values()) {
+        most = Math.max(most, list.length + unwrittenRests(list, capacity));
+      }
     }
     return Math.max(1, most);
+  }
+  function unwrittenRests(events, capacity) {
+    let used = 0;
+    let shortest = Infinity;
+    for (const event of events) {
+      let units = 0;
+      try {
+        units = eventUnits(event, Boolean(event.tupletGroup));
+      } catch {
+        units = 0;
+      }
+      used += units;
+      if (units > 0 && units < shortest) shortest = units;
+    }
+    if (!Number.isFinite(shortest)) return 0;
+    const missing = capacity - used;
+    if (missing < shortest * 0.5) return 0;
+    return Math.round(missing / shortest);
   }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
@@ -34956,6 +34983,8 @@ ${xml}
     };
   }
   var SYSTEM_GAP = 12;
+  var FULL_STEM = Flow.STEM_HEIGHT;
+  var STEM_SCALE = 0.85;
   function voltaType(measures, index) {
     const value = measures[index].volta;
     const previous = measures[index - 1]?.volta;
@@ -35146,6 +35175,15 @@ ${xml}
     }
   }
   function renderScore(container, score2, options = {}) {
+    const previousStem = Flow.STEM_HEIGHT;
+    Flow.STEM_HEIGHT = FULL_STEM * STEM_SCALE;
+    try {
+      return drawScore(container, score2, options);
+    } finally {
+      Flow.STEM_HEIGHT = previousStem;
+    }
+  }
+  function drawScore(container, score2, options = {}) {
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set(options.selectedId ? [options.selectedId] : []);
     const available = Math.max(320, Math.floor(options.width || container.clientWidth || 720));
     const width = portraitWidth(available);
@@ -35182,7 +35220,7 @@ ${xml}
       const right = Math.max(left + 48, width - 8);
       const weights = [];
       for (let offset = 0; offset < count; offset += 1) {
-        weights.push(noteCountIn(score2.measures[from + offset], score2.staves));
+        weights.push(noteCountIn(score2.measures[from + offset], score2.staves, score2.timeSignature));
       }
       const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
       let used = left;
