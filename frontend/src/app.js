@@ -5,7 +5,7 @@ import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, wavBytes } from "./playback.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, NOTE_FONTS, frameAt, hitAt, lyricLook, noteLook, renderScore, setBarShare, weightOf } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -112,11 +112,6 @@ const writingEl = document.querySelector("#writing");
 const lyricLineEl = document.querySelector("#lyric-line");
 const lyricFontEl = document.querySelector("#lyric-font");
 const lyricStyleEl = document.querySelector("#lyric-style");
-const noteStyleEl = document.querySelector("#note-style");
-const noteFontEl = document.querySelector("#note-font");
-const noteFamilyEl = document.querySelector("#note-family");
-const noteSizeEl = document.querySelector("#note-size");
-const noteSizeValueEl = document.querySelector("#note-size-value");
 const lyricFamilyEl = document.querySelector("#lyric-family");
 const lyricSizeEl = document.querySelector("#lyric-size");
 const lyricSizeValueEl = document.querySelector("#lyric-size-value");
@@ -195,11 +190,6 @@ document.addEventListener("click", (event) => {
   if (lyricStyleEl.hidden) return;
   if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
   closeLyricStyle();
-});
-document.addEventListener("click", (event) => {
-  if (noteStyleEl.hidden) return;
-  if (noteStyleEl.contains(event.target) || noteFontEl.contains(event.target)) return;
-  closeNoteStyle();
 });
 document.addEventListener("click", (event) => {
   if (voiceMixEl.hidden) return;
@@ -288,35 +278,12 @@ soloGenderEl.addEventListener("change", () => {
   remember();
 });
 fillLyricStyle();
-fillNoteStyle();
 lyricFamilyEl.addEventListener("change", () => {
   if (!score || !allows("paroles")) return;
   ensureLyricStyle().font = lyricFamilyEl.value;
   remember();
   draw();
   paintLyricStyle();
-});
-noteFamilyEl.addEventListener("change", () => {
-  if (!score || !allows("ecrire")) return;
-  ensureNoteStyle().font = noteFamilyEl.value;
-  remember();
-  draw();
-  paintNoteStyle();
-});
-noteSizeEl.addEventListener("input", () => {
-  if (!score || !allows("ecrire")) return;
-  ensureNoteStyle().scale = Number(noteSizeEl.value);
-  remember();
-  draw();
-  paintNoteStyle();
-});
-noteStyleEl.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-note-font]");
-  if (!button || !score || !allows("ecrire")) return;
-  ensureNoteStyle().font = button.dataset.noteFont;
-  remember();
-  draw();
-  paintNoteStyle();
 });
 lyricSizeEl.addEventListener("input", () => {
   if (!score || !allows("paroles")) return;
@@ -438,7 +405,6 @@ songsEl.addEventListener("click", (event) => {
 window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
-  if (!noteStyleEl.hidden) placeNoteStyle();
   if (!voiceMixEl.hidden) placeVoiceMix();
 });
 
@@ -634,9 +600,7 @@ function draw() {
       selectedIds,
       cursor: { ...cursor, staveId },
       width: scoreEl.clientWidth,
-      viewHeight: window.innerHeight,
       passage: measureSpan(),
-      barline: Number.isInteger(selection?.barline) ? selection.barline : null,
       pitchFocus: pitchFocus(),
       writingId,
     });
@@ -657,13 +621,12 @@ function draw() {
 }
 
 function passageLabel() {
-  if (Number.isInteger(selection?.barline)) return "Barre sélectionnée. Glissez-la horizontalement.";
   const span = measureSpan();
   if (!span) return "";
   const count = span.to - span.from + 1;
   return count > 1
-    ? `Mesures ${span.from + 1} à ${span.to + 1}.`
-    : `Mesure ${span.from + 1}.`;
+    ? `Mesures ${span.from + 1} à ${span.to + 1}, toutes les portées.`
+    : `Mesure ${span.from + 1}, toutes les portées.`;
 }
 
 async function toggleMic() {
@@ -1103,11 +1066,6 @@ function onClick(event) {
     markButtons();
     return;
   }
-  if (cmd === "note-style") {
-    if (noteStyleEl.hidden) openNoteStyle();
-    else closeNoteStyle();
-    return;
-  }
   if (cmd === "lyric-style") {
     if (lyricStyleEl.hidden) openLyricStyle();
     else closeLyricStyle();
@@ -1230,10 +1188,6 @@ function onScore(event) {
   }
   const svg = scoreEl.querySelector("svg");
   if (!svg || !score) return;
-  if (event.target?.closest?.("[data-delete-measures]")) {
-    removeSelected();
-    return;
-  }
   const syllable = event.target?.closest?.("[data-lyric-row]");
   if (syllable) {
     score.lyricLine = Number(syllable.getAttribute("data-lyric-row")) || 1;
@@ -1559,56 +1513,6 @@ function toggleVolta(value) {
   measure.volta = measure.volta === value ? null : value;
   remember();
   draw();
-}
-
-function ensureNoteStyle() {
-  const look = noteLook(score);
-  score.noteStyle = { font: look.font, scale: look.scale };
-  return score.noteStyle;
-}
-
-function fillNoteStyle() {
-  noteFamilyEl.replaceChildren();
-  for (const font of NOTE_FONTS) {
-    const option = document.createElement("option");
-    option.value = font.id;
-    option.textContent = font.label;
-    noteFamilyEl.append(option);
-  }
-}
-
-function openNoteStyle() {
-  if (!score || !allows("ecrire")) return;
-  noteStyleEl.hidden = false;
-  noteFontEl.setAttribute("aria-expanded", "true");
-  paintNoteStyle();
-  placeNoteStyle();
-}
-
-function closeNoteStyle() {
-  noteStyleEl.hidden = true;
-  noteFontEl.setAttribute("aria-expanded", "false");
-}
-
-function placeNoteStyle() {
-  const rect = noteFontEl.getBoundingClientRect();
-  const width = noteStyleEl.offsetWidth || 300;
-  const height = noteStyleEl.offsetHeight || 220;
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  let top = rect.bottom + 8;
-  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
-  noteStyleEl.style.left = `${left}px`;
-  noteStyleEl.style.top = `${top}px`;
-}
-
-function paintNoteStyle() {
-  const look = noteLook(score);
-  noteFamilyEl.value = look.font;
-  noteSizeEl.value = String(look.scale);
-  noteSizeValueEl.textContent = String(look.scale);
-  noteStyleEl.querySelectorAll("[data-note-font]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.noteFont === look.font));
-  });
 }
 
 function ensureLyricStyle() {
@@ -1966,7 +1870,7 @@ function removeSelected() {
     selectedId = null;
     remember();
     draw();
-    statusEl.textContent = "Mesures supprimées.";
+    statusEl.textContent = "Passage effacé.";
     return;
   }
   const notes = selectedNotes();
@@ -2299,15 +2203,10 @@ function indexFromHit(hit, x) {
 
 function onPointerDown(event) {
   pinnedStatus = "";
-  if (event.button !== 0 || !score) return;
+  if (event.button !== 0 || event.shiftKey || !score) return;
   if (placingWriting) return;
-  if (event.target?.closest?.("[data-delete-measures]")) {
-    removeSelected();
-    suppressScoreClick = true;
-    return;
-  }
   const writing = event.target?.closest?.("[data-writing-id]");
-  if (writing && allows("paroles") && !event.shiftKey) {
+  if (writing && allows("paroles")) {
     drag = {
       kind: "writing",
       id: writing.getAttribute("data-writing-id"),
@@ -2317,42 +2216,10 @@ function onPointerDown(event) {
     };
     return;
   }
-  if (event.target?.closest?.("[data-lyric-row]")) return;
   const point = pointerPoint(event);
   if (!point) return;
   const hit = hitAt(hits, point.x, point.y);
   if (!hit) return;
-  const onNote = Boolean(event.target?.closest?.("[data-note-id]"));
-  if (hit.kind === "barline" && !onNote && !event.shiftKey) {
-    const left = score.measures[hit.measureIndex];
-    const right = score.measures[hit.nextIndex];
-    drag = {
-      kind: "barline",
-      measureIndex: hit.measureIndex,
-      barX: hit.barX,
-      base: {
-        left: weightOf(left, score.staves, score.timeSignature),
-        right: weightOf(right, score.staves, score.timeSignature),
-      },
-      leftWidth: spanWidth(hit.measureIndex),
-      rightWidth: spanWidth(hit.nextIndex),
-      x: event.clientX,
-      y: event.clientY,
-      moved: false,
-    };
-    return;
-  }
-  if (hit.kind === "measure" || (event.shiftKey && hit.measureIndex != null && !onNote)) {
-    drag = {
-      kind: "measures",
-      anchor: hit.kind === "barline" && point.x >= hit.barX ? hit.nextIndex : hit.measureIndex,
-      x: event.clientX,
-      y: event.clientY,
-      moved: false,
-    };
-    return;
-  }
-  if (event.shiftKey || hit.kind === "barline") return;
   drag = {
     staveId: hit.staveId,
     index: indexFromHit(hit, point.x),
@@ -2363,51 +2230,8 @@ function onPointerDown(event) {
   };
 }
 
-function spanWidth(measureIndex) {
-  const node = scoreEl.querySelector(`[data-measure-span="${measureIndex}"]`);
-  return Number(node?.getAttribute("width")) || 0;
-}
-
-function measureIndexAt(hit, x) {
-  if (!hit) return null;
-  if (hit.kind === "barline") return x >= hit.barX ? hit.nextIndex : hit.measureIndex;
-  if (hit.measureIndex == null) return null;
-  return hit.measureIndex;
-}
-
 function onPointerMove(event) {
-  if (!drag || !score) {
-    paintPointer(event);
-    return;
-  }
-  if (drag.kind === "barline") {
-    if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
-    const point = pointerPoint(event);
-    if (!point || !(drag.leftWidth > 0) || !(drag.rightWidth > 0)) return;
-    if (!drag.moved) commit();
-    drag.moved = true;
-    const pair = drag.leftWidth + drag.rightWidth;
-    const nextLeft = Math.max(72, Math.min(pair - 72, drag.leftWidth + (point.x - drag.barX)));
-    setBarShare(score, drag.measureIndex, nextLeft / pair, drag.base);
-    selection = { barline: drag.measureIndex };
-    selectedId = null;
-    draw();
-    return;
-  }
-  if (drag.kind === "measures") {
-    if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
-    const point = pointerPoint(event);
-    if (!point) return;
-    const hit = hitAt(hits, point.x, point.y) || frameAt(hits, point.x, point.y);
-    const measureIndex = measureIndexAt(hit, point.x);
-    if (measureIndex == null) return;
-    drag.moved = true;
-    selection = { allStaves: true, staveId, anchorMeasure: drag.anchor, focusMeasure: measureIndex };
-    selectedId = null;
-    cursor = { measureIndex, eventIndex: 0 };
-    draw();
-    return;
-  }
+  if (!drag || !score) return;
   if (drag.kind === "writing") {
     if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
     const point = pointerPoint(event);
@@ -2428,25 +2252,8 @@ function onPointerMove(event) {
   if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
   const point = pointerPoint(event);
   if (!point) return;
-  const raw = hitAt(hits, point.x, point.y);
-  const hit = raw && (raw.kind === "note" || raw.kind === "stave")
-    ? raw
-    : hits.find((item) => item.kind === "stave" && item.staveId === drag.staveId && point.x >= item.x && point.x <= item.x + item.w)
-      || raw;
+  const hit = hitAt(hits, point.x, point.y);
   if (!hit) return;
-  if (hit.kind !== "note" && hit.kind !== "stave") {
-    const measureIndex = measureIndexAt(hit, point.x);
-    if (measureIndex == null || drag.index < 0) return;
-    drag.moved = true;
-    const notes = staveNotes(score, drag.staveId);
-    const focusIndex = notes.findLastIndex((note) => note.measureIndex <= measureIndex);
-    if (focusIndex < 0) return;
-    staveId = drag.staveId;
-    selection = { staveId, anchorIndex: drag.index, focusIndex };
-    cursor = { measureIndex: notes[focusIndex].measureIndex, eventIndex: notes[focusIndex].eventIndex + 1 };
-    draw();
-    return;
-  }
   if (hit.staveId !== drag.staveId) {
     drag.moved = true;
     const from = Math.min(drag.measureIndex, hit.measureIndex);
@@ -2469,39 +2276,8 @@ function onPointerMove(event) {
   draw();
 }
 
-function paintPointer(event) {
-  const point = pointerPoint(event);
-  const hit = point ? hitAt(hits, point.x, point.y) : null;
-  const onNote = Boolean(event.target?.closest?.("[data-note-id]"));
-  if (event.target?.closest?.("[data-delete-measures]")) scoreEl.style.cursor = "pointer";
-  else if (hit?.kind === "barline" && !onNote) scoreEl.style.cursor = "ew-resize";
-  else if (hit?.kind === "measure" && !onNote) scoreEl.style.cursor = "pointer";
-  else scoreEl.style.cursor = "";
-}
-
 function onPointerUp() {
   if (!drag) return;
-  if (drag.kind === "barline") {
-    if (drag.moved) remember();
-    else {
-      selection = { barline: drag.measureIndex };
-      selectedId = null;
-      draw();
-    }
-    suppressScoreClick = true;
-    drag = null;
-    return;
-  }
-  if (drag.kind === "measures") {
-    if (!drag.moved) {
-      selection = { allStaves: true, staveId, anchorMeasure: drag.anchor, focusMeasure: drag.anchor };
-      selectedId = null;
-      draw();
-    }
-    suppressScoreClick = true;
-    drag = null;
-    return;
-  }
   if (drag.kind === "writing" && drag.moved) remember();
   suppressScoreClick = drag.moved;
   drag = null;
@@ -2687,7 +2463,6 @@ function restoreCursor() {
     selection.anchorMeasure = Math.max(0, Math.min(selection.anchorMeasure, last));
     selection.focusMeasure = Math.max(0, Math.min(selection.focusMeasure, last));
   }
-  if (Number.isInteger(selection?.barline) && selection.barline >= score.measures.length - 1) selection = null;
   if (selectedId && !findLocation(score, selectedId)) {
     selectedId = null;
     selectedPitch = null;
@@ -2964,7 +2739,7 @@ async function download(kind) {
   }
   if (kind === "pdf") {
     try {
-      renderScore(scoreEl, score, { width: scoreEl.clientWidth, viewHeight: window.innerHeight, writingId });
+      renderScore(scoreEl, score, { width: scoreEl.clientWidth });
       const svg = scoreEl.querySelector("svg");
       if (!svg) {
         draw();
