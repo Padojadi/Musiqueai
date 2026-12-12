@@ -4589,9 +4589,9 @@
   }
 
   // src/pdf.js
-  var PAGE_WIDTH = 842;
-  var PAGE_HEIGHT = 595;
-  var MARGIN = 32;
+  var PAGE_WIDTH = 595;
+  var PAGE_HEIGHT = 842;
+  var MARGIN = 16;
   function concat(parts) {
     const size = parts.reduce((sum, part) => sum + part.length, 0);
     const out = new Uint8Array(size);
@@ -4631,10 +4631,11 @@ endobj
       const pageId = 3 + index * 3;
       const contentId = pageId + 1;
       const imageId = pageId + 2;
-      const drawWidth = PAGE_WIDTH - MARGIN * 2;
-      const drawHeight = drawWidth * (page.height / page.width);
-      const fitted = Math.min(drawWidth, drawHeight > PAGE_HEIGHT - MARGIN * 2 ? (PAGE_HEIGHT - MARGIN * 2) * (page.width / page.height) : drawWidth);
-      const height = fitted * (page.height / page.width);
+      const contentWidth = PAGE_WIDTH - MARGIN * 2;
+      const contentHeight = PAGE_HEIGHT - MARGIN * 2;
+      const scale = Math.min(contentWidth / page.width, contentHeight / page.height);
+      const fitted = page.width * scale;
+      const height = page.height * scale;
       const x = (PAGE_WIDTH - fitted) / 2;
       const y = PAGE_HEIGHT - MARGIN - height;
       const stream = `q
@@ -4677,6 +4678,21 @@ startxref
 ${xref}
 %%EOF`);
     return concat(chunks);
+  }
+  function spreadPage(systems, limit, fill) {
+    const list = systems.filter((span) => span.height > 0);
+    const used = list.reduce((sum, span) => sum + span.height, 0);
+    const target = fill && list.length > 1 && limit > used ? limit : Math.max(used, 1);
+    const gap = list.length > 1 ? (target - used) / (list.length - 1) : 0;
+    let y = 0;
+    return {
+      height: target,
+      systems: list.map((span, index) => {
+        const placed = { sourceTop: span.top, sourceHeight: span.height, y };
+        y += span.height + (index < list.length - 1 ? gap : 0);
+        return placed;
+      })
+    };
   }
   function pageBreaks(spans, limit) {
     const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
@@ -4734,19 +4750,40 @@ ${xml}
     try {
       const image = await loadImage(url);
       const scale = 2;
+      const spans = systemSpans(clone, height);
       const sourcePageHeight = width * ((PAGE_HEIGHT - MARGIN * 2) / (PAGE_WIDTH - MARGIN * 2));
-      const slices = pageBreaks(systemSpans(clone, height), sourcePageHeight);
+      const slices = pageBreaks(spans, sourcePageHeight);
       const pages = [];
-      for (const slice of slices.length ? slices : [{ top: 0, height }]) {
+      const pageSlices = slices.length ? slices : [{ top: 0, height }];
+      for (let index = 0; index < pageSlices.length; index += 1) {
+        const slice = pageSlices[index];
+        const inside = spans.filter((span) => span.top >= slice.top - 0.5 && span.top < slice.top + slice.height - 0.5);
+        const placed = spreadPage(
+          inside.length ? inside : [{ top: slice.top, height: slice.height }],
+          sourcePageHeight,
+          index < pageSlices.length - 1
+        );
         const pixelWidth = Math.max(1, Math.round(width * scale));
-        const pixelHeight = Math.max(1, Math.round(slice.height * scale));
+        const pixelHeight = Math.max(1, Math.round(placed.height * scale));
         const piece = document.createElement("canvas");
         piece.width = pixelWidth;
         piece.height = pixelHeight;
         const pieceContext = piece.getContext("2d");
         pieceContext.fillStyle = "#fffaf2";
         pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
-        pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
+        for (const system of placed.systems) {
+          pieceContext.drawImage(
+            image,
+            0,
+            system.sourceTop,
+            width,
+            system.sourceHeight,
+            0,
+            system.y * scale,
+            pixelWidth,
+            system.sourceHeight * scale
+          );
+        }
         const jpeg = new Uint8Array(await new Promise((resolve) => {
           piece.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/jpeg", 0.94);
         }));
@@ -34876,6 +34913,25 @@ ${xml}
     { id: "#1d4e89", label: "Bleu" },
     { id: "#c47b12", label: "Or" }
   ];
+  var NOTE_FONTS = [
+    { id: "Bravura", label: "Ronde" },
+    { id: "Gonville", label: "Classique" },
+    { id: "Petaluma", label: "Manuscrite" }
+  ];
+  function noteLook(score2) {
+    const style = score2?.noteStyle || {};
+    const font = NOTE_FONTS.find((item) => item.id === style.font) || NOTE_FONTS[0];
+    const scale = Math.max(26, Math.min(44, Math.round(Number(style.scale) || 30)));
+    return { font: font.id, label: font.label, scale };
+  }
+  function portraitWidth(available) {
+    return Math.max(860, Math.min((available || 1100) - 24, 1180));
+  }
+  function measuresOnLine(width) {
+    if (width < 1240) return 6;
+    if (width < 1400) return 7;
+    return 8;
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -34902,13 +34958,14 @@ ${xml}
     if (next !== value) return Volta.type.END;
     return Volta.type.MID;
   }
-  function buildNote(event, clef, selectedIds, pitchFocus2) {
+  function buildNote(event, clef, selectedIds, pitchFocus2, noteScale = 30) {
+    const scale = Math.max(26, Math.min(44, noteScale));
     const note = new StaveNote({
       keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
       duration: event.rest ? `${event.duration}r` : event.duration,
       clef,
       auto_stem: !event.rest,
-      ...event.rest ? { glyph_font_scale: 64 } : {}
+      glyph_font_scale: event.rest ? Math.round(64 * scale / 39) : scale
     });
     if (!event.rest) {
       event.pitches.forEach((pitch, index) => {
@@ -35083,12 +35140,17 @@ ${xml}
   }
   function renderScore(container, score2, options = {}) {
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set(options.selectedId ? [options.selectedId] : []);
-    const width = Math.max(320, Math.floor(options.width || container.clientWidth || 960));
+    const available = Math.max(320, Math.floor(options.width || container.clientWidth || 720));
+    const width = portraitWidth(available);
     container.replaceChildren();
     const host = document.createElement("div");
     host.className = "sheet";
+    host.style.width = `${width}px`;
     container.appendChild(host);
-    const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
+    const perLine = measuresOnLine(width);
+    const engraving = noteLook(score2);
+    const previousFont = Flow.getMusicFont();
+    Flow.setMusicFont(engraving.font, "Bravura");
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
     const look = lyricLook(score2);
     const depth = lyricDepthOf(score2);
@@ -35173,7 +35235,7 @@ ${xml}
           const events = measure.events[column.model.id] || [];
           const layers = layersOf(events);
           for (const layer of layers) {
-            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
+            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, engraving.scale)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: Math.round(64 * engraving.scale / 39) })];
             layer.events.forEach((event, index) => {
               notes.set(event.id, tickables[index]);
             });
@@ -35304,7 +35366,9 @@ ${xml}
         for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
           const y = lyricLineY(system, staveIndex, systemHeight, staveGap) + (lyricLine - 1) * (look.size + 10);
           drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
-          for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
+          for (const item of slice) {
+            drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
+          }
         }
       }
       const systemTop = line === 0 ? 0 : heading + line * (systemHeight + 28);
@@ -35335,6 +35399,7 @@ ${xml}
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     drawWritings(context, score2, frames, hits2, options.writingId);
+    Flow.setMusicFont(...previousFont.length ? previousFont : ["Bravura"]);
     return hits2;
   }
   function drawWritings(context, score2, frames, hits2, writingId2) {
@@ -35446,6 +35511,14 @@ ${xml}
     line.setAttribute("stroke-width", "1");
     context.svg.appendChild(line);
   }
+  function lyricSizeForText(value, gap, look) {
+    const text2 = String(value || "");
+    if (!text2) return look.size;
+    const room = Math.max(12, gap - 6);
+    const unit = look.size * 0.56;
+    if (text2.length * unit <= room) return look.size;
+    return Math.max(12, Math.min(look.size, Math.floor(room / (text2.length * 0.56))));
+  }
   function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
     for (const event of events) {
@@ -35453,21 +35526,30 @@ ${xml}
       if (!value) continue;
       const note = notes.get(event.id);
       if (!note) continue;
+      const x = note.getAbsoluteX();
+      const next = events.map((item) => notes.get(item.id)?.getAbsoluteX()).filter((item) => Number.isFinite(item) && item > x + 1).sort((a, b) => a - b)[0];
+      const size = lyricSizeForText(value, Number.isFinite(next) ? next - x : 72, look);
       const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
       text2.setAttribute("data-lyric", String(lyricLine));
       text2.setAttribute("data-lyric-row", String(lyricLine));
       text2.setAttribute("data-note-id", event.id);
-      text2.setAttribute("x", String(note.getAbsoluteX()));
-      text2.setAttribute("y", String(y - Math.max(6, look.size * 0.28)));
+      text2.setAttribute("x", String(x));
+      text2.setAttribute("y", String(y - Math.max(6, size * 0.28)));
       text2.setAttribute("text-anchor", "middle");
       text2.setAttribute("font-family", look.family);
-      text2.setAttribute("font-size", String(look.size));
+      text2.setAttribute("font-size", String(size));
       text2.setAttribute("font-weight", look.bold ? "700" : "400");
       text2.setAttribute("font-style", look.italic ? "italic" : "normal");
       text2.setAttribute("fill", look.color);
       if (look.underline) text2.setAttribute("text-decoration", "underline");
       text2.textContent = value;
       svg.appendChild(text2);
+      const room = Math.max(8, (Number.isFinite(next) ? next - x : 80) - 4);
+      const measured = svgBox(text2);
+      if (measured && measured.width > room) {
+        const fitted = Math.max(11, Math.min(size, Math.floor(size * room / measured.width)));
+        text2.setAttribute("font-size", String(fitted));
+      }
       if (!look.highlight) continue;
       let box = null;
       try {
@@ -35621,6 +35703,11 @@ ${xml}
   var lyricLineEl = document.querySelector("#lyric-line");
   var lyricFontEl = document.querySelector("#lyric-font");
   var lyricStyleEl = document.querySelector("#lyric-style");
+  var noteStyleEl = document.querySelector("#note-style");
+  var noteFontEl = document.querySelector("#note-font");
+  var noteFamilyEl = document.querySelector("#note-family");
+  var noteSizeEl = document.querySelector("#note-size");
+  var noteSizeValueEl = document.querySelector("#note-size-value");
   var lyricFamilyEl = document.querySelector("#lyric-family");
   var lyricSizeEl = document.querySelector("#lyric-size");
   var lyricSizeValueEl = document.querySelector("#lyric-size-value");
@@ -35695,6 +35782,11 @@ ${xml}
     if (lyricStyleEl.hidden) return;
     if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
     closeLyricStyle();
+  });
+  document.addEventListener("click", (event) => {
+    if (noteStyleEl.hidden) return;
+    if (noteStyleEl.contains(event.target) || noteFontEl.contains(event.target)) return;
+    closeNoteStyle();
   });
   document.addEventListener("click", (event) => {
     if (voiceMixEl.hidden) return;
@@ -35795,12 +35887,35 @@ ${xml}
     remember();
   });
   fillLyricStyle();
+  fillNoteStyle();
   lyricFamilyEl.addEventListener("change", () => {
     if (!score || !allows("paroles")) return;
     ensureLyricStyle().font = lyricFamilyEl.value;
     remember();
     draw();
     paintLyricStyle();
+  });
+  noteFamilyEl.addEventListener("change", () => {
+    if (!score || !allows("ecrire")) return;
+    ensureNoteStyle().font = noteFamilyEl.value;
+    remember();
+    draw();
+    paintNoteStyle();
+  });
+  noteSizeEl.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    ensureNoteStyle().scale = Number(noteSizeEl.value);
+    remember();
+    draw();
+    paintNoteStyle();
+  });
+  noteStyleEl.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-note-font]");
+    if (!button || !score || !allows("ecrire")) return;
+    ensureNoteStyle().font = button.dataset.noteFont;
+    remember();
+    draw();
+    paintNoteStyle();
   });
   lyricSizeEl.addEventListener("input", () => {
     if (!score || !allows("paroles")) return;
@@ -35940,6 +36055,7 @@ ${xml}
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
+    if (!noteStyleEl.hidden) placeNoteStyle();
     if (!voiceMixEl.hidden) placeVoiceMix();
   });
   startAccess().then((session) => {
@@ -36123,6 +36239,7 @@ ${xml}
         selectedIds,
         cursor: { ...cursor, staveId },
         width: scoreEl.clientWidth,
+        viewHeight: window.innerHeight,
         passage: measureSpan(),
         pitchFocus: pitchFocus(),
         writingId
@@ -36615,6 +36732,11 @@ ${xml}
       markButtons();
       return;
     }
+    if (cmd === "note-style") {
+      if (noteStyleEl.hidden) openNoteStyle();
+      else closeNoteStyle();
+      return;
+    }
     if (cmd === "lyric-style") {
       if (lyricStyleEl.hidden) openLyricStyle();
       else closeLyricStyle();
@@ -37101,6 +37223,50 @@ ${xml}
     measure.volta = measure.volta === value ? null : value;
     remember();
     draw();
+  }
+  function ensureNoteStyle() {
+    const look = noteLook(score);
+    score.noteStyle = { font: look.font, scale: look.scale };
+    return score.noteStyle;
+  }
+  function fillNoteStyle() {
+    noteFamilyEl.replaceChildren();
+    for (const font of NOTE_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      noteFamilyEl.append(option);
+    }
+  }
+  function openNoteStyle() {
+    if (!score || !allows("ecrire")) return;
+    noteStyleEl.hidden = false;
+    noteFontEl.setAttribute("aria-expanded", "true");
+    paintNoteStyle();
+    placeNoteStyle();
+  }
+  function closeNoteStyle() {
+    noteStyleEl.hidden = true;
+    noteFontEl.setAttribute("aria-expanded", "false");
+  }
+  function placeNoteStyle() {
+    const rect = noteFontEl.getBoundingClientRect();
+    const width = noteStyleEl.offsetWidth || 300;
+    const height = noteStyleEl.offsetHeight || 220;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    noteStyleEl.style.left = `${left}px`;
+    noteStyleEl.style.top = `${top}px`;
+  }
+  function paintNoteStyle() {
+    const look = noteLook(score);
+    noteFamilyEl.value = look.font;
+    noteSizeEl.value = String(look.scale);
+    noteSizeValueEl.textContent = String(look.scale);
+    noteStyleEl.querySelectorAll("[data-note-font]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.noteFont === look.font));
+    });
   }
   function ensureLyricStyle() {
     const look = lyricLook(score);
@@ -38221,7 +38387,7 @@ ${xml}
     }
     if (kind === "pdf") {
       try {
-        renderScore(scoreEl, score, { width: scoreEl.clientWidth });
+        renderScore(scoreEl, score, { width: scoreEl.clientWidth, viewHeight: window.innerHeight, writingId });
         const svg = scoreEl.querySelector("svg");
         if (!svg) {
           draw();

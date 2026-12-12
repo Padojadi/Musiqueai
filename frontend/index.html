@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=64">
+  <link rel="stylesheet" href="styles.css?v=65">
 </head>
 <body>
   <header class="bar">
@@ -66,6 +66,7 @@
       <button type="button" data-cmd="rest" title="Silence">𝄽</button>
       <button type="button" data-cmd="tuplet" title="Triolet">3</button>
       <button type="button" data-cmd="chord" title="Accord">+</button>
+      <button type="button" id="note-font" data-cmd="note-style" title="Forme, taille et police des notes" aria-expanded="false" aria-controls="note-style">Notes</button>
     </div>
     <div class="group" id="accidentals" data-module="ecrire"></div>
     <div class="group" data-module="ecrire">
@@ -160,6 +161,20 @@
       <button type="button" id="export-voices">Toutes les voix</button>
     </div>
   </div>
+  <div id="note-style" class="lyric-style" hidden>
+    <p class="lyric-style-title">Notes</p>
+    <p>La musique et les paroles restent les mêmes. Seules la forme, la taille et la police des notes changent.</p>
+    <div class="lyric-toggles" role="group" aria-label="Forme des notes">
+      <button type="button" data-note-font="Bravura">Ronde</button>
+      <button type="button" data-note-font="Gonville">Classique</button>
+      <button type="button" data-note-font="Petaluma">Manuscrite</button>
+    </div>
+    <label>Taille
+      <input id="note-size" type="range" min="26" max="44" step="1" value="30" aria-label="Taille des notes">
+      <span id="note-size-value">30</span>
+    </label>
+    <label>Police <select id="note-family" aria-label="Police des notes"></select></label>
+  </div>
   <div id="lyric-style" class="lyric-style" hidden>
     <p class="lyric-style-title">Police des paroles</p>
     <label>Police <select id="lyric-family" aria-label="Police des paroles"></select></label>
@@ -223,6 +238,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=64"></script>
+  <script src="dist/app.js?v=65"></script>
 </body>
 </html>
