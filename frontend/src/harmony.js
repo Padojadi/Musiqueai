@@ -394,38 +394,23 @@ function writeAccompaniment(score, plans, key, { create, solo, keep }) {
   writePiano(score, plans, key, { create, keep });
 }
 
+function staveOfEvents(score, eventIds) {
+  const wanted = new Set(eventIds || []);
+  if (!wanted.size) return null;
+  return score.staves.find((stave) => score.measures.some((measure) => (
+    (measure.events[stave.id] || []).some((event) => wanted.has(event.id))
+  ))) || null;
+}
+
 function chosenNotes(score, source, eventIds) {
   if (!eventIds) return null;
   const wanted = new Set(eventIds);
-  const onSource = new Set();
-  const positions = [];
-  score.measures.forEach((measure, measureIndex) => {
-    (measure.events[source.id] || []).forEach((event, eventIndex) => {
-      if (!wanted.has(event.id)) return;
-      if (!event.rest) onSource.add(event.id);
-      positions.push({ measureIndex, eventIndex });
-    });
-    for (const [staveId, events] of Object.entries(measure.events || {})) {
-      if (staveId === source.id) continue;
-      (events || []).forEach((event, eventIndex) => {
-        if (wanted.has(event.id)) positions.push({ measureIndex, eventIndex });
-      });
-    }
-  });
-  if (onSource.size) return onSource;
   const chosen = new Set();
-  for (const place of positions) {
-    const event = score.measures[place.measureIndex].events[source.id]?.[place.eventIndex];
-    if (event && !event.rest) chosen.add(event.id);
-  }
-  if (chosen.size) return chosen;
-  const measures = new Set(positions.map((place) => place.measureIndex));
-  score.measures.forEach((measure, measureIndex) => {
-    if (!measures.has(measureIndex)) return;
+  for (const measure of score.measures) {
     for (const event of measure.events[source.id] || []) {
-      if (!event.rest) chosen.add(event.id);
+      if (wanted.has(event.id) && !event.rest && event.pitches?.length) chosen.add(event.id);
     }
-  });
+  }
   return chosen;
 }
 
@@ -450,7 +435,7 @@ function paintChords(score, stave, plans) {
 /** Écrit soprano, alto, ténor, basse, le solo et les instruments à partir de la mélodie.
  * `eventIds` limite l'écriture aux notes choisies. Les autres gardent leur place. */
 export function harmonize(score, eventIds = null) {
-  const source = melodyStave(score);
+  const source = staveOfEvents(score, eventIds) || melodyStave(score);
   if (!source) return { ok: false, message: "Écrivez d'abord la mélodie à harmoniser." };
   const chosen = chosenNotes(score, source, eventIds);
   if (chosen && !chosen.size) {
@@ -480,7 +465,7 @@ export function harmonize(score, eventIds = null) {
   writeAccompaniment(score, plans, key, { create: true, solo: true, keep });
   const count = plans.reduce((sum, plan) => sum + plan.row.filter((item) => item.write).length, 0);
   const message = chosen
-    ? `Harmonisation de ${count} note${count > 1 ? "s" : ""} sélectionnée${count > 1 ? "s" : ""}.`
+    ? `${count} note${count > 1 ? "s" : ""} harmonisée${count > 1 ? "s" : ""}. Les autres voix sont écrites dessous.`
     : `Harmonisation à quatre voix (${count} notes), avec solo, cordes et piano.`;
   return { ok: true, count, message };
 }

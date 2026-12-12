@@ -965,21 +965,42 @@ function showNotice(title, lines) {
   reportHarmony(title);
 }
 
-function harmonyEventIds() {
-  if (!selection || !score) return null;
-  if (selection.allStaves) {
+function harmonyPlaces() {
+  if (!score) return [];
+  if (selection?.allStaves) {
     const span = measureSpan();
     if (!span) return [];
-    const ids = [];
+    const places = [];
     for (const stave of score.staves) {
       for (const note of staveNotes(score, stave.id)) {
-        if (note.measureIndex < span.from || note.measureIndex > span.to || note.event.rest) continue;
-        ids.push(note.event.id);
+        if (note.measureIndex < span.from || note.measureIndex > span.to) continue;
+        places.push({ ...note, staveId: stave.id });
       }
     }
-    return ids;
+    return places;
   }
-  return selectedNotes().filter((note) => !note.event.rest).map((note) => note.event.id);
+  if (selection?.staveId) {
+    const notes = staveNotes(score, selection.staveId);
+    const from = Math.min(selection.anchorIndex, selection.focusIndex);
+    const to = Math.max(selection.anchorIndex, selection.focusIndex);
+    if (from >= 0 && to < notes.length) {
+      return notes.slice(from, to + 1).map((note) => ({ ...note, staveId: selection.staveId }));
+    }
+  }
+  if (!selectedId) return [];
+  const place = findLocation(score, selectedId);
+  return place ? [place] : [];
+}
+
+function harmonyEventIds() {
+  if (!score || (!selection && !selectedId)) return null;
+  const sounding = harmonyPlaces().filter((note) => !note.event.rest && note.event.pitches?.length);
+  if (!sounding.length) return [];
+  const staffs = [...new Set(sounding.map((note) => note.staveId))]
+    .map((id) => score.staves.find((stave) => stave.id === id))
+    .filter(Boolean);
+  const preferred = staffs.find((stave) => ["melody", "soprano", "solo"].includes(stave.part)) || staffs[0];
+  return sounding.filter((note) => note.staveId === preferred.id).map((note) => note.event.id);
 }
 
 function runHarmony(kind) {
@@ -1021,6 +1042,10 @@ function runHarmony(kind) {
   } else {
     hideNotice();
     reportHarmony(result.message);
+    const altoName = [...scoreEl.querySelectorAll("text")].find((node) => (
+      ["Alt", "Alto"].includes((node.textContent || "").trim())
+    ));
+    altoName?.scrollIntoView({ block: "center", inline: "nearest" });
   }
 }
 
