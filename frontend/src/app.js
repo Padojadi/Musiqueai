@@ -2937,10 +2937,10 @@ async function download(kind) {
   if (kind === "pdf") {
     const host = document.createElement("div");
     host.setAttribute("aria-hidden", "true");
-    host.style.cssText = "position:fixed;left:-12000px;top:0;width:960px;";
+    host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
     document.body.append(host);
     try {
-      renderScore(host, score, { width: 960, perLine: 4 });
+      renderScore(host, score, { width: 400 });
       const svg = host.querySelector("svg");
       if (!svg) {
         statusEl.textContent = "PDF impossible";

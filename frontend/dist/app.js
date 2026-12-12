@@ -50782,11 +50782,7 @@ ${xml}
     const host = document.createElement("div");
     host.className = "sheet";
     container.appendChild(host);
-    const asked = Math.round(Number(options.perLine));
-    const perLine = Math.max(1, Math.min(
-      score2.measures.length || 1,
-      asked >= 1 ? asked : width < 560 ? 1 : width < 900 ? 2 : 4
-    ));
+    const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
     const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
     const look = lyricLook(score2);
     const depth = lyricDepthOf(score2);
@@ -54096,10 +54092,10 @@ ${xml}
     if (kind === "pdf") {
       const host = document.createElement("div");
       host.setAttribute("aria-hidden", "true");
-      host.style.cssText = "position:fixed;left:-12000px;top:0;width:960px;";
+      host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
       document.body.append(host);
       try {
-        renderScore(host, score, { width: 960, perLine: 4 });
+        renderScore(host, score, { width: 400 });
         const svg = host.querySelector("svg");
         if (!svg) {
           statusEl.textContent = "PDF impossible";
