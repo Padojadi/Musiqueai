@@ -112,6 +112,33 @@ function unwrittenRests(events, capacity) {
   return Math.round(missing / shortest);
 }
 
+/** Poids utilisé pour la largeur : le nombre de signes, ajusté si la barre a été déplacée. */
+export function weightOf(measure, staves, timeSignature = "4/4") {
+  const natural = noteCountIn(measure, staves, timeSignature);
+  const factor = Number(measure?.widthFactor);
+  const scale = Number.isFinite(factor) && factor > 0 ? factor : 1;
+  return natural * scale;
+}
+
+/** Donne à la mesure de gauche `share` de la largeur qu'elle partage avec la suivante. */
+export function setBarShare(score, measureIndex, share, base) {
+  const perLine = measuresOnLine();
+  const nextIndex = measureIndex + 1;
+  const left = score?.measures?.[measureIndex];
+  const right = score?.measures?.[nextIndex];
+  if (!left || !right) return false;
+  if (Math.floor(measureIndex / perLine) !== Math.floor(nextIndex / perLine)) return false;
+  const time = score.timeSignature;
+  const naturalLeft = noteCountIn(left, score.staves, time);
+  const naturalRight = noteCountIn(right, score.staves, time);
+  const leftWeight = Number(base?.left) > 0 ? Number(base.left) : weightOf(left, score.staves, time);
+  const rightWeight = Number(base?.right) > 0 ? Number(base.right) : weightOf(right, score.staves, time);
+  const clamped = Math.max(0.18, Math.min(0.82, Number(share) || 0.5));
+  left.widthFactor = (clamped * (leftWeight + rightWeight)) / naturalLeft;
+  right.widthFactor = ((1 - clamped) * (leftWeight + rightWeight)) / naturalRight;
+  return true;
+}
+
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
   const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -400,7 +427,7 @@ function drawScore(container, score, options = {}) {
     const right = Math.max(left + 48, width - 8);
     const weights = [];
     for (let offset = 0; offset < count; offset += 1) {
-        weights.push(noteCountIn(score.measures[from + offset], score.staves, score.timeSignature));
+        weights.push(weightOf(score.measures[from + offset], score.staves, score.timeSignature));
     }
     const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
     let used = left;
@@ -473,6 +500,59 @@ function drawScore(container, score, options = {}) {
       span.setAttribute("height", "0");
       span.setAttribute("fill", "none");
       context.svg.appendChild(span);
+      const band = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      band.setAttribute("data-measure-band", String(measureIndex));
+      band.setAttribute("x", String(frameX));
+      band.setAttribute("y", String(top - 34));
+      band.setAttribute("width", String(Math.max(8, x + staveWidth - frameX)));
+      band.setAttribute("height", "26");
+      band.setAttribute("fill", "none");
+      band.setAttribute("pointer-events", "none");
+      context.svg.appendChild(band);
+      hits.push({
+        kind: "measure",
+        measureIndex,
+        x: frameX,
+        y: top - 34,
+        w: Math.max(8, x + staveWidth - frameX),
+        h: 26,
+      });
+      if (nextOnSystem) {
+        const barX = x + staveWidth;
+        const barTop = top;
+        const barBottom = top + Math.max(0, score.staves.length - 1) * staveGap + 40;
+        const grab = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        grab.setAttribute("data-barline", String(measureIndex));
+        grab.setAttribute("x", String(barX - 8));
+        grab.setAttribute("y", String(barTop - 8));
+        grab.setAttribute("width", "16");
+        grab.setAttribute("height", String(Math.max(24, barBottom - barTop + 16)));
+        grab.setAttribute("fill", "none");
+        grab.setAttribute("pointer-events", "all");
+        context.svg.appendChild(grab);
+        hits.push({
+          kind: "barline",
+          measureIndex,
+          nextIndex: measureIndex + 1,
+          x: barX - 8,
+          y: barTop - 8,
+          w: 16,
+          h: Math.max(24, barBottom - barTop + 16),
+          barX,
+        });
+        if (options.barline === measureIndex) {
+          const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          mark.setAttribute("data-barline-selected", String(measureIndex));
+          mark.setAttribute("x1", String(barX));
+          mark.setAttribute("x2", String(barX));
+          mark.setAttribute("y1", String(barTop));
+          mark.setAttribute("y2", String(barBottom));
+          mark.setAttribute("stroke", "#8c2f2a");
+          mark.setAttribute("stroke-width", "3");
+          mark.setAttribute("pointer-events", "none");
+          context.svg.appendChild(mark);
+        }
+      }
       if (offset === 0) connectSystem(context, columns);
 
       const voices = [];
@@ -641,6 +721,7 @@ function drawScore(container, score, options = {}) {
   }
 
   drawCurves(context, score, notes);
+  drawMeasureDelete(context, frames, options.passage);
   drawHeading(context, score, width);
   const svg = host.querySelector("svg");
   if (svg) {
@@ -699,6 +780,41 @@ function drawWritings(context, score, frames, hits, writingId) {
       originY: frame.originY,
     });
   }
+}
+
+function drawMeasureDelete(context, frames, passage) {
+  if (!passage || !frames?.length) return;
+  const chosen = frames.filter((frame) => frame.measureIndex >= passage.from && frame.measureIndex <= passage.to);
+  if (!chosen.length) return;
+  const top = Math.min(...chosen.map((frame) => frame.originY));
+  const line = chosen.filter((frame) => frame.originY === top);
+  const last = line[line.length - 1];
+  const x = last.x + last.w - 18;
+  const y = Math.max(18, last.originY - 18);
+  const svg = context.svg;
+  const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  group.setAttribute("data-delete-measures", "1");
+  group.setAttribute("transform", `translate(${x} ${y})`);
+  const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+  title.textContent = "Supprimer les mesures";
+  const disk = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  disk.setAttribute("r", "13");
+  disk.setAttribute("fill", "#fff7f5");
+  disk.setAttribute("stroke", "#c4271a");
+  disk.setAttribute("stroke-width", "2");
+  group.append(title, disk);
+  for (const [x1, y1, x2, y2] of [[-5, -5, 5, 5], [-5, 5, 5, -5]]) {
+    const arm = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    arm.setAttribute("x1", String(x1));
+    arm.setAttribute("y1", String(y1));
+    arm.setAttribute("x2", String(x2));
+    arm.setAttribute("y2", String(y2));
+    arm.setAttribute("stroke", "#c4271a");
+    arm.setAttribute("stroke-width", "2.4");
+    arm.setAttribute("stroke-linecap", "round");
+    group.append(arm);
+  }
+  svg.appendChild(group);
 }
 
 function drawHeading(context, score, width) {
@@ -917,15 +1033,12 @@ export function frameAt(hits, x, y) {
 }
 
 export function hitAt(hits, x, y) {
-  const note = hits.find((hit) => (
-    hit.kind === "note"
-    && x >= hit.x && x <= hit.x + hit.w
-    && y >= hit.y && y <= hit.y + hit.h
-  ));
+  const inside = (hit) => x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
+  const barline = hits.find((hit) => hit.kind === "barline" && inside(hit));
+  if (barline) return barline;
+  const note = hits.find((hit) => hit.kind === "note" && inside(hit));
   if (note) return note;
-  return hits.find((hit) => (
-    hit.kind === "stave"
-    && x >= hit.x && x <= hit.x + hit.w
-    && y >= hit.y && y <= hit.y + hit.h
-  )) || null;
+  const measure = hits.find((hit) => hit.kind === "measure" && inside(hit));
+  if (measure) return measure;
+  return hits.find((hit) => hit.kind === "stave" && inside(hit)) || null;
 }
