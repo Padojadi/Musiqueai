@@ -428,6 +428,11 @@ function paintScore(container, score, options = {}) {
         }
         if (!item.event || item.event.rest) {
           el.setAttribute("data-rest", "1");
+          if (item.event?.hidden) {
+            el.setAttribute("data-hidden-rest", "1");
+            el.setAttribute("opacity", "0");
+            el.style.pointerEvents = "none";
+          }
           if (item.event?.voice === 2) {
             const head = el.querySelector(".vf-notehead");
             if (head) head.setAttribute("transform", "translate(0 12)");
@@ -465,6 +470,7 @@ function paintScore(container, score, options = {}) {
             right = Math.max(right, stem.x + Math.max(stem.width, 1) + 8);
             bottom = Math.max(bottom, stem.y + stem.height + 4);
           }
+          if (event.hidden && event.rest) return;
           hits.push({
             kind: "note",
             id: event.id,

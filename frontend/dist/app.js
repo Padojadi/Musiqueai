@@ -2233,6 +2233,8 @@
   }
   function silenceEvent(event) {
     event.rest = true;
+    event.placeholder = true;
+    event.hidden = false;
     event.pitches = [];
     event.lyric = "";
     event.verses = [];
@@ -2266,6 +2268,22 @@
       }
     }
     return end - start + 1;
+  }
+  function hideRests(score2, staveId2, ids = null) {
+    const wanted = ids ? new Set(ids) : null;
+    let count = 0;
+    for (const measure of score2.measures) {
+      const lists = staveId2 ? [measure.events[staveId2]] : Object.values(measure.events || {});
+      for (const list of lists) {
+        for (const event of list || []) {
+          if (!event?.rest || event.hidden) continue;
+          if (wanted ? !wanted.has(event.id) : !event.placeholder) continue;
+          event.hidden = true;
+          count += 1;
+        }
+      }
+    }
+    return count;
   }
   function deleteEvents(score2, staveId2, ids) {
     const idSet = new Set(ids);
@@ -35294,6 +35312,11 @@ ${xml}
           }
           if (!item.event || item.event.rest) {
             el.setAttribute("data-rest", "1");
+            if (item.event?.hidden) {
+              el.setAttribute("data-hidden-rest", "1");
+              el.setAttribute("opacity", "0");
+              el.style.pointerEvents = "none";
+            }
             if (item.event?.voice === 2) {
               const head = el.querySelector(".vf-notehead");
               if (head) head.setAttribute("transform", "translate(0 12)");
@@ -35330,6 +35353,7 @@ ${xml}
               right2 = Math.max(right2, stem.x + Math.max(stem.width, 1) + 8);
               bottom = Math.max(bottom, stem.y + stem.height + 4);
             }
+            if (event.hidden && event.rest) return;
             hits2.push({
               kind: "note",
               id: event.id,
@@ -36534,6 +36558,7 @@ ${xml}
       { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
       { label: "Coller", shortcut: "Ctrl+V", run: () => pasteSelection() },
       { label: "Effacer", run: () => removeSelected() },
+      { label: "Effacer les silences", run: () => eraseRests() },
       { label: "Annuler", run: () => undo() },
       { label: "R\xE9tablir", run: () => redo() }
     ];
@@ -36893,6 +36918,7 @@ ${xml}
     }
     if (cmd === "all-staves") return selectAllStaves();
     if (cmd === "delete") return removeSelected();
+    if (cmd === "clear-rests") return eraseRests();
     if (cmd === "undo") return undo();
     if (cmd === "redo") return redo();
     if (cmd === "example") {
@@ -37623,9 +37649,48 @@ ${xml}
     writingEl.focus();
     writingEl.select();
   }
+  function chosenRestIds() {
+    if (!score) return [];
+    if (selection?.allStaves) {
+      return passageNotes().filter((note) => note.event.rest && !note.event.hidden).map((note) => note.event.id);
+    }
+    const notes = selectedNotes();
+    if (notes.length) {
+      return notes.filter((note) => note.event.rest && !note.event.hidden).map((note) => note.event.id);
+    }
+    const place = selected();
+    if (place?.event.rest && !place.event.hidden) return [place.event.id];
+    if (selection || selectedId) return [];
+    return null;
+  }
+  function eraseRests() {
+    if (!score || !allows("ecrire")) return;
+    const ids = chosenRestIds();
+    if (Array.isArray(ids) && !ids.length) {
+      statusEl.textContent = "S\xE9lectionnez les silences \xE0 effacer.";
+      return;
+    }
+    commit();
+    const count = hideRests(score, null, ids);
+    if (!count) {
+      past.pop();
+      statusEl.textContent = "S\xE9lectionnez les silences \xE0 effacer.";
+      return;
+    }
+    selection = null;
+    selectedId = null;
+    remember();
+    draw();
+    statusEl.textContent = count > 1 ? `${count} silences effac\xE9s. Les autres notes restent en place.` : "Silence effac\xE9. Les autres notes restent en place.";
+  }
   function removeSelected() {
     if (writingId && (score?.writings || []).some((item) => item.id === writingId)) {
       removeWriting();
+      return;
+    }
+    const restsOnly = chosenRestIds();
+    if (Array.isArray(restsOnly) && restsOnly.length && (selection?.allStaves ? passageNotes().every((note) => note.event.rest) : selectedNotes().length ? selectedNotes().every((note) => note.event.rest) : true)) {
+      eraseRests();
       return;
     }
     if (selection?.allStaves) {

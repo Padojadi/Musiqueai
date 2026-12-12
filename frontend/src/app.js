@@ -44,6 +44,7 @@ import {
   reflowFrom,
   restEvents,
   restMeasures,
+  hideRests,
   neighborNote,
   noteIndexBefore,
   removeStave,
@@ -897,6 +898,7 @@ function writingMenu() {
     { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
     { label: "Coller", shortcut: "Ctrl+V", run: () => pasteSelection() },
     { label: "Effacer", run: () => removeSelected() },
+    { label: "Effacer les silences", run: () => eraseRests() },
     { label: "Annuler", run: () => undo() },
     { label: "Rétablir", run: () => redo() },
   ];
@@ -1273,6 +1275,7 @@ function onClick(event) {
   }
   if (cmd === "all-staves") return selectAllStaves();
   if (cmd === "delete") return removeSelected();
+  if (cmd === "clear-rests") return eraseRests();
   if (cmd === "undo") return undo();
   if (cmd === "redo") return redo();
   if (cmd === "example") { openScore(createExample()); return; }
@@ -1989,9 +1992,58 @@ function placeWriting(x, y) {
   writingEl.select();
 }
 
+function chosenRestIds() {
+  if (!score) return [];
+  if (selection?.allStaves) {
+    return passageNotes()
+      .filter((note) => note.event.rest && !note.event.hidden)
+      .map((note) => note.event.id);
+  }
+  const notes = selectedNotes();
+  if (notes.length) {
+    return notes.filter((note) => note.event.rest && !note.event.hidden).map((note) => note.event.id);
+  }
+  const place = selected();
+  if (place?.event.rest && !place.event.hidden) return [place.event.id];
+  if (selection || selectedId) return [];
+  return null;
+}
+
+function eraseRests() {
+  if (!score || !allows("ecrire")) return;
+  const ids = chosenRestIds();
+  if (Array.isArray(ids) && !ids.length) {
+    statusEl.textContent = "Sélectionnez les silences à effacer.";
+    return;
+  }
+  commit();
+  const count = hideRests(score, null, ids);
+  if (!count) {
+    past.pop();
+    statusEl.textContent = "Sélectionnez les silences à effacer.";
+    return;
+  }
+  selection = null;
+  selectedId = null;
+  remember();
+  draw();
+  statusEl.textContent = count > 1
+    ? `${count} silences effacés. Les autres notes restent en place.`
+    : "Silence effacé. Les autres notes restent en place.";
+}
+
 function removeSelected() {
   if (writingId && (score?.writings || []).some((item) => item.id === writingId)) {
     removeWriting();
+    return;
+  }
+  const restsOnly = chosenRestIds();
+  if (Array.isArray(restsOnly) && restsOnly.length && (
+    selection?.allStaves
+      ? passageNotes().every((note) => note.event.rest)
+      : (selectedNotes().length ? selectedNotes().every((note) => note.event.rest) : true)
+  )) {
+    eraseRests();
     return;
   }
   if (selection?.allStaves) {
