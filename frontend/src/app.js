@@ -2935,20 +2935,24 @@ async function download(kind) {
     return;
   }
   if (kind === "pdf") {
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
+    document.body.append(host);
     try {
-      renderScore(scoreEl, score, { width: scoreEl.clientWidth });
-      const svg = scoreEl.querySelector("svg");
+      renderScore(host, score, { width: 400 });
+      const svg = host.querySelector("svg");
       if (!svg) {
-        draw();
+        statusEl.textContent = "PDF impossible";
         return;
       }
       const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
-      draw();
       saveFile(file, "application/pdf", `${base}.pdf`);
-      statusEl.textContent = "PDF enregistré. Il pourra être réimporté, modifié et écouté.";
+      statusEl.textContent = "PDF enregistré en portrait. Il pourra être réimporté, modifié et écouté.";
     } catch {
-      draw();
       statusEl.textContent = "PDF impossible";
+    } finally {
+      host.remove();
     }
     return;
   }
