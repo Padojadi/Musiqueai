@@ -5,7 +5,7 @@ import { exportMidi } from "./midi.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, wavBytes } from "./playback.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, NOTE_FONTS, frameAt, hitAt, lyricLook, noteLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -112,6 +112,11 @@ const writingEl = document.querySelector("#writing");
 const lyricLineEl = document.querySelector("#lyric-line");
 const lyricFontEl = document.querySelector("#lyric-font");
 const lyricStyleEl = document.querySelector("#lyric-style");
+const noteStyleEl = document.querySelector("#note-style");
+const noteFontEl = document.querySelector("#note-font");
+const noteFamilyEl = document.querySelector("#note-family");
+const noteSizeEl = document.querySelector("#note-size");
+const noteSizeValueEl = document.querySelector("#note-size-value");
 const lyricFamilyEl = document.querySelector("#lyric-family");
 const lyricSizeEl = document.querySelector("#lyric-size");
 const lyricSizeValueEl = document.querySelector("#lyric-size-value");
@@ -190,6 +195,11 @@ document.addEventListener("click", (event) => {
   if (lyricStyleEl.hidden) return;
   if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
   closeLyricStyle();
+});
+document.addEventListener("click", (event) => {
+  if (noteStyleEl.hidden) return;
+  if (noteStyleEl.contains(event.target) || noteFontEl.contains(event.target)) return;
+  closeNoteStyle();
 });
 document.addEventListener("click", (event) => {
   if (voiceMixEl.hidden) return;
@@ -278,12 +288,35 @@ soloGenderEl.addEventListener("change", () => {
   remember();
 });
 fillLyricStyle();
+fillNoteStyle();
 lyricFamilyEl.addEventListener("change", () => {
   if (!score || !allows("paroles")) return;
   ensureLyricStyle().font = lyricFamilyEl.value;
   remember();
   draw();
   paintLyricStyle();
+});
+noteFamilyEl.addEventListener("change", () => {
+  if (!score || !allows("ecrire")) return;
+  ensureNoteStyle().font = noteFamilyEl.value;
+  remember();
+  draw();
+  paintNoteStyle();
+});
+noteSizeEl.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  ensureNoteStyle().scale = Number(noteSizeEl.value);
+  remember();
+  draw();
+  paintNoteStyle();
+});
+noteStyleEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-note-font]");
+  if (!button || !score || !allows("ecrire")) return;
+  ensureNoteStyle().font = button.dataset.noteFont;
+  remember();
+  draw();
+  paintNoteStyle();
 });
 lyricSizeEl.addEventListener("input", () => {
   if (!score || !allows("paroles")) return;
@@ -405,6 +438,7 @@ songsEl.addEventListener("click", (event) => {
 window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
+  if (!noteStyleEl.hidden) placeNoteStyle();
   if (!voiceMixEl.hidden) placeVoiceMix();
 });
 
@@ -600,6 +634,7 @@ function draw() {
       selectedIds,
       cursor: { ...cursor, staveId },
       width: scoreEl.clientWidth,
+      viewHeight: window.innerHeight,
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
       writingId,
@@ -1066,6 +1101,11 @@ function onClick(event) {
     markButtons();
     return;
   }
+  if (cmd === "note-style") {
+    if (noteStyleEl.hidden) openNoteStyle();
+    else closeNoteStyle();
+    return;
+  }
   if (cmd === "lyric-style") {
     if (lyricStyleEl.hidden) openLyricStyle();
     else closeLyricStyle();
@@ -1513,6 +1553,56 @@ function toggleVolta(value) {
   measure.volta = measure.volta === value ? null : value;
   remember();
   draw();
+}
+
+function ensureNoteStyle() {
+  const look = noteLook(score);
+  score.noteStyle = { font: look.font, scale: look.scale };
+  return score.noteStyle;
+}
+
+function fillNoteStyle() {
+  noteFamilyEl.replaceChildren();
+  for (const font of NOTE_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    noteFamilyEl.append(option);
+  }
+}
+
+function openNoteStyle() {
+  if (!score || !allows("ecrire")) return;
+  noteStyleEl.hidden = false;
+  noteFontEl.setAttribute("aria-expanded", "true");
+  paintNoteStyle();
+  placeNoteStyle();
+}
+
+function closeNoteStyle() {
+  noteStyleEl.hidden = true;
+  noteFontEl.setAttribute("aria-expanded", "false");
+}
+
+function placeNoteStyle() {
+  const rect = noteFontEl.getBoundingClientRect();
+  const width = noteStyleEl.offsetWidth || 300;
+  const height = noteStyleEl.offsetHeight || 220;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  noteStyleEl.style.left = `${left}px`;
+  noteStyleEl.style.top = `${top}px`;
+}
+
+function paintNoteStyle() {
+  const look = noteLook(score);
+  noteFamilyEl.value = look.font;
+  noteSizeEl.value = String(look.scale);
+  noteSizeValueEl.textContent = String(look.scale);
+  noteStyleEl.querySelectorAll("[data-note-font]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.noteFont === look.font));
+  });
 }
 
 function ensureLyricStyle() {
@@ -2739,7 +2829,7 @@ async function download(kind) {
   }
   if (kind === "pdf") {
     try {
-      renderScore(scoreEl, score, { width: scoreEl.clientWidth });
+      renderScore(scoreEl, score, { width: scoreEl.clientWidth, viewHeight: window.innerHeight, writingId });
       const svg = scoreEl.querySelector("svg");
       if (!svg) {
         draw();
