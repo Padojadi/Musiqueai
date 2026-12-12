@@ -91,11 +91,12 @@ test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () =
   assert.ok(SINGERS.soprano.low <= 74 && SINGERS.soprano.high >= 75);
   assert.ok(SINGERS.alto.low <= 67 && SINGERS.alto.high >= 67);
   assert.ok(SINGERS.tenor.low <= 58 && SINGERS.tenor.high >= 70);
-  assert.ok(SINGERS.bass.low <= 41 && SINGERS.bass.high >= 41);
+  assert.equal(SINGERS.bass.low, SINGERS.tenor.low);
+  assert.equal(SINGERS.bass.high, SINGERS.tenor.high);
   assert.ok(SINGERS.solo.low <= 67 && SINGERS.solo.high >= 70);
   assert.equal(SINGERS.alto.rolloff, SINGERS.soprano.rolloff);
+  assert.equal(SINGERS.bass.rolloff, SINGERS.tenor.rolloff);
   assert.ok(SINGERS.soprano.rolloff > SINGERS.tenor.rolloff);
-  assert.ok(SINGERS.tenor.rolloff > SINGERS.bass.rolloff);
   assert.equal(SINGERS.bass.label, "Basse");
 });
 
@@ -116,11 +117,28 @@ test("les femmes chantent le timbre et la tessiture du soprano enregistré", () 
   const c5 = placePitch(523.25, "soprano");
   assert.ok(c5 > 500 && c5 < 560);
   assert.ok(placePitch(196, "alto") > 390);
-  assert.equal(SINGERS.tenor.low, 47);
-  assert.equal(SINGERS.bass.low, 36);
-  assert.equal(SINGERS.alto.rolloff, SINGERS.soprano.rolloff);
-  assert.equal(SINGERS.tenor.rolloff, 3600);
-  assert.equal(SINGERS.bass.rolloff, 1800);
+});
+
+test("les hommes chantent le timbre et la tessiture de la voix principale", () => {
+  for (const id of ["tenor", "bass"]) {
+    const singer = SINGERS[id];
+    assert.equal(singer.low, 55);
+    assert.equal(singer.high, 76);
+    assert.deepEqual(singer.shift, [0.78, 1.01, 1.08, 1.2]);
+    assert.equal(singer.sine, 0.52);
+    assert.equal(singer.presence, 0.55);
+    assert.equal(singer.cents, 0);
+  }
+  const formants = formantsOf("a", SINGERS.tenor);
+  assert.ok(Math.abs(formants[1][0] - 1212) < 1);
+  assert.ok(Math.abs(formants[2][0] - 2808) < 1);
+  assert.deepEqual(formantsOf("a", SINGERS.bass).map((row) => row[0]), formants.map((row) => row[0]));
+  const center = placePitch(311.13, "tenor");
+  assert.ok(center > 300 && center < 330);
+  const low = placePitch(82.41, "bass");
+  assert.ok(low > 300 && low < 360);
+  assert.equal(SINGERS.bass.rolloff, SINGERS.tenor.rolloff);
+  assert.equal(voiceProfile({ soloGender: "m" }, "solo"), "tenor");
 });
 
 test("les voix seules coupent les instruments et chaque chanteur a son volume", () => {
@@ -172,7 +190,8 @@ test("plusieurs chanteurs peuvent chanter la même mélodie", () => {
   assert.deepEqual(activeSingers({ staves: [melody], singers: ["soprano", "bass"] }, melody, {}), []);
   assert.deepEqual(activeSingers({ staves: [piano, melody], singers: ["soprano", "alto", "tenor", "bass"] }, piano, {}), []);
   assert.equal(playedInstrument({ staves: [piano] }, piano), "piano");
-  assert.ok(placePitch(880, "bass") < 400);
+  const folded = placePitch(880, "bass");
+  assert.ok(folded > 400 && folded < 500);
   assert.ok(placePitch(110, "soprano") > 200);
 });
 
