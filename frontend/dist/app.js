@@ -2478,6 +2478,21 @@
       kept: kept.map((stave) => stave.id)
     };
   }
+  function clearChords(score2, eventIds = null) {
+    const wanted = eventIds ? new Set(eventIds) : null;
+    let count = 0;
+    for (const measure of score2.measures) {
+      for (const list of Object.values(measure.events || {})) {
+        for (const event of list || []) {
+          if (!event?.chord) continue;
+          if (wanted && !wanted.has(event.id)) continue;
+          event.chord = "";
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }
   function addMeasure(score2) {
     score2.measures.push(blankMeasure(score2));
   }
@@ -36511,7 +36526,8 @@ ${xml}
         ...isInstrumentStave(currentStave()) ? [{
           label: `Retirer ${currentStave().name}`,
           run: () => dropInstruments([currentStave().id])
-        }] : []
+        }] : [],
+        { label: selection ? "Effacer le chiffrage de la s\xE9lection" : "Effacer le chiffrage", run: () => eraseChords() }
       ] : [],
       ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
       { label: "Toutes les port\xE9es", run: () => selectAllStaves() },
@@ -36620,6 +36636,24 @@ ${xml}
     const names = result.removed.map((stave) => instrumentLineLabel(stave, result.removed));
     const unique = names.filter((name, index) => names.indexOf(name) === index);
     reportHarmony(unique.length > 1 ? `Lignes retir\xE9es : ${unique.join(", ")}. Les voix restent.` : `Ligne retir\xE9e : ${unique[0]}. Les voix restent.`);
+  }
+  function eraseChords() {
+    if (!score || !allows("harmoniser")) return;
+    const ids = selection ? harmonyEventIds() : null;
+    if (Array.isArray(ids) && !ids.length) {
+      reportHarmony("Ces notes n'ont pas de chiffrage.");
+      return;
+    }
+    commit();
+    const count = clearChords(score, ids);
+    if (!count) {
+      past.pop();
+      reportHarmony("Aucun chiffrage \xE0 effacer.");
+      return;
+    }
+    remember();
+    draw();
+    reportHarmony(count > 1 ? `Chiffrage effac\xE9 sur ${count} notes. Les notes restent.` : "Chiffrage effac\xE9. Les notes restent.");
   }
   function hideNotice() {
     const box = document.querySelector("#notice");
@@ -36794,6 +36828,7 @@ ${xml}
     if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
     if (cmd === "remove-instruments") return dropInstruments(null);
+    if (cmd === "clear-chords") return eraseChords();
     if (cmd === "combine") {
       commit();
       const result = combineVoices(score, staveId);
@@ -38434,6 +38469,10 @@ ${xml}
     const harmonyButton = document.querySelector("[data-cmd='harmonize']");
     if (harmonyButton) {
       harmonyButton.title = selection ? "Harmoniser seulement les notes s\xE9lectionn\xE9es" : "Harmoniser la m\xE9lodie \xE0 quatre voix, avec solo, cordes et piano";
+    }
+    const chordClear = document.querySelector("[data-cmd='clear-chords']");
+    if (chordClear) {
+      chordClear.title = selection ? "Effacer le chiffrage des notes s\xE9lectionn\xE9es. Les notes restent." : "Effacer le chiffrage des harmonisations. Les notes restent.";
     }
     metronomeEl.setAttribute("aria-pressed", String(Boolean(score?.metronome)));
     loopEl.setAttribute("aria-pressed", String(Boolean(score?.loop)));
