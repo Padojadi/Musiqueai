@@ -5,6 +5,8 @@ import {
   addMeasure,
   addPart,
   addWriting,
+  isInstrumentStave,
+  removeInstrumentStaves,
   addStave,
   combineVoices,
   buildTimeline,
@@ -408,6 +410,46 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   const together = buildTimeline(gathered).items.filter((item) => item.staveId === combined.women);
   assert.equal(together[0].start, together[1].start);
   assert.equal(gathered.staves.some((stave) => stave.part === "alto" || stave.part === "tenor"), false);
+});
+
+test("retirer une ligne d'instrument laisse les voix et les autres instruments", () => {
+  const score = createScore();
+  addPart(score, "choir");
+  addPart(score, "solo");
+  addPart(score, "violin");
+  addPart(score, "piano");
+  const violin = score.staves.find((stave) => stave.part === "violin");
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const piano = score.staves.filter((stave) => stave.part === "piano");
+  insertEvent(score, violin.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(score, soprano.id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q", lyric: "Au" }));
+  assert.equal(isInstrumentStave(violin), true);
+  assert.equal(isInstrumentStave(soprano), false);
+  assert.equal(isInstrumentStave(score.staves.find((stave) => stave.part === "solo")), false);
+  assert.equal(isInstrumentStave(score.staves.find((stave) => stave.part === "melody")), false);
+
+  const refused = removeInstrumentStaves(score, [soprano.id]);
+  assert.equal(refused.removed.length, 0);
+  assert.equal(score.measures[0].events[soprano.id][0].lyric, "Au");
+
+  const one = removeInstrumentStaves(score, [violin.id, soprano.id]);
+  assert.deepEqual(one.removed.map((stave) => stave.part), ["violin"]);
+  assert.equal(score.staves.some((stave) => stave.part === "violin"), false);
+  assert.equal(score.measures[0].events[violin.id], undefined);
+  assert.equal(score.measures[0].events[soprano.id][0].lyric, "Au");
+  assert.equal(score.staves.filter((stave) => stave.part === "piano").length, 2);
+
+  const treble = removeInstrumentStaves(score, [piano[0].id]);
+  assert.deepEqual(treble.removed.map((stave) => stave.clef), ["treble"]);
+  assert.equal(score.staves.filter((stave) => stave.part === "piano").length, 1);
+
+  const rest = removeInstrumentStaves(score);
+  assert.equal(rest.removed.some((stave) => stave.part === "piano"), true);
+  assert.equal(score.staves.some(isInstrumentStave), false);
+  assert.deepEqual(
+    score.staves.map((stave) => stave.part),
+    ["melody", "solo", "soprano", "alto", "tenor", "bass-voice"],
+  );
 });
 
 test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
