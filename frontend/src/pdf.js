@@ -1,8 +1,6 @@
-export const PAGE_WIDTH = 842;
-export const PAGE_HEIGHT = 595;
+export const PAGE_WIDTH = 595;
+export const PAGE_HEIGHT = 842;
 const MARGIN = 18;
-/** Quatre mesures à taille pleine, puis la page paysage réduit notes, texte et mesures ensemble. */
-export const PDF_SCORE_WIDTH = 1600;
 
 function concat(parts) {
   const size = parts.reduce((sum, part) => sum + part.length, 0);
