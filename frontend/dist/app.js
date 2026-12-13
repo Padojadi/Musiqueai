@@ -17991,6 +17991,60 @@
     const kept2 = mergeStaves(score2, upper, lower, spec);
     return { women: treble ? kept2 : null, men: bass ? kept2 : null, staveId: kept2 };
   }
+  var SPLIT_PARTS = {
+    women: ["soprano", "alto"],
+    men: ["tenor", "bass-voice"]
+  };
+  function separateVoices(score2) {
+    if (!score2?.staves?.length) return false;
+    let changed = false;
+    const staves = [];
+    for (const stave of score2.staves) {
+      const pair = SPLIT_PARTS[stave.part];
+      if (!pair) {
+        staves.push(stave);
+        continue;
+      }
+      changed = true;
+      const upper = PARTS.find((part) => part.id === pair[0]);
+      const lowerPart = PARTS.find((part) => part.id === pair[1]);
+      const lower = {
+        id: uid("s"),
+        name: lowerPart.label,
+        short: lowerPart.short,
+        clef: lowerPart.clef,
+        instrument: lowerPart.instrument,
+        part: lowerPart.id,
+        group: "choir",
+        rank: lowerPart.rank
+      };
+      Object.assign(stave, {
+        name: upper.label,
+        short: upper.short,
+        clef: upper.clef,
+        instrument: upper.instrument,
+        part: upper.id,
+        group: "choir",
+        rank: upper.rank
+      });
+      for (const measure of score2.measures || []) {
+        if (!measure.events) measure.events = {};
+        const events = measure.events[stave.id] || [];
+        const kept2 = [];
+        const moved = [];
+        for (const event of events) {
+          if (Number(event.voice) === 2) moved.push(event);
+          else kept2.push(event);
+          delete event.voice;
+        }
+        measure.events[stave.id] = kept2;
+        measure.events[lower.id] = moved;
+      }
+      staves.push(stave, lower);
+    }
+    if (changed) score2.staves = staves;
+    return changed;
+  }
   function removeStave(score2, staveId2) {
     if (score2.staves.length < 2) return;
     score2.staves = score2.staves.filter((stave) => stave.id !== staveId2);
@@ -51899,6 +51953,9 @@ ${xml}
   var accountSync = Promise.resolve();
   function boot() {
     const scores = loadLibrary();
+    let separated = false;
+    for (const item of scores) if (separateVoices(item)) separated = true;
+    if (separated) saveLibrary(scores);
     openScore(scores[0] || createScore());
     takeInbox();
     accountSync = restoreAccount();
@@ -51925,6 +51982,7 @@ ${xml}
     player.stop(false);
     importedAudio = null;
     score = cloneScore(next);
+    separateVoices(score);
     if (!score.id) score.id = uid("p");
     if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
     const saved = sessions.get(score.id);
@@ -54257,7 +54315,10 @@ ${xml}
         const full = await fetch(`/api/scores/${encodeURIComponent(item.id)}`, { credentials: "same-origin" });
         if (!full.ok) continue;
         const payload = await full.json();
-        if (isScore(payload.score)) incoming.push(payload.score);
+        if (isScore(payload.score)) {
+          separateVoices(payload.score);
+          incoming.push(payload.score);
+        }
       }
       const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
       if (!useful.length) return;
