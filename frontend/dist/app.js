@@ -18730,13 +18730,13 @@
     const key = score2.keySignature || "C";
     const { pc: tonic, minor } = tonicOf(key);
     const slices = melodySlices(score2, source.id);
-    const sounding = [];
+    const sounding2 = [];
     slices.forEach((slice, sliceIndex) => {
       slice.notes.forEach((midi, noteIndex) => {
-        if (midi != null) sounding.push({ sliceIndex, noteIndex });
+        if (midi != null) sounding2.push({ sliceIndex, noteIndex });
       });
     });
-    const last = sounding[sounding.length - 1];
+    const last = sounding2[sounding2.length - 1];
     let previous = null;
     let prevVoices = null;
     return slices.map((slice, sliceIndex) => ({
@@ -20446,30 +20446,248 @@
   }
 
   // src/isolate.js
-  function instrumentGroups(score2) {
-    const groups = [];
-    for (const stave of score2?.staves || []) {
-      if (voiceCarrier(stave)) continue;
-      const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
-      const key = `${stave.part || ""}:${name}`;
-      let group = groups.find((item) => item.key === key);
-      if (!group) {
-        group = { key, name, ids: [] };
-        groups.push(group);
-      }
-      group.ids.push(stave.id);
-    }
-    return groups;
+  var RESTS = [
+    [384, "w", 0],
+    [288, "h", 1],
+    [192, "h", 0],
+    [144, "q", 1],
+    [96, "q", 0],
+    [72, "8", 1],
+    [48, "8", 0],
+    [36, "16", 1],
+    [24, "16", 0],
+    [18, "32", 1],
+    [12, "32", 0],
+    [6, "64", 0],
+    [3, "128", 0]
+  ];
+  var VOICE_LINES = [
+    { part: "soprano", low: 60, high: 81, pick: "high", lyric: true },
+    { part: "alto", low: 55, high: 74, pick: "high" },
+    { part: "tenor", low: 48, high: 67, pick: "high" },
+    { part: "bass-voice", low: 40, high: 60, pick: "low" }
+  ];
+  var INSTRUMENT_LINES = [
+    { part: "violin", low: 67, high: 108, pick: "high" },
+    { part: "contrabass", low: 28, high: 55, pick: "low" },
+    { part: "viola", low: 55, high: 81, pick: "high" },
+    { part: "cello", low: 36, high: 64, pick: "low" }
+  ];
+  function foldName(stave) {
+    return `${stave?.name || ""} ${stave?.short || ""}`.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   }
-  function voiceIds(score2) {
-    const found = /* @__PURE__ */ new Set();
-    for (const stave of score2?.staves || []) {
-      for (const voice of [1, 2]) {
-        const id = singerIdFor(stave, voice);
-        if (SINGERS[id]) found.add(id);
+  function isPianoStave(stave) {
+    if (!stave || voiceCarrier(stave)) return false;
+    if (stave.part === "piano" || stave.instrument === "piano") return true;
+    return /right hand|left hand|main droite|main gauche/.test(foldName(stave));
+  }
+  function isPianoReduction(score2) {
+    const staves = score2?.staves || [];
+    return staves.length > 0 && staves.every(isPianoStave);
+  }
+  function sounding(score2, stave) {
+    return (score2.measures || []).some((measure) => (measure.events?.[stave.id] || []).some((event) => !event.rest && event.pitches?.length));
+  }
+  function sourceStaves(score2) {
+    const piano = (score2.staves || []).filter(isPianoStave);
+    if (piano.length) return piano;
+    return (score2.staves || []).filter((stave) => !voiceCarrier(stave));
+  }
+  function onsets(score2, staves) {
+    const key = score2.keySignature || "C";
+    return (score2.measures || []).map((measure) => {
+      const groups = /* @__PURE__ */ new Map();
+      for (const stave of staves) {
+        let start = 0;
+        for (const event of measure.events?.[stave.id] || []) {
+          let units = 0;
+          try {
+            units = eventUnits(event);
+          } catch {
+            units = 96;
+          }
+          if (!event.rest && event.pitches?.length) {
+            const list = groups.get(start) || [];
+            for (const pitch of event.pitches) {
+              list.push({
+                pitch,
+                midi: midiOf(pitch, key),
+                event,
+                units,
+                used: false
+              });
+            }
+            groups.set(start, list);
+          }
+          start += units;
+        }
       }
+      return [...groups.entries()].sort((a, b) => a[0] - b[0]);
+    });
+  }
+  function takePitch(items, low, high, pick) {
+    const pool = items.filter((item) => !item.used && item.midi >= low && item.midi <= high);
+    if (!pool.length) return null;
+    pool.sort((a, b) => a.midi - b.midi);
+    const chosen = pick === "low" ? pool[0] : pool[pool.length - 1];
+    chosen.used = true;
+    return chosen;
+  }
+  function restEvents2(units) {
+    const events = [];
+    let left = Math.round(units);
+    while (left >= 3) {
+      const fit = RESTS.find(([size]) => size <= left);
+      events.push(makeEvent({ rest: true, pitches: [], duration: fit[1], dots: fit[2] }));
+      left -= fit[0];
     }
-    return SINGER_ORDER.filter((id) => found.has(id));
+    return events;
+  }
+  function labelPiano(stave, clef, rank) {
+    stave.name = "Piano";
+    stave.short = "Pno";
+    stave.clef = clef;
+    stave.part = "piano";
+    stave.instrument = "piano";
+    stave.group = "accompaniment";
+    stave.rank = rank;
+  }
+  function noteFrom(chosen, capacity, start) {
+    return {
+      units: Math.min(chosen.units, capacity - start),
+      event: makeEvent({
+        rest: false,
+        pitches: [{ ...chosen.pitch }],
+        duration: chosen.event.duration,
+        dots: chosen.event.dots || 0,
+        tie: Boolean(chosen.event.tie),
+        lyric: chosen.lyric ? chosen.event.lyric || "" : "",
+        dynamic: chosen.event.dynamic || null
+      })
+    };
+  }
+  function raisePiano(score2) {
+    const pianos = score2.staves.filter(isPianoStave);
+    const treble = pianos.find((stave) => stave.clef !== "bass") || pianos[0];
+    const bass = pianos.find((stave) => stave !== treble);
+    if (treble) treble.rank = 110;
+    if (bass) bass.rank = 111;
+  }
+  function fillLines(score2, lines, { solo = false } = {}) {
+    raisePiano(score2);
+    const targets = [];
+    for (const line of lines) {
+      if (!score2.staves.some((stave2) => stave2.part === line.part)) addPart(score2, line.part);
+      const stave = score2.staves.find((stave2) => stave2.part === line.part);
+      if (!stave || sounding(score2, stave)) continue;
+      targets.push({ line, stave });
+    }
+    let soloStave = null;
+    if (solo) {
+      if (!score2.staves.some((stave) => stave.part === "solo")) addPart(score2, "solo");
+      const found = score2.staves.find((stave) => stave.part === "solo");
+      if (found && !sounding(score2, found)) soloStave = found;
+    }
+    if (!targets.length && !soloStave) return [];
+    const texture = onsets(score2, sourceStaves(score2));
+    const capacity = measureUnits(score2.timeSignature || "4/4");
+    const ids = targets.map(({ stave }) => stave.id);
+    if (soloStave) ids.push(soloStave.id);
+    score2.measures.forEach((measure, index) => {
+      const columns = new Map(ids.map((id) => [id, []]));
+      const cursors = Object.fromEntries(ids.map((id) => [id, 0]));
+      for (const [start, items] of texture[index] || []) {
+        if (start >= capacity) continue;
+        const chosen = /* @__PURE__ */ new Map();
+        for (const { line, stave } of targets) {
+          const pick = takePitch(items, line.low, line.high, line.pick);
+          if (pick) chosen.set(stave.id, { ...pick, lyric: Boolean(line.lyric) });
+        }
+        const soprano = targets.find(({ line }) => line.part === "soprano");
+        const melody = soprano ? chosen.get(soprano.stave.id) : null;
+        if (soloStave && melody) chosen.set(soloStave.id, { ...melody, lyric: true });
+        for (const [id, pick] of chosen) {
+          if (start < cursors[id]) continue;
+          const list = columns.get(id);
+          if (start > cursors[id]) list.push(...restEvents2(start - cursors[id]));
+          const noted = noteFrom(pick, capacity, start);
+          list.push(noted.event);
+          cursors[id] = start + noted.units;
+        }
+      }
+      for (const id of ids) {
+        if (cursors[id] < capacity) columns.get(id).push(...restEvents2(capacity - cursors[id]));
+        measure.events[id] = columns.get(id);
+      }
+    });
+    return targets.map(({ stave }) => stave.name).concat(soloStave ? [soloStave.name] : []);
+  }
+  function assignInstrumentStaves(score2) {
+    if (!score2?.staves?.length) return { piano: 0, names: [] };
+    const pianos = score2.staves.filter(isPianoStave);
+    if (pianos.length === 1) {
+      const lower = {
+        id: uid("s"),
+        name: "Piano",
+        short: "Pno",
+        clef: "bass",
+        instrument: "piano",
+        part: "piano",
+        group: "accompaniment",
+        rank: 111
+      };
+      score2.staves.push(lower);
+      const key = score2.keySignature || "C";
+      for (const measure of score2.measures) {
+        const source = measure.events[pianos[0].id] || [];
+        const high = [];
+        const low = [];
+        for (const event of source) {
+          const rest = () => makeEvent({ rest: true, pitches: [], duration: event.duration, dots: event.dots || 0 });
+          if (event.rest || !event.pitches?.length) {
+            high.push(event);
+            low.push(rest());
+            continue;
+          }
+          const ups = event.pitches.filter((pitch) => midiOf(pitch, key) >= 60);
+          const downs = event.pitches.filter((pitch) => midiOf(pitch, key) < 60);
+          if (ups.length) {
+            event.pitches = ups.map((pitch) => ({ ...pitch }));
+            high.push(event);
+          } else high.push(rest());
+          low.push(downs.length ? makeEvent({
+            rest: false,
+            pitches: downs.map((pitch) => ({ ...pitch })),
+            duration: event.duration,
+            dots: event.dots || 0,
+            lyric: event.lyric,
+            dynamic: event.dynamic
+          }) : rest());
+        }
+        measure.events[pianos[0].id] = high;
+        measure.events[lower.id] = low;
+      }
+      pianos.push(lower);
+    }
+    const treble = pianos.find((stave) => stave.clef !== "bass") || pianos[0];
+    const bass = pianos.find((stave) => stave !== treble && stave.clef === "bass") || pianos.find((stave) => stave !== treble);
+    if (treble) labelPiano(treble, treble.clef === "bass" ? "treble" : treble.clef, 110);
+    if (bass) labelPiano(bass, "bass", 111);
+    const written = pianos.length ? fillLines(score2, INSTRUMENT_LINES) : [];
+    const names = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const stave of score2.staves) {
+      if (voiceCarrier(stave)) continue;
+      const name = stave.part === "piano" ? "Piano" : stave.name || "Instrument";
+      if (seen.has(name)) continue;
+      seen.add(name);
+      names.push(name);
+    }
+    return { piano: treble && bass ? 2 : pianos.length, names, written };
+  }
+  function assignVoiceStaves(score2) {
+    if (!score2?.staves?.length || !sourceStaves(score2).length) return [];
+    return fillLines(score2, VOICE_LINES, { solo: true });
   }
   function audible(track2) {
     const channel = track2?.channels?.[0];
@@ -51951,11 +52169,30 @@ ${xml}
     }
   }
   var accountSync = Promise.resolve();
+  function portImportedScores(scores) {
+    let done = [];
+    try {
+      done = JSON.parse(localStorage.getItem("lutrin.ported-import.v1") || "[]");
+    } catch {
+      done = [];
+    }
+    const seen = new Set(done);
+    let changed = false;
+    for (const item of scores) {
+      if (!item?.id || seen.has(item.id) || !isPianoReduction(item)) continue;
+      assignInstrumentStaves(item);
+      assignVoiceStaves(item);
+      seen.add(item.id);
+      changed = true;
+    }
+    localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+    return changed;
+  }
   function boot() {
     const scores = loadLibrary();
     let separated = false;
     for (const item of scores) if (separateVoices(item)) separated = true;
-    if (separated) saveLibrary(scores);
+    if (portImportedScores(scores) || separated) saveLibrary(scores);
     openScore(scores[0] || createScore());
     takeInbox();
     accountSync = restoreAccount();
@@ -52570,11 +52807,11 @@ ${xml}
   }
   function harmonyEventIds() {
     if (!score || !selection && !selectedId) return null;
-    const sounding = harmonyPlaces().filter((note) => !note.event.rest && note.event.pitches?.length);
-    if (!sounding.length) return [];
-    const staffs = [...new Set(sounding.map((note) => note.staveId))].map((id) => score.staves.find((stave) => stave.id === id)).filter(Boolean);
+    const sounding2 = harmonyPlaces().filter((note) => !note.event.rest && note.event.pitches?.length);
+    if (!sounding2.length) return [];
+    const staffs = [...new Set(sounding2.map((note) => note.staveId))].map((id) => score.staves.find((stave) => stave.id === id)).filter(Boolean);
     const preferred = staffs.find((stave) => ["melody", "soprano", "solo"].includes(stave.part)) || staffs[0];
-    return sounding.filter((note) => note.staveId === preferred.id).map((note) => note.event.id);
+    return sounding2.filter((note) => note.staveId === preferred.id).map((note) => note.event.id);
   }
   function runHarmony(kind) {
     if (!allows("harmoniser") || !score) return;
@@ -53399,7 +53636,7 @@ ${xml}
   function isolate(kind) {
     if (!allows("exporter")) return;
     if (voiceExporting) return;
-    if (importedAudio) {
+    if (importedAudio && (!score || !score.staves?.length)) {
       isolateAudio(kind);
       return;
     }
@@ -53407,52 +53644,19 @@ ${xml}
       pinStatus(kind === "instruments" ? "Importez une partition d'accompagnement ou un audio pour isoler les instruments." : "Importez une partition ou un audio pour isoler les voix.");
       return;
     }
-    if (kind === "instruments") isolateScoreInstruments();
-    else {
-      const ids = voiceIds(score);
-      if (!ids.length) {
-        pinStatus("Aucune voix \xE9crite. Importez un audio pour isoler la voix.");
-        return;
-      }
-      exportVoices(ids, false, true);
-    }
-  }
-  async function isolateScoreInstruments() {
-    const groups = instrumentGroups(score);
-    if (!groups.length) {
-      pinStatus("Aucune ligne d'instrument. Importez une partition d'accompagnement ou un audio.");
+    commit();
+    if (kind === "instruments") {
+      const result = assignInstrumentStaves(score);
+      remember();
+      draw();
+      const names = result.names.filter((name) => name !== "Piano");
+      statusEl.textContent = names.length ? `Chaque instrument a sa port\xE9e : ${names.join(", ")}. Le piano garde deux port\xE9es, avec toutes ses notes.` : "Le piano garde deux port\xE9es, avec toutes ses notes.";
       return;
     }
-    voiceExporting = true;
-    const base = fileBase(score.title);
-    const saved = [];
-    try {
-      for (const group of groups) {
-        statusEl.textContent = `Isolement de ${group.name}\u2026`;
-        const copy = cloneScore(score);
-        const ids = new Set(group.ids);
-        copy.staves = copy.staves.filter((stave) => ids.has(stave.id));
-        for (const measure of copy.measures) {
-          const events = {};
-          for (const id of ids) if (measure.events[id]) events[id] = measure.events[id];
-          measure.events = events;
-        }
-        copy.singers = [];
-        copy.voicesOnly = false;
-        copy.playbackInstrument = "";
-        copy.singerMix = {};
-        const buffer = await new Performance().renderToBuffer(copy, "", true);
-        if (!buffer) continue;
-        saveFile(mp3Bytes(buffer), "audio/mpeg", `${base}-${fileBase(group.name)}.mp3`);
-        saved.push(group.name);
-        await new Promise((resolve) => window.setTimeout(resolve, 250));
-      }
-      pinStatus(saved.length ? `Instruments isol\xE9s : ${saved.join(", ")}.` : "Ces instruments ne jouent pas, ou le morceau d\xE9passe douze minutes.");
-    } catch {
-      pinStatus("Isolement impossible.");
-    } finally {
-      voiceExporting = false;
-    }
+    const written = assignVoiceStaves(score);
+    remember();
+    draw();
+    statusEl.textContent = written.length ? "Soliste, soprano, alto, t\xE9nor et basse sont chacun sur leur port\xE9e." : "Ces voix sont d\xE9j\xE0 chacune sur leur port\xE9e.";
   }
   async function isolateAudio(kind) {
     voiceExporting = true;

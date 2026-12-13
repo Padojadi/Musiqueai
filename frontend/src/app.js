@@ -2,7 +2,15 @@ import { allows, startAccess } from "./access.js";
 import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
-import { instrumentGroups, instrumentTracks, voiceIds, voiceTracks } from "./isolate.js";
+import {
+  assignInstrumentStaves,
+  assignVoiceStaves,
+  instrumentGroups,
+  instrumentTracks,
+  isPianoReduction,
+  voiceIds,
+  voiceTracks,
+} from "./isolate.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { transcribe } from "./sing.js";
@@ -487,11 +495,31 @@ function paintSongs() {
 
 let accountSync = Promise.resolve();
 
+function portImportedScores(scores) {
+  let done = [];
+  try {
+    done = JSON.parse(localStorage.getItem("lutrin.ported-import.v1") || "[]");
+  } catch {
+    done = [];
+  }
+  const seen = new Set(done);
+  let changed = false;
+  for (const item of scores) {
+    if (!item?.id || seen.has(item.id) || !isPianoReduction(item)) continue;
+    assignInstrumentStaves(item);
+    assignVoiceStaves(item);
+    seen.add(item.id);
+    changed = true;
+  }
+  localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+  return changed;
+}
+
 function boot() {
   const scores = loadLibrary();
   let separated = false;
   for (const item of scores) if (separateVoices(item)) separated = true;
-  if (separated) saveLibrary(scores);
+  if (portImportedScores(scores) || separated) saveLibrary(scores);
   openScore(scores[0] || createScore());
   takeInbox();
   accountSync = restoreAccount();
@@ -1899,7 +1927,7 @@ async function exportVoices(ids, mixed, isolated = false) {
 function isolate(kind) {
   if (!allows("exporter")) return;
   if (voiceExporting) return;
-  if (importedAudio) {
+  if (importedAudio && (!score || !score.staves?.length)) {
     isolateAudio(kind);
     return;
   }
@@ -1909,15 +1937,23 @@ function isolate(kind) {
       : "Importez une partition ou un audio pour isoler les voix.");
     return;
   }
-  if (kind === "instruments") isolateScoreInstruments();
-  else {
-    const ids = voiceIds(score);
-    if (!ids.length) {
-      pinStatus("Aucune voix écrite. Importez un audio pour isoler la voix.");
-      return;
-    }
-    exportVoices(ids, false, true);
+  commit();
+  if (kind === "instruments") {
+    const result = assignInstrumentStaves(score);
+    remember();
+    draw();
+    const names = result.names.filter((name) => name !== "Piano");
+    statusEl.textContent = names.length
+      ? `Chaque instrument a sa portée : ${names.join(", ")}. Le piano garde deux portées, avec toutes ses notes.`
+      : "Le piano garde deux portées, avec toutes ses notes.";
+    return;
   }
+  const written = assignVoiceStaves(score);
+  remember();
+  draw();
+  statusEl.textContent = written.length
+    ? "Soliste, soprano, alto, ténor et basse sont chacun sur leur portée."
+    : "Ces voix sont déjà chacune sur leur portée.";
 }
 
 async function isolateScoreInstruments() {

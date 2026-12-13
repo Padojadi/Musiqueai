@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=90">
+  <link rel="stylesheet" href="styles.css?v=91">
 </head>
 <body>
   <header class="bar">
@@ -98,8 +98,8 @@
       <select id="instrument-line" aria-label="Ligne d'instrument" title="Ligne d'instrument à retirer"></select>
       <button type="button" data-cmd="remove-instrument" title="Retirer la ligne d'instrument choisie. Les voix restent.">Retirer</button>
       <button type="button" data-cmd="remove-instruments" title="Retirer toutes les lignes d'instruments. Les voix restent.">Sans instruments</button>
-      <button type="button" data-cmd="isolate-instruments" title="Isoler chaque instrument d'une partition d'accompagnement ou d'un audio importé">Isoler les instruments</button>
-      <button type="button" data-cmd="isolate-voices" title="Isoler les voix d'une partition ou d'un audio importé">Isoler les voix</button>
+      <button type="button" data-cmd="isolate-instruments" title="Mettre chaque instrument sur sa portée. Le piano garde deux portées et toutes ses notes.">Isoler les instruments</button>
+      <button type="button" data-cmd="isolate-voices" title="Mettre le soliste, le soprano, l'alto, le ténor et la basse chacun sur sa portée">Isoler les voix</button>
       <button type="button" data-cmd="clear-chords" title="Effacer le chiffrage des harmonisations. Les notes restent.">Effacer le chiffrage</button>
       <span id="harmony-note" class="harmony-note" aria-live="polite"></span>
     </div>
@@ -232,6 +232,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=90"></script>
+  <script src="dist/app.js?v=91"></script>
 </body>
 </html>

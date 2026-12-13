@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addPart, createScore } from "./score.js";
-import { instrumentGroups, instrumentTracks, voiceIds, voiceTracks } from "./isolate.js";
+import { addPart, createScore, makeEvent } from "./score.js";
+import { eventUnits, measureUnits } from "./theory.js";
+import {
+  assignInstrumentStaves,
+  assignVoiceStaves,
+  instrumentGroups,
+  instrumentTracks,
+  isPianoReduction,
+  voiceIds,
+  voiceTracks,
+} from "./isolate.js";
 
 function tone(freq, length = 4096, rate = 44100) {
   const data = new Float32Array(length);
@@ -33,4 +42,57 @@ test("un audio isole l'accompagnement et la voix", () => {
   const quiet = new Float32Array(2048);
   assert.equal(instrumentTracks({ sampleRate: 44100, channels: [quiet, quiet] }).length, 0);
   assert.equal(voiceTracks({ sampleRate: 44100, channels: [quiet, quiet] }).length, 0);
+});
+
+test("une partition importée met chaque voix et chaque instrument sur sa portée", () => {
+  const score = createScore();
+  score.staves = [];
+  score.timeSignature = "4/4";
+  score.keySignature = "C";
+  addPart(score, "piano");
+  const [right, left] = score.staves;
+  right.name = "Right Hand";
+  left.name = "Left Hand";
+  const chord = makeEvent({
+    duration: "q",
+    lyric: "No",
+    pitches: [
+      { step: "e", octave: 5 },
+      { step: "g", octave: 4 },
+      { step: "e", octave: 4 },
+    ],
+  });
+  const bass = makeEvent({
+    duration: "q",
+    pitches: [
+      { step: "c", octave: 3 },
+      { step: "e", octave: 2 },
+    ],
+  });
+  score.measures[0].events[right.id] = [chord];
+  score.measures[0].events[left.id] = [bass];
+  assert.equal(isPianoReduction(score), true);
+  const instruments = assignInstrumentStaves(score);
+  const voices = assignVoiceStaves(score);
+  assert.deepEqual(voices, ["Soprano", "Alto", "Tenor", "Basse", "Soliste"]);
+  assert.ok(instruments.names.includes("Piano"));
+  assert.ok(instruments.names.includes("Violon"));
+  assert.equal(score.staves.filter((stave) => stave.part === "piano").length, 2);
+  const pitch = (part) => score.measures[0].events[score.staves.find((stave) => stave.part === part).id]
+    .find((event) => !event.rest).pitches[0];
+  assert.equal(`${pitch("soprano").step}${pitch("soprano").octave}`, "e5");
+  assert.equal(`${pitch("solo").step}${pitch("solo").octave}`, "e5");
+  assert.equal(`${pitch("alto").step}${pitch("alto").octave}`, "g4");
+  assert.equal(`${pitch("tenor").step}${pitch("tenor").octave}`, "e4");
+  assert.equal(`${pitch("bass-voice").step}${pitch("bass-voice").octave}`, "e2");
+  assert.equal(`${pitch("violin").step}${pitch("violin").octave}`, "e5");
+  assert.equal(`${pitch("contrabass").step}${pitch("contrabass").octave}`, "e2");
+  const piano = score.staves.find((stave) => stave.part === "piano" && stave.clef !== "bass");
+  assert.equal(score.measures[0].events[piano.id][0].pitches.length, 3);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const total = score.measures[0].events[soprano.id].reduce((sum, event) => sum + eventUnits(event), 0);
+  assert.equal(total, measureUnits("4/4"));
+  assert.equal(score.measures[0].events[soprano.id].find((event) => !event.rest).lyric, "No");
+  assert.equal(isPianoReduction(score), false);
+  assert.equal(assignVoiceStaves(score).length, 0);
 });
