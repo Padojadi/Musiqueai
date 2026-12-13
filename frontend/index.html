@@ -8,16 +8,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=85">
+  <link rel="stylesheet" href="styles.css?v=86">
 </head>
 <body>
   <header class="bar">
     <button type="button" id="write-score" class="write-score" data-module="ecrire">Écrire une partition</button>
     <label id="import-pdf" class="import-pdf" for="pdf-file" data-module="importer" title="Importer une partition PDF, MusicXML ou MIDI pour la modifier et l'écouter">Importer un PDF</label>
+    <label id="import-media" class="import-pdf" for="media-file" data-module="importer" title="Importer un fichier audio ou MIDI">Importer</label>
     <a class="import-pdf" href="/outils/">Outils</a>
     <button type="button" id="save-scores" class="import-pdf" title="Sauvegarder les partitions sur votre compte pour les retrouver ailleurs">Sauvegarder</button>
     <button type="button" id="saved-scores" class="import-pdf" title="Ouvrir une partition sauvegardée sur votre compte">Mes partitions</button>
     <input id="pdf-file" class="file-picker" type="file" accept=".pdf,application/pdf,.musicxml,.xml,.mxl,.mid,.midi">
+    <input id="media-file" class="file-picker" type="file" accept=".mid,.midi,audio/midi,audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac,.webm">
     <nav id="songs" class="songs" aria-label="Chants"></nav>
     <div class="identity">
       <input id="title" data-module="ecrire" aria-label="Titre" placeholder="Titre" autocomplete="off">
@@ -97,6 +99,8 @@
       <select id="instrument-line" aria-label="Ligne d'instrument" title="Ligne d'instrument à retirer"></select>
       <button type="button" data-cmd="remove-instrument" title="Retirer la ligne d'instrument choisie. Les voix restent.">Retirer</button>
       <button type="button" data-cmd="remove-instruments" title="Retirer toutes les lignes d'instruments. Les voix restent.">Sans instruments</button>
+      <button type="button" data-cmd="isolate-instruments" title="Isoler chaque instrument d'une partition d'accompagnement ou d'un audio importé">Isoler les instruments</button>
+      <button type="button" data-cmd="isolate-voices" title="Isoler les voix d'une partition ou d'un audio importé">Isoler les voix</button>
       <button type="button" data-cmd="clear-chords" title="Effacer le chiffrage des harmonisations. Les notes restent.">Effacer le chiffrage</button>
       <span id="harmony-note" class="harmony-note" aria-live="polite"></span>
     </div>
@@ -229,6 +233,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=85"></script>
+  <script src="dist/app.js?v=86"></script>
 </body>
 </html>

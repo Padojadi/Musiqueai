@@ -2,6 +2,7 @@ import { allows, startAccess } from "./access.js";
 import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
+import { instrumentGroups, instrumentTracks, voiceIds, voiceTracks } from "./isolate.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { transcribe } from "./sing.js";
@@ -84,6 +85,7 @@ const LIBRARY = "lutrin.library.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 let voiceExporting = false;
+let importedAudio = null;
 let pinnedStatus = "";
 player.volume = 0.9;
 
@@ -124,6 +126,7 @@ const lyricPreviewEl = document.querySelector("#lyric-preview");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const pdfFileEl = document.querySelector("#pdf-file");
+const mediaFileEl = document.querySelector("#media-file");
 const menuEl = document.querySelector("#menu");
 
 let score = null;
@@ -401,6 +404,7 @@ document.querySelector("#save-scores").addEventListener("click", () => saveAccou
 document.querySelector("#saved-scores").addEventListener("click", () => openSaved());
 fileEl.addEventListener("change", () => receiveFile(fileEl, false));
 pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
+mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
 songsEl.addEventListener("click", (event) => {
   const tab = event.target.closest("[data-score-id]");
   if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -510,6 +514,7 @@ function openScore(next) {
     sessions.delete(score.id);
   }
   player.stop(false);
+  importedAudio = null;
   score = cloneScore(next);
   if (!score.id) score.id = uid("p");
   if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
@@ -893,7 +898,10 @@ function writingMenu() {
       }] : []),
       { label: selection ? "Effacer le chiffrage de la sélection" : "Effacer le chiffrage", run: () => eraseChords() },
     ] : []),
-    ...(allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : []),
+    ...(allows("importer") ? [
+      { label: "Importer un PDF", run: () => pdfFileEl.click() },
+      { label: "Importer un audio ou un MIDI", run: () => mediaFileEl.click() },
+    ] : []),
     { label: "Toutes les portées", run: () => selectAllStaves() },
     { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
     { label: "Coller", shortcut: "Ctrl+V", run: () => pasteSelection() },
@@ -1149,6 +1157,8 @@ function onClick(event) {
   const { cmd, value } = button.dataset;
   if (cmd === "import") { fileEl.click(); return; }
   if (cmd === "import-pdf") { pdfFileEl.click(); return; }
+  if (cmd === "isolate-instruments") { isolate("instruments"); return; }
+  if (cmd === "isolate-voices") { isolate("voices"); return; }
   if (!score) return;
   if (cmd === "duration") return setDuration(value);
   if (cmd === "dot") return cycleDots();
@@ -1843,11 +1853,11 @@ function writtenVoices(score) {
   return list.length ? list : ["melody"];
 }
 
-async function exportVoices(ids, mixed) {
+async function exportVoices(ids, mixed, isolated = false) {
   if (!score || !allows("exporter")) return;
   if (voiceExporting) return;
   voiceExporting = true;
-  const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+  const base = fileBase(score.title);
   const chosen = ids || ((score.singers || []).length ? score.singers : writtenVoices(score));
   const jobs = mixed ? [null, ...chosen] : chosen;
   let saved = 0;
@@ -1872,9 +1882,103 @@ async function exportVoices(ids, mixed) {
     }
     if (!saved) statusEl.textContent = "Ces voix ne chantent pas, ou le morceau dépasse douze minutes.";
     else if (mixed) statusEl.textContent = voices ? `Chant et ${voices} voix exportés en MP3.` : "Chant exporté en MP3.";
+    else if (isolated) statusEl.textContent = voices > 1 ? "Voix isolées en MP3." : "Voix isolée en MP3.";
     else statusEl.textContent = voices > 1 ? "Voix exportées en MP3." : "Voix exportée en MP3.";
   } catch {
     statusEl.textContent = "Export MP3 impossible.";
+  } finally {
+    voiceExporting = false;
+  }
+}
+
+function isolate(kind) {
+  if (!allows("exporter")) return;
+  if (voiceExporting) return;
+  if (importedAudio) {
+    isolateAudio(kind);
+    return;
+  }
+  if (!score) {
+    pinStatus(kind === "instruments"
+      ? "Importez une partition d'accompagnement ou un audio pour isoler les instruments."
+      : "Importez une partition ou un audio pour isoler les voix.");
+    return;
+  }
+  if (kind === "instruments") isolateScoreInstruments();
+  else {
+    const ids = voiceIds(score);
+    if (!ids.length) {
+      pinStatus("Aucune voix écrite. Importez un audio pour isoler la voix.");
+      return;
+    }
+    exportVoices(ids, false, true);
+  }
+}
+
+async function isolateScoreInstruments() {
+  const groups = instrumentGroups(score);
+  if (!groups.length) {
+    pinStatus("Aucune ligne d'instrument. Importez une partition d'accompagnement ou un audio.");
+    return;
+  }
+  voiceExporting = true;
+  const base = fileBase(score.title);
+  const saved = [];
+  try {
+    for (const group of groups) {
+      statusEl.textContent = `Isolement de ${group.name}…`;
+      const copy = cloneScore(score);
+      const ids = new Set(group.ids);
+      copy.staves = copy.staves.filter((stave) => ids.has(stave.id));
+      for (const measure of copy.measures) {
+        const events = {};
+        for (const id of ids) if (measure.events[id]) events[id] = measure.events[id];
+        measure.events = events;
+      }
+      copy.singers = [];
+      copy.voicesOnly = false;
+      copy.playbackInstrument = "";
+      copy.singerMix = {};
+      const buffer = await new Performance().renderToBuffer(copy, "", true);
+      if (!buffer) continue;
+      saveFile(mp3Bytes(buffer), "audio/mpeg", `${base}-${fileBase(group.name)}.mp3`);
+      saved.push(group.name);
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    pinStatus(saved.length
+      ? `Instruments isolés : ${saved.join(", ")}.`
+      : "Ces instruments ne jouent pas, ou le morceau dépasse douze minutes.");
+  } catch {
+    pinStatus("Isolement impossible.");
+  } finally {
+    voiceExporting = false;
+  }
+}
+
+async function isolateAudio(kind) {
+  voiceExporting = true;
+  const base = fileBase(String(importedAudio.name || "audio").replace(/\.[^.]+$/, ""));
+  try {
+    const tracks = kind === "instruments" ? instrumentTracks(importedAudio) : voiceTracks(importedAudio);
+    if (!tracks.length) {
+      pinStatus(kind === "instruments"
+        ? "Cet audio ne laisse pas d'instrument à part."
+        : "Cet audio ne laisse pas de voix à part.");
+      return;
+    }
+    for (const track of tracks) {
+      statusEl.textContent = `Isolement de ${track.name}…`;
+      saveFile(mp3Bytes({
+        numberOfChannels: track.channels.length,
+        sampleRate: track.sampleRate,
+        getChannelData: (index) => track.channels[index],
+      }), "audio/mpeg", `${base}-${fileBase(track.name)}.mp3`);
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    const names = tracks.map((track) => track.name).join(", ");
+    pinStatus(kind === "instruments" ? `Instruments isolés : ${names}.` : `Voix isolées : ${names}.`);
+  } catch {
+    pinStatus("Isolement impossible.");
   } finally {
     voiceExporting = false;
   }
@@ -2840,6 +2944,57 @@ function readChosen(file) {
   }));
 }
 
+async function receiveMedia(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!allows("importer")) {
+    input.value = "";
+    pinStatus("L'import n'est pas ouvert pour ce compte.");
+    return;
+  }
+  const name = file.name;
+  const lower = name.toLowerCase();
+  const midi = lower.endsWith(".mid") || lower.endsWith(".midi") || file.type === "audio/midi" || file.type === "audio/mid";
+  pinStatus("Lecture du fichier…");
+  let bytes;
+  try {
+    bytes = await readChosen(file);
+  } catch {
+    input.value = "";
+    pinStatus("Le fichier n'a pas pu être lu. Choisissez-le encore.");
+    return;
+  }
+  input.value = "";
+  if (midi) {
+    try {
+      const data = await importDocument(name, bytes);
+      data.id = uid("p");
+      const notes = noteCount(data);
+      openScore(data);
+      pinStatus(notes
+        ? `MIDI importé : ${data.title || name}, ${notes} note${notes > 1 ? "s" : ""}.`
+        : "Le MIDI ne contient aucune note.");
+    } catch {
+      pinStatus("MIDI illisible. Le chant en cours est conservé.");
+    }
+    return;
+  }
+  try {
+    const context = new AudioContext();
+    const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const buffer = await context.decodeAudioData(copy);
+    const channels = [];
+    for (let index = 0; index < buffer.numberOfChannels; index += 1) {
+      channels.push(buffer.getChannelData(index).slice());
+    }
+    await context.close();
+    importedAudio = { name, sampleRate: buffer.sampleRate, channels };
+    pinStatus(`Audio importé : ${name}. Isolez les instruments ou les voix.`);
+  } catch {
+    pinStatus("Choisissez un fichier audio ou MIDI.");
+  }
+}
+
 async function receiveFile(input) {
   const file = input.files?.[0];
   if (!file) return;
@@ -2914,6 +3069,10 @@ async function takeInbox() {
   }
 }
 
+function fileBase(value) {
+  return String(value || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+}
+
 function saveFile(data, type, name) {
   const blob = new Blob([data], { type });
   const link = document.createElement("a");
@@ -2925,7 +3084,7 @@ function saveFile(data, type, name) {
 
 async function download(kind) {
   if (!allows("exporter")) return;
-  const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+  const base = fileBase(score.title);
   if (kind === "midi") {
     saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
     return;

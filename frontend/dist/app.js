@@ -12307,18 +12307,18 @@
             }
           }
           if (gfp.lowpassfreq == 0) {
-            var lowpass = 16e3;
+            var lowpass2 = 16e3;
             switch (gfp.VBR) {
               case VbrMode.vbr_off: {
                 var lh = new LowPassHighPass();
                 optimum_bandwidth(lh, gfp.brate);
-                lowpass = lh.lowerlimit;
+                lowpass2 = lh.lowerlimit;
                 break;
               }
               case VbrMode.vbr_abr: {
                 var lh = new LowPassHighPass();
                 optimum_bandwidth(lh, gfp.VBR_mean_bitrate_kbps);
-                lowpass = lh.lowerlimit;
+                lowpass2 = lh.lowerlimit;
                 break;
               }
               case VbrMode.vbr_rh: {
@@ -12337,9 +12337,9 @@
                 ];
                 if (0 <= gfp.VBR_q && gfp.VBR_q <= 9) {
                   var a = x[gfp.VBR_q], b = x[gfp.VBR_q + 1], m = gfp.VBR_q_frac;
-                  lowpass = linear_int(a, b, m);
+                  lowpass2 = linear_int(a, b, m);
                 } else {
-                  lowpass = 19500;
+                  lowpass2 = 19500;
                 }
                 break;
               }
@@ -12359,15 +12359,15 @@
                 ];
                 if (0 <= gfp.VBR_q && gfp.VBR_q <= 9) {
                   var a = x[gfp.VBR_q], b = x[gfp.VBR_q + 1], m = gfp.VBR_q_frac;
-                  lowpass = linear_int(a, b, m);
+                  lowpass2 = linear_int(a, b, m);
                 } else {
-                  lowpass = 19500;
+                  lowpass2 = 19500;
                 }
               }
             }
             if (gfp.mode == MPEGMode.MONO && (gfp.VBR == VbrMode.vbr_off || gfp.VBR == VbrMode.vbr_abr))
-              lowpass *= 1.5;
-            gfp.lowpassfreq = lowpass | 0;
+              lowpass2 *= 1.5;
+            gfp.lowpassfreq = lowpass2 | 0;
           }
           if (gfp.out_samplerate == 0) {
             if (2 * gfp.lowpassfreq > gfp.in_samplerate) {
@@ -15101,7 +15101,7 @@
           var revision = 0;
           var revMethod;
           var vbrTypeTranslator = [1, 5, 3, 2, 4, 0, 3];
-          var lowpass = 0 | (gfp.lowpassfreq / 100 + 0.5 > 255 ? 255 : gfp.lowpassfreq / 100 + 0.5);
+          var lowpass2 = 0 | (gfp.lowpassfreq / 100 + 0.5 > 255 ? 255 : gfp.lowpassfreq / 100 + 0.5);
           var peakSignalAmplitude = 0;
           var radioReplayGain = 0;
           var audiophileReplayGain = 0;
@@ -15204,7 +15204,7 @@
           bytesWritten += 9;
           streamBuffer[streamBufferPos + bytesWritten] = 255 & revMethod;
           bytesWritten++;
-          streamBuffer[streamBufferPos + bytesWritten] = 255 & lowpass;
+          streamBuffer[streamBufferPos + bytesWritten] = 255 & lowpass2;
           bytesWritten++;
           createInteger(
             streamBuffer,
@@ -17973,9 +17973,9 @@
       const upper2 = score2.staves.find((stave) => stave.part === pair.upper);
       const lower2 = score2.staves.find((stave) => stave.part === pair.lower);
       if (!upper2 || !lower2) continue;
-      const kept2 = mergeStaves(score2, upper2, lower2, pair);
-      if (pair.part === "women") women = kept2;
-      else men = kept2;
+      const kept3 = mergeStaves(score2, upper2, lower2, pair);
+      if (pair.part === "women") women = kept3;
+      else men = kept3;
     }
     if (women || men) return { women, men, staveId: women || men };
     const index = Math.max(0, score2.staves.findIndex((stave) => stave.id === staveId2));
@@ -17988,8 +17988,8 @@
     const upper = score2.staves.indexOf(current) < score2.staves.indexOf(neighbor) ? current : neighbor;
     const lower = upper === current ? neighbor : current;
     const spec = treble ? { name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" } : { name: "Voix d'hommes", short: "Hommes", clef: "bass", part: "men" };
-    const kept = mergeStaves(score2, upper, lower, spec);
-    return { women: treble ? kept : null, men: bass ? kept : null, staveId: kept };
+    const kept2 = mergeStaves(score2, upper, lower, spec);
+    return { women: treble ? kept2 : null, men: bass ? kept2 : null, staveId: kept2 };
   }
   function removeStave(score2, staveId2) {
     if (score2.staves.length < 2) return;
@@ -18005,12 +18005,12 @@
   function removeInstrumentStaves(score2, staveIds = null) {
     const wanted = staveIds ? new Set(staveIds) : null;
     const dropping = score2.staves.filter((stave) => isInstrumentStave(stave) && (!wanted || wanted.has(stave.id)));
-    const kept = score2.staves.filter((stave) => !dropping.includes(stave));
-    if (!dropping.length || !kept.length) {
+    const kept2 = score2.staves.filter((stave) => !dropping.includes(stave));
+    if (!dropping.length || !kept2.length) {
       return { removed: [], kept: score2.staves.map((stave) => stave.id) };
     }
     const dropIds = new Set(dropping.map((stave) => stave.id));
-    score2.staves = kept;
+    score2.staves = kept2;
     for (const measure of score2.measures) {
       for (const id of dropIds) delete measure.events[id];
     }
@@ -18021,7 +18021,7 @@
         part: stave.part,
         clef: stave.clef
       })),
-      kept: kept.map((stave) => stave.id)
+      kept: kept2.map((stave) => stave.id)
     };
   }
   function clearChords(score2, eventIds = null) {
@@ -19395,10 +19395,10 @@
   }
   function voiceIdentity(name, program) {
     const folded = String(name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    const named = /piano/.test(folded) ? "piano" : /contrebasse|contrabass/.test(folded) ? "contrabass" : /violoncelle|cello/.test(folded) ? "cello" : /saxophone/.test(folded) ? "alto-sax" : /violon|violin/.test(folded) ? "violin" : /viola/.test(folded) ? "viola" : /basson|bassoon/.test(folded) ? "bassoon" : /clarinette|clarinet/.test(folded) ? "clarinet" : /hautbois|oboe/.test(folded) ? "oboe" : /flute/.test(folded) ? "flute" : /trompette|trumpet/.test(folded) ? "trumpet" : /trombone/.test(folded) ? "trombone" : /guitare|guitar/.test(folded) ? "guitar" : /orgue|organ/.test(folded) ? "organ" : /harpe|harp/.test(folded) ? "harp" : null;
-    if (named) {
-      const clef = /cello|contrabass|bassoon|trombone/.test(named) ? "bass" : named === "viola" ? "alto" : "treble";
-      return { instrument: named, clef, group: named === "piano" ? "accompaniment" : void 0 };
+    const named2 = /piano/.test(folded) ? "piano" : /contrebasse|contrabass/.test(folded) ? "contrabass" : /violoncelle|cello/.test(folded) ? "cello" : /saxophone/.test(folded) ? "alto-sax" : /violon|violin/.test(folded) ? "violin" : /viola/.test(folded) ? "viola" : /basson|bassoon/.test(folded) ? "bassoon" : /clarinette|clarinet/.test(folded) ? "clarinet" : /hautbois|oboe/.test(folded) ? "oboe" : /flute/.test(folded) ? "flute" : /trompette|trumpet/.test(folded) ? "trumpet" : /trombone/.test(folded) ? "trombone" : /guitare|guitar/.test(folded) ? "guitar" : /orgue|organ/.test(folded) ? "organ" : /harpe|harp/.test(folded) ? "harp" : null;
+    if (named2) {
+      const clef = /cello|contrabass|bassoon|trombone/.test(named2) ? "bass" : named2 === "viola" ? "alto" : "treble";
+      return { instrument: named2, clef, group: named2 === "piano" ? "accompaniment" : void 0 };
     }
     if (/sopran/.test(folded)) return { instrument: "soprano", part: "soprano", clef: "treble", group: "choir" };
     if (/mezzo|contralto|(^|[^a-z])alto([^a-z]|$)/.test(folded)) return { instrument: "alto", part: "alto", clef: "treble", group: "choir" };
@@ -19553,8 +19553,8 @@
             const perMinute = childText(first(first(child, "direction-type"), "metronome"), "per-minute");
             if (perMinute) tempo = clampTempo(perMinute);
             const mark = first(first(child, "direction-type"), "dynamics");
-            const named = mark ? elements(mark)[0]?.name : "";
-            if (named) dynamic = named;
+            const named2 = mark ? elements(mark)[0]?.name : "";
+            if (named2) dynamic = named2;
           }
           if (child.name === "backup") cursor2 = Math.max(0, cursor2 - unitsOf(childText(child, "duration"), divisions));
           if (child.name === "forward") cursor2 += unitsOf(childText(child, "duration"), divisions);
@@ -20072,11 +20072,11 @@
   }
   function soundingUnits(event, units) {
     const marks = event.articulations || [];
-    let gate = 1;
-    if (marks.includes("av")) gate = 0.3;
-    else if (marks.includes("a.")) gate = 0.45;
-    if (marks.includes("a@a")) gate *= 1.5;
-    return Math.max(1, Math.round(units * gate));
+    let gate2 = 1;
+    if (marks.includes("av")) gate2 = 0.3;
+    else if (marks.includes("a.")) gate2 = 0.45;
+    if (marks.includes("a@a")) gate2 *= 1.5;
+    return Math.max(1, Math.round(units * gate2));
   }
   function performance(score2) {
     const timeline = buildTimeline(score2);
@@ -20210,6 +20210,246 @@
     return file;
   }
 
+  // src/tools/audio.js
+  var import_lamejs = __toESM(require_js(), 1);
+  var import_MPEGMode = __toESM(require_MPEGMode(), 1);
+  var import_Lame = __toESM(require_Lame(), 1);
+  var import_BitStream = __toESM(require_BitStream(), 1);
+  globalThis.MPEGMode = import_MPEGMode.default;
+  globalThis.Lame = import_Lame.default;
+  globalThis.BitStream = import_BitStream.default;
+  function encodeMp3(channels, sampleRate, kbps = 128) {
+    const rate = [8e3, 11025, 12e3, 16e3, 22050, 24e3, 32e3, 44100, 48e3].includes(sampleRate) ? sampleRate : 44100;
+    const shaped = rate === sampleRate ? channels : channels.map((channel) => resampleChannel(channel, sampleRate, rate));
+    const encoder = new import_lamejs.Mp3Encoder(Math.min(2, shaped.length), rate, kbps);
+    const block = 1152;
+    const left = int16(shaped[0]);
+    const right = int16(shaped[1] || shaped[0]);
+    const parts = [];
+    for (let index = 0; index < left.length; index += block) {
+      const chunk = encoder.encodeBuffer(left.subarray(index, index + block), right.subarray(index, index + block));
+      if (chunk.length) parts.push(chunk);
+    }
+    const end = encoder.flush();
+    if (end.length) parts.push(end);
+    const size = parts.reduce((sum, part) => sum + part.length, 0);
+    const file = new Uint8Array(size);
+    let offset = 0;
+    for (const part of parts) {
+      file.set(part, offset);
+      offset += part.length;
+    }
+    return file;
+  }
+  function resampleChannel(channel, fromRate, toRate) {
+    const length = Math.max(1, Math.round(channel.length * toRate / fromRate));
+    const out = new Float32Array(length);
+    const ratio = fromRate / toRate;
+    for (let index = 0; index < length; index += 1) {
+      const source = index * ratio;
+      const left = Math.floor(source);
+      const frac = source - left;
+      const a = channel[left] || 0;
+      const b = channel[Math.min(channel.length - 1, left + 1)] || 0;
+      out[index] = a + (b - a) * frac;
+    }
+    return out;
+  }
+  function lowpass(channel, sampleRate, freq) {
+    return biquad(channel, sampleRate, freq, "low");
+  }
+  function highpass(channel, sampleRate, freq) {
+    return biquad(channel, sampleRate, freq, "high");
+  }
+  function biquad(channel, sampleRate, freq, kind) {
+    const w = 2 * Math.PI * Math.min(freq, sampleRate * 0.45) / sampleRate;
+    const cos = Math.cos(w);
+    const alpha = Math.sin(w) / (2 * 0.707);
+    const b0 = kind === "low" ? (1 - cos) / 2 : (1 + cos) / 2;
+    const b1 = kind === "low" ? 1 - cos : -(1 + cos);
+    const b2 = b0;
+    const a0 = 1 + alpha;
+    const a1 = -2 * cos;
+    const a2 = 1 - alpha;
+    const out = new Float32Array(channel.length);
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    for (let index = 0; index < channel.length; index += 1) {
+      const x = channel[index];
+      const y = b0 / a0 * x + b1 / a0 * x1 + b2 / a0 * x2 - a1 / a0 * y1 - a2 / a0 * y2;
+      out[index] = y;
+      x2 = x1;
+      x1 = x;
+      y2 = y1;
+      y1 = y;
+    }
+    return out;
+  }
+  function separate(audio, mode) {
+    const left = audio.channels[0];
+    const right = audio.channels[1] || audio.channels[0];
+    const mid = left.map((sample, index) => (sample + (right[index] || 0)) / 2);
+    const side = left.map((sample, index) => (sample - (right[index] || 0)) / 2);
+    const rate = audio.sampleRate;
+    const pack = (first2, second = first2) => limit({ sampleRate: rate, channels: [first2, second] });
+    if (mode === "karaoke" || mode === "instrumental" || mode === "lead" || mode === "vocal") return [named("Sans voix centrale", pack(side, side.map((sample) => -sample)))];
+    if (mode === "isolate") return [named("Centre", pack(mid))];
+    if (mode === "splitvox") return [named("Centre", pack(mid)), named("C\xF4t\xE9s", pack(side))];
+    if (mode === "bass") return [named("Grave", pack(lowpass(mid, rate, 180)))];
+    if (mode === "piano" || mode === "guitar") {
+      const band = highpass(lowpass(mid, rate, 1800), rate, 180);
+      return [named(mode === "guitar" ? "M\xE9dium" : "M\xE9dium", pack(band))];
+    }
+    if (mode === "nodrums") return [named("Attaques adoucies", pack(soften(left), soften(right)))];
+    if (mode === "noinst") return [named("M\xE9dium baiss\xE9", pack(fadeBand(left, rate), fadeBand(right, rate)))];
+    if (mode === "dereverb" || mode === "denoise" || mode === "crowd") return [named("Fond r\xE9duit", pack(gate(left, rate), gate(right, rate)))];
+    if (mode === "enhance") return [named("Pr\xE9sence", pack(enhance(left, rate), enhance(right, rate)))];
+    if (mode === "drumkit") {
+      return [
+        named("Grave", pack(lowpass(mid, rate, 140))),
+        named("M\xE9dium", pack(highpass(lowpass(mid, rate, 2500), rate, 180))),
+        named("Aigu", pack(highpass(mid, rate, 5e3)))
+      ];
+    }
+    if (mode === "choir") {
+      return [named("Aigu", pack(highpass(mid, rate, 700))), named("Grave", pack(lowpass(mid, rate, 500)))];
+    }
+    return [
+      named("Centre", pack(mid)),
+      named("C\xF4t\xE9s", pack(side)),
+      named("Grave", pack(lowpass(mid, rate, 180))),
+      named("Attaques", pack(transients(left), transients(right)))
+    ];
+  }
+  function named(name, audio) {
+    return { name, ...audio };
+  }
+  function soften(channel) {
+    const out = new Float32Array(channel.length);
+    for (let index = 1; index < channel.length; index += 1) {
+      const jump = channel[index] - channel[index - 1];
+      out[index] = channel[index] - jump * 0.65;
+    }
+    return out;
+  }
+  function fadeBand(channel, sampleRate) {
+    const band = highpass(lowpass(channel, sampleRate, 2500), sampleRate, 250);
+    const out = new Float32Array(channel.length);
+    for (let index = 0; index < channel.length; index += 1) out[index] = channel[index] - band[index] * 0.85;
+    return out;
+  }
+  function gate(channel, sampleRate) {
+    const window2 = Math.max(1, Math.floor(sampleRate * 0.02));
+    let noise2 = 0;
+    const probe = Math.min(channel.length, sampleRate);
+    for (let index = 0; index < probe; index += 1) noise2 += channel[index] * channel[index];
+    const floor = Math.sqrt(noise2 / probe) * 1.8 || 0.01;
+    const out = new Float32Array(channel.length);
+    for (let index = 0; index < channel.length; index += window2) {
+      let energy = 0;
+      const end = Math.min(channel.length, index + window2);
+      for (let sample = index; sample < end; sample += 1) energy += channel[sample] * channel[sample];
+      const gain = Math.sqrt(energy / (end - index)) < floor ? 0.15 : 1;
+      for (let sample = index; sample < end; sample += 1) out[sample] = channel[sample] * gain;
+    }
+    return out;
+  }
+  function enhance(channel, sampleRate) {
+    const air = highpass(channel, sampleRate, 4e3);
+    const out = new Float32Array(channel.length);
+    for (let index = 0; index < channel.length; index += 1) {
+      const sample = channel[index] + air[index] * 0.18;
+      out[index] = Math.max(-0.98, Math.min(0.98, sample));
+    }
+    return out;
+  }
+  function transients(channel) {
+    const out = new Float32Array(channel.length);
+    for (let index = 1; index < channel.length; index += 1) {
+      const jump = channel[index] - channel[index - 1];
+      out[index] = Math.abs(jump) > 0.08 ? jump : 0;
+    }
+    return out;
+  }
+  function limit(audio) {
+    let peak = 0;
+    for (const channel of audio.channels) {
+      for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
+    }
+    if (peak <= 0.98) return audio;
+    const gain = 0.98 / peak;
+    return { sampleRate: audio.sampleRate, channels: audio.channels.map((channel) => channel.map((sample) => sample * gain)) };
+  }
+  function int16(channel) {
+    const out = new Int16Array(channel.length);
+    for (let index = 0; index < channel.length; index += 1) {
+      const sample = Math.max(-1, Math.min(1, channel[index] || 0));
+      out[index] = sample < 0 ? sample * 32768 : sample * 32767;
+    }
+    return out;
+  }
+
+  // src/isolate.js
+  function instrumentGroups(score2) {
+    const groups = [];
+    for (const stave of score2?.staves || []) {
+      if (voiceCarrier(stave)) continue;
+      const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
+      const key = `${stave.part || ""}:${name}`;
+      let group = groups.find((item) => item.key === key);
+      if (!group) {
+        group = { key, name, ids: [] };
+        groups.push(group);
+      }
+      group.ids.push(stave.id);
+    }
+    return groups;
+  }
+  function voiceIds(score2) {
+    const found = /* @__PURE__ */ new Set();
+    for (const stave of score2?.staves || []) {
+      for (const voice of [1, 2]) {
+        const id = singerIdFor(stave, voice);
+        if (SINGERS[id]) found.add(id);
+      }
+    }
+    return SINGER_ORDER.filter((id) => found.has(id));
+  }
+  function audible(track2) {
+    const channel = track2?.channels?.[0];
+    if (!channel?.length) return false;
+    let energy = 0;
+    let count = 0;
+    const step = Math.max(1, Math.floor(channel.length / 4e3));
+    for (let index = 0; index < channel.length; index += step) {
+      const sample = channel[index] || 0;
+      energy += sample * sample;
+      count += 1;
+    }
+    return Math.sqrt(energy / Math.max(1, count)) > 0.01;
+  }
+  function kept(pairs) {
+    return pairs.filter(([, track2]) => track2 && audible(track2)).map(([name, track2]) => ({ ...track2, name }));
+  }
+  function instrumentTracks(audio) {
+    return kept([
+      ["Accompagnement", separate(audio, "instrumental")[0]],
+      ["Grave", separate(audio, "bass")[0]],
+      ["M\xE9dium", separate(audio, "piano")[0]],
+      ["Aigu", separate(audio, "drumkit").find((track2) => track2.name === "Aigu")]
+    ]);
+  }
+  function voiceTracks(audio) {
+    const choir = separate(audio, "choir");
+    return kept([
+      ["Voix", separate(audio, "isolate")[0]],
+      ["Voix aigu\xEB", choir.find((track2) => track2.name === "Aigu")],
+      ["Voix grave", choir.find((track2) => track2.name === "Grave")]
+    ]);
+  }
+
   // src/pdf.js
   var PAGE_WIDTH = 595;
   var PAGE_HEIGHT = 842;
@@ -20300,15 +20540,15 @@ ${xref}
 %%EOF`);
     return concat(chunks);
   }
-  function pageBreaks(spans, limit) {
+  function pageBreaks(spans, limit2) {
     const list = spans.filter((span) => span.height > 0).sort((a, b) => a.top - b.top);
-    if (!list.length || !(limit > 0)) return [];
+    if (!list.length || !(limit2 > 0)) return [];
     const pages = [];
     let top = list[0].top;
     let bottom = top;
     for (const span of list) {
       const next = span.top + span.height;
-      if (bottom > top && next - top > limit) {
+      if (bottom > top && next - top > limit2) {
         pages.push({ top, height: bottom - top });
         top = span.top;
       }
@@ -20378,60 +20618,6 @@ ${xml}
     } finally {
       URL.revokeObjectURL(url);
     }
-  }
-
-  // src/tools/audio.js
-  var import_lamejs = __toESM(require_js(), 1);
-  var import_MPEGMode = __toESM(require_MPEGMode(), 1);
-  var import_Lame = __toESM(require_Lame(), 1);
-  var import_BitStream = __toESM(require_BitStream(), 1);
-  globalThis.MPEGMode = import_MPEGMode.default;
-  globalThis.Lame = import_Lame.default;
-  globalThis.BitStream = import_BitStream.default;
-  function encodeMp3(channels, sampleRate, kbps = 128) {
-    const rate = [8e3, 11025, 12e3, 16e3, 22050, 24e3, 32e3, 44100, 48e3].includes(sampleRate) ? sampleRate : 44100;
-    const shaped = rate === sampleRate ? channels : channels.map((channel) => resampleChannel(channel, sampleRate, rate));
-    const encoder = new import_lamejs.Mp3Encoder(Math.min(2, shaped.length), rate, kbps);
-    const block = 1152;
-    const left = int16(shaped[0]);
-    const right = int16(shaped[1] || shaped[0]);
-    const parts = [];
-    for (let index = 0; index < left.length; index += block) {
-      const chunk = encoder.encodeBuffer(left.subarray(index, index + block), right.subarray(index, index + block));
-      if (chunk.length) parts.push(chunk);
-    }
-    const end = encoder.flush();
-    if (end.length) parts.push(end);
-    const size = parts.reduce((sum, part) => sum + part.length, 0);
-    const file = new Uint8Array(size);
-    let offset = 0;
-    for (const part of parts) {
-      file.set(part, offset);
-      offset += part.length;
-    }
-    return file;
-  }
-  function resampleChannel(channel, fromRate, toRate) {
-    const length = Math.max(1, Math.round(channel.length * toRate / fromRate));
-    const out = new Float32Array(length);
-    const ratio = fromRate / toRate;
-    for (let index = 0; index < length; index += 1) {
-      const source = index * ratio;
-      const left = Math.floor(source);
-      const frac = source - left;
-      const a = channel[left] || 0;
-      const b = channel[Math.min(channel.length - 1, left + 1)] || 0;
-      out[index] = a + (b - a) * frac;
-    }
-    return out;
-  }
-  function int16(channel) {
-    const out = new Int16Array(channel.length);
-    for (let index = 0; index < channel.length; index += 1) {
-      const sample = Math.max(-1, Math.min(1, channel[index] || 0));
-      out[index] = sample < 0 ? sample * 32768 : sample * 32767;
-    }
-    return out;
   }
 
   // src/playback.js
@@ -20831,9 +21017,9 @@ ${xml}
   var OFFLINE_LIMIT = 15;
   var EXPORT_LIMIT = 720;
   function offlineSeconds(total, full = false) {
-    const limit = full ? EXPORT_LIMIT : OFFLINE_LIMIT;
-    if (!(total > 0) || !Number.isFinite(total) || total > limit) return 0;
-    return Math.min(limit, total + 0.5);
+    const limit2 = full ? EXPORT_LIMIT : OFFLINE_LIMIT;
+    if (!(total > 0) || !Number.isFinite(total) || total > limit2) return 0;
+    return Math.min(limit2, total + 0.5);
   }
   function stampOf(score2) {
     if (!score2) return "";
@@ -21056,8 +21242,8 @@ ${xml}
       this.slices = [];
       this.plan = null;
       this.sliceMemory = /* @__PURE__ */ new Map();
-      const audible = (this.timeline.items || []).some((item) => item.event && !item.event.rest && (item.event.pitches || []).length);
-      if (!audible) {
+      const audible2 = (this.timeline.items || []).some((item) => item.event && !item.event.rest && (item.event.pitches || []).length);
+      if (!audible2) {
         this.stop(false);
         return;
       }
@@ -21302,12 +21488,12 @@ ${xml}
           const when = this.origin + start;
           if (!Number.isFinite(when)) continue;
           const seconds = Math.max(0.05, end - start);
-          const gate = articulationGate(item.event);
+          const gate2 = articulationGate(item.event);
           const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
-          const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+          const join = gate2.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
           const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
-          const peak = velocity * gate.gain;
-          const length = seconds * gate.gate * fermata + join;
+          const peak = velocity * gate2.gain;
+          const length = seconds * gate2.gate * fermata + join;
           const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
           const instrument = playedInstrument(this.score, stave);
           const singers = activeSingers(this.score, stave, item.event);
@@ -27453,14 +27639,14 @@ ${xml}
       return 32767;
     }
     static sanitizeCanvasDims(width, height) {
-      const limit = this.CANVAS_BROWSER_SIZE_LIMIT;
-      if (Math.max(width, height) > limit) {
-        warn("Canvas dimensions exceed browser limit. Cropping to " + limit);
-        if (width > limit) {
-          width = limit;
+      const limit2 = this.CANVAS_BROWSER_SIZE_LIMIT;
+      if (Math.max(width, height) > limit2) {
+        warn("Canvas dimensions exceed browser limit. Cropping to " + limit2);
+        if (width > limit2) {
+          width = limit2;
         }
-        if (height > limit) {
-          height = limit;
+        if (height > limit2) {
+          height = limit2;
         }
       }
       return [width, height];
@@ -51292,6 +51478,7 @@ ${xml}
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var voiceExporting = false;
+  var importedAudio = null;
   var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
@@ -51331,6 +51518,7 @@ ${xml}
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var pdfFileEl = document.querySelector("#pdf-file");
+  var mediaFileEl = document.querySelector("#media-file");
   var menuEl = document.querySelector("#menu");
   var score = null;
   var staveId = null;
@@ -51634,6 +51822,7 @@ ${xml}
   document.querySelector("#saved-scores").addEventListener("click", () => openSaved());
   fileEl.addEventListener("change", () => receiveFile(fileEl, false));
   pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
+  mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
   songsEl.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-score-id]");
     if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -51734,6 +51923,7 @@ ${xml}
       sessions.delete(score.id);
     }
     player.stop(false);
+    importedAudio = null;
     score = cloneScore(next);
     if (!score.id) score.id = uid("p");
     if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
@@ -52142,7 +52332,10 @@ ${xml}
         }] : [],
         { label: selection ? "Effacer le chiffrage de la s\xE9lection" : "Effacer le chiffrage", run: () => eraseChords() }
       ] : [],
-      ...allows("importer") ? [{ label: "Importer un PDF", run: () => pdfFileEl.click() }] : [],
+      ...allows("importer") ? [
+        { label: "Importer un PDF", run: () => pdfFileEl.click() },
+        { label: "Importer un audio ou un MIDI", run: () => mediaFileEl.click() }
+      ] : [],
       { label: "Toutes les port\xE9es", run: () => selectAllStaves() },
       { label: "Copier", shortcut: "Ctrl+C", run: () => copySelection() },
       { label: "Coller", shortcut: "Ctrl+V", run: () => pasteSelection() },
@@ -52371,8 +52564,8 @@ ${xml}
   function onClick(event) {
     const button = event.target.closest("[data-cmd]");
     if (!button) return;
-    const gate = button.closest("[data-module]");
-    if (gate && !gate.dataset.module.split(/\s+/).some((module) => allows(module))) return;
+    const gate2 = button.closest("[data-module]");
+    if (gate2 && !gate2.dataset.module.split(/\s+/).some((module) => allows(module))) return;
     const { cmd, value } = button.dataset;
     if (cmd === "import") {
       fileEl.click();
@@ -52380,6 +52573,14 @@ ${xml}
     }
     if (cmd === "import-pdf") {
       pdfFileEl.click();
+      return;
+    }
+    if (cmd === "isolate-instruments") {
+      isolate("instruments");
+      return;
+    }
+    if (cmd === "isolate-voices") {
+      isolate("voices");
       return;
     }
     if (!score) return;
@@ -53100,11 +53301,11 @@ ${xml}
     const list = SINGER_ORDER.filter((id) => found.has(id));
     return list.length ? list : ["melody"];
   }
-  async function exportVoices(ids, mixed) {
+  async function exportVoices(ids, mixed, isolated = false) {
     if (!score || !allows("exporter")) return;
     if (voiceExporting) return;
     voiceExporting = true;
-    const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+    const base = fileBase(score.title);
     const chosen = ids || ((score.singers || []).length ? score.singers : writtenVoices(score));
     const jobs = mixed ? [null, ...chosen] : chosen;
     let saved = 0;
@@ -53129,9 +53330,94 @@ ${xml}
       }
       if (!saved) statusEl.textContent = "Ces voix ne chantent pas, ou le morceau d\xE9passe douze minutes.";
       else if (mixed) statusEl.textContent = voices ? `Chant et ${voices} voix export\xE9s en MP3.` : "Chant export\xE9 en MP3.";
+      else if (isolated) statusEl.textContent = voices > 1 ? "Voix isol\xE9es en MP3." : "Voix isol\xE9e en MP3.";
       else statusEl.textContent = voices > 1 ? "Voix export\xE9es en MP3." : "Voix export\xE9e en MP3.";
     } catch {
       statusEl.textContent = "Export MP3 impossible.";
+    } finally {
+      voiceExporting = false;
+    }
+  }
+  function isolate(kind) {
+    if (!allows("exporter")) return;
+    if (voiceExporting) return;
+    if (importedAudio) {
+      isolateAudio(kind);
+      return;
+    }
+    if (!score) {
+      pinStatus(kind === "instruments" ? "Importez une partition d'accompagnement ou un audio pour isoler les instruments." : "Importez une partition ou un audio pour isoler les voix.");
+      return;
+    }
+    if (kind === "instruments") isolateScoreInstruments();
+    else {
+      const ids = voiceIds(score);
+      if (!ids.length) {
+        pinStatus("Aucune voix \xE9crite. Importez un audio pour isoler la voix.");
+        return;
+      }
+      exportVoices(ids, false, true);
+    }
+  }
+  async function isolateScoreInstruments() {
+    const groups = instrumentGroups(score);
+    if (!groups.length) {
+      pinStatus("Aucune ligne d'instrument. Importez une partition d'accompagnement ou un audio.");
+      return;
+    }
+    voiceExporting = true;
+    const base = fileBase(score.title);
+    const saved = [];
+    try {
+      for (const group of groups) {
+        statusEl.textContent = `Isolement de ${group.name}\u2026`;
+        const copy = cloneScore(score);
+        const ids = new Set(group.ids);
+        copy.staves = copy.staves.filter((stave) => ids.has(stave.id));
+        for (const measure of copy.measures) {
+          const events = {};
+          for (const id of ids) if (measure.events[id]) events[id] = measure.events[id];
+          measure.events = events;
+        }
+        copy.singers = [];
+        copy.voicesOnly = false;
+        copy.playbackInstrument = "";
+        copy.singerMix = {};
+        const buffer = await new Performance().renderToBuffer(copy, "", true);
+        if (!buffer) continue;
+        saveFile(mp3Bytes(buffer), "audio/mpeg", `${base}-${fileBase(group.name)}.mp3`);
+        saved.push(group.name);
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+      pinStatus(saved.length ? `Instruments isol\xE9s : ${saved.join(", ")}.` : "Ces instruments ne jouent pas, ou le morceau d\xE9passe douze minutes.");
+    } catch {
+      pinStatus("Isolement impossible.");
+    } finally {
+      voiceExporting = false;
+    }
+  }
+  async function isolateAudio(kind) {
+    voiceExporting = true;
+    const base = fileBase(String(importedAudio.name || "audio").replace(/\.[^.]+$/, ""));
+    try {
+      const tracks = kind === "instruments" ? instrumentTracks(importedAudio) : voiceTracks(importedAudio);
+      if (!tracks.length) {
+        pinStatus(kind === "instruments" ? "Cet audio ne laisse pas d'instrument \xE0 part." : "Cet audio ne laisse pas de voix \xE0 part.");
+        return;
+      }
+      for (const track2 of tracks) {
+        statusEl.textContent = `Isolement de ${track2.name}\u2026`;
+        saveFile(mp3Bytes({
+          numberOfChannels: track2.channels.length,
+          sampleRate: track2.sampleRate,
+          getChannelData: (index) => track2.channels[index]
+        }), "audio/mpeg", `${base}-${fileBase(track2.name)}.mp3`);
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+      const names = tracks.map((track2) => track2.name).join(", ");
+      pinStatus(kind === "instruments" ? `Instruments isol\xE9s : ${names}.` : `Voix isol\xE9es : ${names}.`);
+    } catch {
+      pinStatus("Isolement impossible.");
     } finally {
       voiceExporting = false;
     }
@@ -54006,6 +54292,54 @@ ${xml}
       reader.readAsArrayBuffer(blob);
     }));
   }
+  async function receiveMedia(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!allows("importer")) {
+      input.value = "";
+      pinStatus("L'import n'est pas ouvert pour ce compte.");
+      return;
+    }
+    const name = file.name;
+    const lower = name.toLowerCase();
+    const midi = lower.endsWith(".mid") || lower.endsWith(".midi") || file.type === "audio/midi" || file.type === "audio/mid";
+    pinStatus("Lecture du fichier\u2026");
+    let bytes;
+    try {
+      bytes = await readChosen(file);
+    } catch {
+      input.value = "";
+      pinStatus("Le fichier n'a pas pu \xEAtre lu. Choisissez-le encore.");
+      return;
+    }
+    input.value = "";
+    if (midi) {
+      try {
+        const data = await importDocument(name, bytes);
+        data.id = uid("p");
+        const notes = noteCount(data);
+        openScore(data);
+        pinStatus(notes ? `MIDI import\xE9 : ${data.title || name}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le MIDI ne contient aucune note.");
+      } catch {
+        pinStatus("MIDI illisible. Le chant en cours est conserv\xE9.");
+      }
+      return;
+    }
+    try {
+      const context = new AudioContext();
+      const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const buffer = await context.decodeAudioData(copy);
+      const channels = [];
+      for (let index = 0; index < buffer.numberOfChannels; index += 1) {
+        channels.push(buffer.getChannelData(index).slice());
+      }
+      await context.close();
+      importedAudio = { name, sampleRate: buffer.sampleRate, channels };
+      pinStatus(`Audio import\xE9 : ${name}. Isolez les instruments ou les voix.`);
+    } catch {
+      pinStatus("Choisissez un fichier audio ou MIDI.");
+    }
+  }
   async function receiveFile(input) {
     const file = input.files?.[0];
     if (!file) return;
@@ -54070,6 +54404,9 @@ ${xml}
       pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
     }
   }
+  function fileBase(value) {
+    return String(value || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+  }
   function saveFile(data, type, name) {
     const blob = new Blob([data], { type });
     const link2 = document.createElement("a");
@@ -54080,7 +54417,7 @@ ${xml}
   }
   async function download(kind) {
     if (!allows("exporter")) return;
-    const base = (score.title || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
+    const base = fileBase(score.title);
     if (kind === "midi") {
       saveFile(exportMidi(score), "audio/midi", `${base}.mid`);
       return;
