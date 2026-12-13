@@ -50828,42 +50828,6 @@ ${xml}
     layers.push({ events: lower, stem: STEM_DOWN });
     return layers;
   }
-  function noteStarts(events) {
-    const complete = completeTupletGroups(events);
-    let cursor2 = 0;
-    return events.map((event) => {
-      const start = cursor2;
-      cursor2 += eventUnits(event, Boolean(event.tupletGroup && complete.has(event.tupletGroup)));
-      return start;
-    });
-  }
-  function alignSharedVoices(groups) {
-    const byColumn = /* @__PURE__ */ new Map();
-    for (const group of groups) {
-      const list = byColumn.get(group.column) || [];
-      list.push(group);
-      byColumn.set(group.column, list);
-    }
-    for (const layers of byColumn.values()) {
-      if (layers.length < 2) continue;
-      const placed = layers.map((layer) => noteStarts(layer.events).map((start, index) => ({
-        start,
-        note: layer.tickables[index]
-      })));
-      const anchor = /* @__PURE__ */ new Map();
-      for (const item of placed[0]) {
-        if (!anchor.has(item.start)) anchor.set(item.start, item.note);
-        if (typeof item.note.setXShift === "function") item.note.setXShift(0);
-      }
-      for (const layer of placed.slice(1)) {
-        for (const item of layer) {
-          const note = anchor.get(item.start);
-          if (!note || typeof item.note.getAbsoluteX !== "function" || typeof item.note.setXShift !== "function") continue;
-          item.note.setXShift(note.getAbsoluteX() - item.note.getAbsoluteX());
-        }
-      }
-    }
-  }
   function createBeams(tickables, events, stem) {
     let group = [];
     const beams = [];
@@ -51108,25 +51072,16 @@ ${xml}
         for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
         const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
         new Formatter().joinVoices(voices).format(voices, noteWidth);
-        alignSharedVoices(groups);
         const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
         voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
         const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
-        const pending = [...drawnNotes];
         const drawnById = /* @__PURE__ */ new Map();
-        const items = groups.flatMap((group) => group.tickables.map((tickable, index) => ({
+        groups.flatMap((group) => group.tickables.map((tickable, index) => ({
           tickable,
           event: group.events[index] || null
-        })));
-        for (const item of items) {
-          let el = null;
-          if (item.event) {
-            const at = pending.findIndex((node) => node.id === `vf-${item.event.id}`);
-            if (at >= 0) el = pending.splice(at, 1)[0];
-          } else if (pending.length) {
-            el = pending.shift();
-          }
-          if (!el) continue;
+        }))).forEach((item, index) => {
+          const el = drawnNotes[index];
+          if (!el) return;
           if (typeof item.tickable.getStemDirection === "function") {
             el.setAttribute("data-stem", String(item.tickable.getStemDirection()));
           }
@@ -51148,7 +51103,7 @@ ${xml}
             drawnById.set(item.event.id, el);
             markPitchHeads(el, item.event, options.pitchFocus);
           }
-        }
+        });
         for (const group of groups) {
           for (const beam of group.beams) beam.setContext(context).draw();
           drawTuplets(context, group.tickables, group.events);
@@ -51381,15 +51336,11 @@ ${xml}
   }
   function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
-    const placed = /* @__PURE__ */ new Set();
     for (const event of events) {
       const value = lyricLine === 1 ? event.lyric : event.verses?.[lyricLine - 2];
       if (!value) continue;
       const note = notes.get(event.id);
       if (!note) continue;
-      const place = `${Math.round(note.getAbsoluteX())}:${value}`;
-      if (placed.has(place)) continue;
-      placed.add(place);
       const text2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
       text2.setAttribute("data-lyric", String(lyricLine));
       text2.setAttribute("data-lyric-row", String(lyricLine));
