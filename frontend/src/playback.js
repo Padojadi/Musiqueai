@@ -1,6 +1,7 @@
 import { encodeMp3 } from "./tools/audio.js";
 import { buildTimeline, lyricAt } from "./score.js";
 import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
+import { instrumentGain } from "./isolate.js";
 import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
 
 function articulationGate(event) {
@@ -436,6 +437,7 @@ function stampOf(score) {
     score.voicesOnly ? 1 : 0,
     score.soloGender || "f",
     Object.entries(score.singerMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
+    Object.entries(score.instrumentMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
     score.keySignature || "",
     score.instrument || "",
     score.metronome ? 1 : 0,
@@ -922,6 +924,7 @@ export class Performance {
         const length = seconds * gate.gate * fermata + join;
         const stave = this.score.staves.find((entry) => entry.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
         const instrument = playedInstrument(this.score, stave);
+        const instrumentLevel = instrumentGain(this.score, stave);
         const singers = activeSingers(this.score, stave, item.event);
         const share = peak / Math.sqrt(Math.max(1, singers.length));
         const others = [];
@@ -944,11 +947,15 @@ export class Performance {
           if (!freq) return;
           this.voiced += 1;
           if (instrument === "percussion") {
-            const midi = 69 + 12 * Math.log2(freq / 440);
-            noise(context, this.master, when, length, peak, audibleFrequency(context, 180 + midi * 8) || 400);
+            if (instrumentLevel > 0.001) {
+              const midi = 69 + 12 * Math.log2(freq / 440);
+              noise(context, this.master, when, length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
+            }
             return;
           }
-          if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+          if (instrument && instrumentLevel > 0.001) {
+            scheduleOrnament(context, this.master, item, when, length, freq, peak * instrumentLevel, instrument, this.score);
+          }
           singers.forEach((singer) => {
             const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
             const remembered = memory.get(key);
