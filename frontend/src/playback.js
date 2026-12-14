@@ -1,6 +1,6 @@
 import { encodeMp3 } from "./tools/audio.js";
 import { buildTimeline, lyricAt } from "./score.js";
-import { DYNAMIC_VELOCITY, frequencyOf, midiOf } from "./theory.js";
+import { DYNAMIC_VELOCITY, chantMoments, frequencyOf, midiOf } from "./theory.js";
 import { instrumentGain } from "./isolate.js";
 import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
 
@@ -447,7 +447,7 @@ function stampOf(score) {
     for (const measure of score.measures || []) {
       for (const event of measure.events[stave.id] || []) {
         const pitches = (event.pitches || []).map((pitch) => `${pitch.step}${pitch.octave}${pitch.accidental || ""}`).join(".");
-        text += `/${event.rest ? "r" : pitches},${event.duration},${event.dots || 0},${event.voice || 1},${event.lyric || ""}`;
+        text += `/${event.rest ? "r" : pitches},${event.duration},${event.dots || 0},${event.voice || 1},${event.lyric || ""},${event.neume || ""}`;
       }
     }
   }
@@ -942,51 +942,52 @@ export class Performance {
           if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text, language) });
           sung.set(singer, text);
         }
-        (item.event.pitches || []).forEach((pitch, pitchIndex) => {
-          const freq = soundingFrequency(context, pitch, this.score.keySignature);
-          if (!freq) return;
+        for (const moment of chantMoments(item.event, when, length)) {
+          const freq = soundingFrequency(context, moment.pitch, this.score.keySignature);
+          if (!freq) continue;
           this.voiced += 1;
           if (instrument === "percussion") {
             if (instrumentLevel > 0.001) {
               const midi = 69 + 12 * Math.log2(freq / 440);
-              noise(context, this.master, when, length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
+              noise(context, this.master, moment.when, moment.length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
             }
-            return;
+            continue;
           }
           if (instrument && instrumentLevel > 0.001) {
-            scheduleOrnament(context, this.master, item, when, length, freq, peak * instrumentLevel, instrument, this.score);
+            scheduleOrnament(context, this.master, item, moment.when, moment.length, freq, peak * instrumentLevel, instrument, this.score);
           }
           singers.forEach((singer) => {
-            const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
+            const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${moment.index}`;
             const remembered = memory.get(key);
             const linked = remembered && start - remembered.end < 0.09;
             const gain = singerGain(this.score, singer);
             const tone = voiceProfile(this.score, singer);
-            memory.set(key, { freq: placePitch(freq, tone), end: start + length, slur: item.event.slur || item.event.tie });
+            memory.set(key, { freq: placePitch(freq, tone), end: start + moment.length, slur: item.event.slur || item.event.tie || Boolean(item.event.neume) });
             if (gain <= 0.001) return;
+            const syllable = moment.lyric ? (sung.get(singer) || "") : "";
             try {
               sing(
                 context,
                 this.master,
                 freq,
-                when,
-                length,
-                share * gain * (pitchIndex === 0 ? 1 : 0.7),
+                moment.when,
+                moment.length,
+                share * gain * (moment.index === 0 ? 1 : 0.7),
                 tone,
-                sung.get(singer) || "",
+                syllable,
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),
                 language,
               );
             } catch {
               try {
-                tone(context, this.master, freq, when, length, share * gain, "voice");
+                tone(context, this.master, freq, moment.when, moment.length, share * gain, "voice");
               } catch {
                 /* une syllabe illisible ne coupe pas le reste du chant */
               }
             }
           });
-        });
+        }
       } catch {
         /* une note illisible ne coupe pas le reste du morceau */
       }

@@ -26,6 +26,47 @@ export const DURATIONS = [
   { id: "128", label: "Quintuple", key: "8" },
 ];
 
+/** Notes carrées. La psalmodie est libre : elle tient autant de syllabes qu'on lui écrit. */
+export const NEUMES = [
+  { id: "punctum", label: "■", title: "Punctum, note carrée", notes: 1 },
+  { id: "virga", label: "↑", title: "Virga, note carrée avec hampe", notes: 1 },
+  { id: "podatus", label: "Pd", title: "Podatus : la note grave, puis l'aiguë", notes: 2 },
+  { id: "clivis", label: "Cv", title: "Clivis : la note aiguë, puis la grave", notes: 2 },
+  { id: "torculus", label: "Tr", title: "Torculus : grave, aiguë, grave", notes: 3 },
+  { id: "porrectus", label: "Pr", title: "Porrectus : aiguë, grave, aiguë", notes: 3 },
+  { id: "climacus", label: "◆", title: "Climacus : note carrée, puis des losanges", notes: 3 },
+  { id: "scandicus", label: "Sc", title: "Scandicus : trois notes montantes", notes: 3 },
+  { id: "quilisma", label: "~", title: "Quilisma", notes: 1 },
+  { id: "psalm", label: "Ps", title: "Note de psalmodie, notation libre", notes: 1, free: true },
+];
+
+/** Nombre de syllabes tenues par une note de psalmodie. Les autres notes restent à une pulsation. */
+export function chantHold(event) {
+  if (event?.neume !== "psalm") return 1;
+  const words = String(event.lyric || "").trim().split(/\s+/).filter(Boolean);
+  return Math.max(1, words.length);
+}
+
+/** Découpe un neume en sons successifs. Un accord ordinaire reste simultané. */
+export function chantMoments(event, when, length) {
+  const pitches = event?.pitches || [];
+  if (!event?.neume) {
+    return pitches.map((pitch, index) => ({ pitch, index, when, length, lyric: true }));
+  }
+  const total = length * chantHold(event);
+  if (pitches.length <= 1) {
+    return pitches.map((pitch, index) => ({ pitch, index, when, length: total, lyric: true }));
+  }
+  const slice = total / pitches.length;
+  return pitches.map((pitch, index) => ({
+    pitch,
+    index,
+    when: when + slice * index,
+    length: slice,
+    lyric: index === 0,
+  }));
+}
+
 export const CLEFS = [
   { id: "treble", label: "Sol" },
   { id: "bass", label: "Fa" },

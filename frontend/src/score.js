@@ -453,6 +453,8 @@ function silenceEvent(event) {
   event.tie = false;
   event.slur = false;
   delete event.correction;
+  delete event.neume;
+  delete event.free;
 }
 
 /** Remplace les notes par des silences de même durée, sans déplacer les suivantes. */

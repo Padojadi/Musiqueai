@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   INSTRUMENTS,
   beatUnits,
+  chantHold,
+  chantMoments,
   eventUnits,
   heardInstrument,
   measureUnits,
@@ -23,6 +25,25 @@ test("la noire vaut 96 et la mesure à 4/4 en contient quatre", () => {
   assert.equal(measureUnits("2/2"), 384);
   assert.equal(beatUnits("6/8"), 144);
   assert.equal(beatUnits("4/4"), 96);
+});
+
+test("la psalmodie tient le texte, le neume se chante note après note", () => {
+  assert.equal(chantHold({ neume: "psalm", lyric: "Le Seigneur est" }), 3);
+  assert.equal(chantHold({ neume: "psalm", lyric: "" }), 1);
+  assert.equal(chantHold({ neume: "punctum", lyric: "Le Seigneur" }), 1);
+  const podatus = chantMoments({
+    neume: "podatus",
+    pitches: [{ step: "c", octave: 4 }, { step: "e", octave: 4 }],
+  }, 1, 0.5);
+  assert.equal(podatus.length, 2);
+  assert.equal(podatus[0].when, 1);
+  assert.equal(podatus[1].when, 1.25);
+  assert.equal(podatus[0].lyric, true);
+  assert.equal(podatus[1].lyric, false);
+  const chord = chantMoments({
+    pitches: [{ step: "c", octave: 4 }, { step: "e", octave: 4 }],
+  }, 1, 0.5);
+  assert.equal(chord[0].when, chord[1].when);
 });
 
 test("le point et le triolet réduisent ou allongent la durée", () => {
