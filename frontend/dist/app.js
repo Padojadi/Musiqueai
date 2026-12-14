@@ -51149,6 +51149,7 @@ ${xml}
   ];
   var SYSTEM_GAP = 12;
   var BASS_LYRIC_GAP = 44;
+  var INSTRUMENT_STAVE_GAP = 160;
   function beginBarType(measure, systemStart) {
     if (measure.startRepeat) return Barline.type.REPEAT_BEGIN;
     if (systemStart) return Barline.type.SINGLE;
@@ -51246,10 +51247,11 @@ ${xml}
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
     const sung = depth > 0;
-    const staveGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
+    const voiceGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
+    const instrumentGap = Math.max(INSTRUMENT_STAVE_GAP, voiceGap);
+    const { offsets, tail, systemHeight } = staveLayout(score2.staves, voiceGap, instrumentGap);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-    const systemHeight = 48 + score2.staves.length * staveGap;
     const heading = 72;
     const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
     const renderer = new Renderer(host, Renderer.Backends.SVG);
@@ -51276,7 +51278,7 @@ ${xml}
         const columns = [];
         for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
           const model = score2.staves[staveIndex];
-          const y = heading + line * (systemHeight + SYSTEM_GAP) + staveIndex * staveGap;
+          const y = heading + line * (systemHeight + SYSTEM_GAP) + offsets[staveIndex];
           if (inPassage) {
             const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
             wash.setAttribute("data-passage", "1");
@@ -51429,7 +51431,7 @@ ${xml}
           const cursor2 = options.cursor;
           if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
             const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
-            const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, systemHeight, staveGap, group.column.model.clef) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
+            const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, tail, group.column.model.clef) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
             drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
           }
           hits2.push({
@@ -51460,7 +51462,7 @@ ${xml}
           score2.showLyrics ? Number(score2.lyricLine) || 1 : 0
         );
         for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
-          const y = lyricLineY(system, staveIndex, systemHeight, staveGap, model.clef) + (lyricLine - 1) * (look.size + 10);
+          const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
           drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
@@ -51562,10 +51564,24 @@ ${xml}
     text2.textContent = value;
     return text2;
   }
-  function lyricLineY(system, staveIndex, systemHeight, staveGap, clef) {
+  function staveLayout(staves, voiceGap, instrumentGap) {
+    const offsets = [];
+    let cursor2 = 0;
+    staves.forEach((stave, index) => {
+      if (index > 0) {
+        const voices = voiceCarrier(staves[index - 1]) && voiceCarrier(stave);
+        cursor2 += voices ? voiceGap : instrumentGap;
+      }
+      offsets.push(cursor2);
+    });
+    const last = staves[staves.length - 1];
+    const tail = !last ? 0 : voiceCarrier(last) ? voiceGap : instrumentGap;
+    return { offsets, tail, systemHeight: 48 + cursor2 + tail };
+  }
+  function lyricLineY(system, staveIndex, tailGap, clef) {
     const stave = system[staveIndex][0];
     const bottom = stave.getYForLine(stave.getNumLines() - 1);
-    const nextTop = staveIndex + 1 < system.length ? system[staveIndex + 1][0].getYForLine(0) : stave.getY() + (systemHeight + SYSTEM_GAP - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
+    const nextTop = staveIndex + 1 < system.length ? system[staveIndex + 1][0].getYForLine(0) : stave.getYForLine(0) + 48 + SYSTEM_GAP + tailGap;
     const midway = (bottom + nextTop) / 2;
     if (clef === "bass") return Math.min(midway, bottom + BASS_LYRIC_GAP);
     return midway;
