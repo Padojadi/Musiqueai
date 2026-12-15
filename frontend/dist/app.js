@@ -17334,6 +17334,20 @@
     { id: "harp", group: "accompaniment", label: "Harpe", short: "Hp", instrument: "piano", rank: 112, staves: [{ clef: "treble", short: "Hp" }, { clef: "bass", short: "Hp" }] },
     { id: "guitar", group: "accompaniment", label: "Guitare", short: "Gtr", clef: "treble", instrument: "guitar", rank: 120 }
   ];
+  var ORCHESTRA_PARTS = ["flute", "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "tuba", "timpani", "violin", "viola", "cello", "contrabass"];
+  var ACCOMPANIMENT_PARTS = ["piano", "organ", "harp", "guitar"];
+  var STAFF_GROUPS = [
+    { id: "choir", label: "Quatre voix", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true },
+    { id: "women", label: "Femmes : soprano et alto", parts: ["soprano", "alto"], choir: true },
+    { id: "men", label: "Hommes : t\xE9nor et basse", parts: ["tenor", "bass-voice"], choir: true },
+    { id: "choir-next", label: "Autre ch\u0153ur", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true, always: true },
+    { id: "strings", label: "Cordes", parts: ["violin", "viola", "cello", "contrabass"] },
+    { id: "winds", label: "Vents", parts: ["flute", "oboe", "clarinet", "bassoon"] },
+    { id: "brass", label: "Cuivres", parts: ["horn", "trumpet", "trombone", "tuba"] },
+    { id: "accompaniment", label: "Accompagnement", parts: ACCOMPANIMENT_PARTS },
+    { id: "instruments", label: "Tous les instruments", parts: [...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS] },
+    { id: "all", label: "Ch\u0153ur et instruments", parts: ["solo", "soprano", "alto", "tenor", "bass-voice", ...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS], ensemble: true }
+  ];
   var STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
   var CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };
@@ -17566,6 +17580,7 @@
     for (const stave of score2.staves) {
       const face = VOICE_FACE[stave.part];
       if (face) {
+        if ((stave.choir || 1) > 1) continue;
         stave.name = face.name;
         stave.short = face.short;
         continue;
@@ -17952,6 +17967,7 @@
     return stave.id;
   }
   var CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+  var CHOIR_VOICE = new Set(CHOIR);
   function addPart(score2, partId) {
     if (partId === "choir") {
       const missing = CHOIR.filter((id) => !score2.staves.some((stave) => stave.part === id));
@@ -17980,6 +17996,87 @@
       for (const stave of created) measure.events[stave.id] = [];
     }
     return created.map((stave) => stave.id);
+  }
+  function choirNumbers(score2) {
+    const numbers = /* @__PURE__ */ new Set();
+    for (const stave of score2.staves) {
+      if (!CHOIR_VOICE.has(stave.part)) continue;
+      numbers.add(stave.choir || 1);
+    }
+    return [...numbers].sort((a, b) => a - b);
+  }
+  function choirHas(score2, number, partId) {
+    return score2.staves.some((stave) => stave.part === partId && (number === 1 ? !stave.choir || stave.choir === 1 : stave.choir === number));
+  }
+  function nextChoirRank(score2) {
+    const voiceRanks = score2.staves.filter((stave) => !isInstrumentStave(stave) && stave.rank != null).map((stave) => stave.rank);
+    return (voiceRanks.length ? Math.max(...voiceRanks) : 50) + 1;
+  }
+  function shiftRanksFrom(score2, floor, count) {
+    const until = floor + count;
+    const blocking = score2.staves.filter((stave) => stave.rank != null && stave.rank >= floor && stave.rank < until);
+    if (!blocking.length) return;
+    const shift = until - Math.min(...blocking.map((stave) => stave.rank));
+    for (const stave of score2.staves) {
+      if (stave.rank != null && stave.rank >= floor) stave.rank += shift;
+    }
+  }
+  function insertByRank(score2, stave) {
+    const index = score2.staves.findIndex((item) => (item.rank ?? 5) > stave.rank);
+    if (index === -1) score2.staves.push(stave);
+    else score2.staves.splice(index, 0, stave);
+  }
+  function addChoirBlock(score2, parts, choirNumber) {
+    if (choirNumber <= 1) return parts.flatMap((part) => addPart(score2, part.id));
+    const existing = score2.staves.filter((stave) => stave.choir === choirNumber);
+    const floor = existing.length ? Math.max(...existing.map((stave) => stave.rank ?? 0)) + 1 : nextChoirRank(score2);
+    shiftRanksFrom(score2, floor, parts.length);
+    const created = parts.map((part, index) => ({
+      id: uid("s"),
+      clef: part.clef,
+      name: `Ch\u0153ur ${choirNumber} \xB7 ${part.label}`,
+      short: `${part.short}${choirNumber}`,
+      group: "choir",
+      instrument: part.instrument,
+      part: part.id,
+      choir: choirNumber,
+      rank: floor + index
+    }));
+    for (const stave of created) insertByRank(score2, stave);
+    for (const measure of score2.measures) {
+      for (const stave of created) measure.events[stave.id] = [];
+    }
+    return created.map((stave) => stave.id);
+  }
+  function addStaffGroup(score2, groupId) {
+    const group = STAFF_GROUPS.find((item) => item.id === groupId);
+    if (!group) return [];
+    const parts = group.parts.map((id) => PARTS.find((item) => item.id === id)).filter(Boolean);
+    if (group.ensemble) {
+      const ids = [];
+      if (!score2.staves.some((stave) => stave.part === "solo")) ids.push(...addPart(score2, "solo"));
+      const missingChoir = CHOIR.filter((id) => !choirHas(score2, 1, id));
+      ids.push(...missingChoir.flatMap((id) => addPart(score2, id)));
+      ids.push(...addStaffGroup(score2, "instruments"));
+      return ids;
+    }
+    if (!group.choir) {
+      const missing = parts.filter((part) => !score2.staves.some((stave) => stave.part === part.id));
+      return missing.flatMap((part) => addPart(score2, part.id));
+    }
+    const numbers = choirNumbers(score2);
+    if (group.always) {
+      const next2 = numbers.length ? numbers[numbers.length - 1] + 1 : 1;
+      return addChoirBlock(score2, parts, next2);
+    }
+    for (const number of numbers) {
+      const missing = parts.filter((part) => !choirHas(score2, number, part.id));
+      if (!missing.length) continue;
+      if (number === 1) return missing.flatMap((part) => addPart(score2, part.id));
+      return addChoirBlock(score2, missing, number);
+    }
+    const next = numbers.length ? numbers[numbers.length - 1] + 1 : 1;
+    return addChoirBlock(score2, parts, next);
   }
   var VOICE_PAIRS = [
     { upper: "soprano", lower: "alto", name: "Voix de femmes", short: "Femmes", clef: "treble", part: "women" },
@@ -52303,12 +52400,17 @@ ${xml}
   function fillParts() {
     const select = document.querySelector("#part");
     select.replaceChildren();
+    const bundles = document.createElement("optgroup");
+    bundles.label = "Groupes";
+    for (const group of STAFF_GROUPS) {
+      const option = document.createElement("option");
+      option.value = `group:${group.id}`;
+      option.textContent = group.label;
+      bundles.append(option);
+    }
+    select.append(bundles);
     const choir = document.createElement("optgroup");
     choir.label = "Ch\u0153ur";
-    const complete = document.createElement("option");
-    complete.value = "choir";
-    complete.textContent = "Quatre voix";
-    choir.append(complete);
     for (const part of PARTS.filter((item) => item.group === "choir")) choir.append(partOption(part));
     select.append(choir);
     for (const [id, label] of PART_GROUPS) {
@@ -53158,11 +53260,17 @@ ${xml}
     }
     if (cmd === "add-part") {
       commit();
-      const ids = addPart(score, document.querySelector("#part").value);
-      if (!ids.length) return;
+      const value2 = document.querySelector("#part").value;
+      const ids = value2.startsWith("group:") ? addStaffGroup(score, value2.slice("group:".length)) : addPart(score, value2);
+      if (!ids.length) {
+        statusEl.textContent = "Ces port\xE9es sont d\xE9j\xE0 l\xE0.";
+        return;
+      }
       staveId = ids[0];
       remember();
       draw();
+      const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+      statusEl.textContent = names.length === 1 ? `Port\xE9e ajout\xE9e : ${names[0]}.` : `Port\xE9es ajout\xE9es : ${names.join(", ")}.`;
       return;
     }
     if (cmd === "add-stave") {

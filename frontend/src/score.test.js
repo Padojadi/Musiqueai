@@ -4,6 +4,7 @@ import {
   addChordPitch,
   addMeasure,
   addPart,
+  addStaffGroup,
   addWriting,
   isInstrumentStave,
   removeInstrumentStaves,
@@ -439,6 +440,50 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   assert.equal(gathered.measures[0].events[restoredTenor.id][0].pitches[0].step, "g");
   assert.equal(gathered.measures[0].events[restoredSoprano.id][0].voice, undefined);
   assert.equal(separateVoices(gathered), false);
+});
+
+test("les portées s'ajoutent une par une, par groupe de chœur, ou toutes ensemble", () => {
+  const score = createScore();
+  addPart(score, "violin");
+  const strings = addStaffGroup(score, "strings");
+  assert.deepEqual(strings.map((id) => score.staves.find((stave) => stave.id === id).part), ["viola", "cello", "contrabass"]);
+  assert.equal(addStaffGroup(score, "strings").length, 0);
+  addPart(score, "violin");
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").at(-1).name, "Violon 2");
+
+  const women = addStaffGroup(score, "women");
+  assert.deepEqual(women.map((id) => score.staves.find((stave) => stave.id === id).name), ["Soprano", "Alto"]);
+  const men = addStaffGroup(score, "men");
+  assert.deepEqual(men.map((id) => score.staves.find((stave) => stave.id === id).name), ["Tenor", "Basse"]);
+  const secondWomen = addStaffGroup(score, "women");
+  assert.deepEqual(secondWomen.map((id) => score.staves.find((stave) => stave.id === id).name), [
+    "Chœur 2 · Soprano", "Chœur 2 · Alto",
+  ]);
+  const secondMen = addStaffGroup(score, "men");
+  assert.deepEqual(secondMen.map((id) => score.staves.find((stave) => stave.id === id).name), [
+    "Chœur 2 · Tenor", "Chœur 2 · Basse",
+  ]);
+  const third = addStaffGroup(score, "choir-next");
+  assert.deepEqual(third.map((id) => score.staves.find((stave) => stave.id === id).name), [
+    "Chœur 3 · Soprano", "Chœur 3 · Alto", "Chœur 3 · Tenor", "Chœur 3 · Basse",
+  ]);
+  const order = score.staves.map((stave) => stave.name);
+  assert.ok(order.indexOf("Basse") < order.indexOf("Chœur 2 · Soprano"));
+  assert.ok(order.indexOf("Chœur 2 · Basse") < order.indexOf("Chœur 3 · Soprano"));
+  assert.ok(order.indexOf("Chœur 3 · Basse") < order.indexOf("Violon"));
+  nameVoices(score);
+  assert.equal(score.staves.find((stave) => stave.choir === 2 && stave.part === "soprano").name, "Chœur 2 · Soprano");
+
+  const full = createScore();
+  const everyone = addStaffGroup(full, "all");
+  assert.ok(everyone.length > 10);
+  assert.deepEqual(
+    full.staves.filter((stave) => stave.part === "piano").map((stave) => stave.clef),
+    ["treble", "bass"],
+  );
+  assert.equal(addStaffGroup(full, "instruments").length, 0);
+  assert.equal(addStaffGroup(full, "all").length, 0);
+  assert.equal(full.staves.filter((stave) => stave.part === "violin").length, 1);
 });
 
 test("retirer une ligne d'instrument laisse les voix et les autres instruments", () => {

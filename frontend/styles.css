@@ -157,7 +157,8 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 #title { width: 180px; font-family: "Literata", Georgia, serif; font-size: 18px; }
 #composer, #arranger { width: 160px; }
 #tempo { width: 64px; }
-#stave, #part { max-width: 148px; }
+#stave { max-width: 148px; }
+#part { max-width: 220px; }
 #instrument { max-width: 190px; }
 #language { max-width: 168px; }
 #lyric, #chord { width: 140px; }

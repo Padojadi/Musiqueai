@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=94">
+  <link rel="stylesheet" href="styles.css?v=95">
 </head>
 <body>
   <header class="bar">
@@ -79,8 +79,8 @@
     <div class="group" id="solfege" data-module="ecrire"></div>
     <div class="group selects">
       <select id="stave" data-module="voix" aria-label="Portée" title="Portée en cours"></select>
-      <select id="part" data-module="voix" aria-label="Nouvelle portée" title="Nouvelle portée"></select>
-      <button type="button" data-cmd="add-part" data-module="voix" title="Ajouter cette portée">+</button>
+      <select id="part" data-module="voix" aria-label="Nouvelle portée" title="Une portée, un groupe de chœur, ou tous les instruments"></select>
+      <button type="button" data-cmd="add-part" data-module="voix" title="Ajouter la portée choisie, le groupe de chœur, ou tous les instruments">+</button>
       <select id="clef" data-module="voix" aria-label="Clé" title="Clé"></select>
       <select id="key" data-module="voix" aria-label="Armure" title="Armure"></select>
       <select id="meter" data-module="voix" aria-label="Mesure" title="Mesure"></select>
@@ -242,6 +242,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=94"></script>
+  <script src="dist/app.js?v=95"></script>
 </body>
 </html>

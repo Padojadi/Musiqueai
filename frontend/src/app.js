@@ -19,6 +19,7 @@ import {
   addChordPitch,
   addMeasure,
   addPart,
+  addStaffGroup,
   insertMeasures,
   addStave,
   addWriting,
@@ -83,6 +84,7 @@ import {
   METERS,
   PARTS,
   PART_GROUPS,
+  STAFF_GROUPS,
   NEUMES,
   ORNAMENTS,
   SOLFEGE,
@@ -464,12 +466,17 @@ startAccess().then((session) => { if (session) boot(); });
 function fillParts() {
   const select = document.querySelector("#part");
   select.replaceChildren();
+  const bundles = document.createElement("optgroup");
+  bundles.label = "Groupes";
+  for (const group of STAFF_GROUPS) {
+    const option = document.createElement("option");
+    option.value = `group:${group.id}`;
+    option.textContent = group.label;
+    bundles.append(option);
+  }
+  select.append(bundles);
   const choir = document.createElement("optgroup");
   choir.label = "Chœur";
-  const complete = document.createElement("option");
-  complete.value = "choir";
-  complete.textContent = "Quatre voix";
-  choir.append(complete);
   for (const part of PARTS.filter((item) => item.group === "choir")) choir.append(partOption(part));
   select.append(choir);
   for (const [id, label] of PART_GROUPS) {
@@ -1319,11 +1326,21 @@ function onClick(event) {
   }
   if (cmd === "add-part") {
     commit();
-    const ids = addPart(score, document.querySelector("#part").value);
-    if (!ids.length) return;
+    const value = document.querySelector("#part").value;
+    const ids = value.startsWith("group:")
+      ? addStaffGroup(score, value.slice("group:".length))
+      : addPart(score, value);
+    if (!ids.length) {
+      statusEl.textContent = "Ces portées sont déjà là.";
+      return;
+    }
     staveId = ids[0];
     remember();
     draw();
+    const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+    statusEl.textContent = names.length === 1
+      ? `Portée ajoutée : ${names[0]}.`
+      : `Portées ajoutées : ${names.join(", ")}.`;
     return;
   }
   if (cmd === "add-stave") {
