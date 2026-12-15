@@ -12,11 +12,10 @@ export const SINGERS = {
   // Le soprano et l'alto chantent cette voix.
   soprano: { label: "Soprano", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 0.0018, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
   alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 0.0018, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
-  // Timbre et tessiture mesurés sur la voix principale : centrée sur mi bémol 4,
-  // du sol3 au mi5, formants vers 620, 1210 et 2810 Hz.
-  // Le ténor et la basse chantent cette voix. Le soliste homme reprend le ténor.
-  tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 0.002, warmHz: 720, rolloff: 4200, low: 55, high: 76 },
-  bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 0.002, warmHz: 720, rolloff: 4200, low: 55, high: 76 },
+  // Timbre mesuré sur la voix principale, formants vers 620, 1210 et 2810 Hz.
+  // Le ténor chante du do3 au mi5. La basse garde ce timbre, dans l'octave écrite : du mi2 au sol4.
+  tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 0.002, warmHz: 720, rolloff: 4200, low: 48, high: 76 },
+  bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 0.002, warmHz: 720, rolloff: 4200, low: 40, high: 67 },
 };
 
 const FORMANTS = {
@@ -85,10 +84,10 @@ function markedSinger(stave = {}) {
   return null;
 }
 
-/** Voix écrite de la portée. Le second plan d'une portée réunie prend l'autre tessiture. */
+/** Voix écrite de la portée. Le second plan d'une portée réunie prend l'autre tessiture.
+ *  Un instrument grave nommé Basse reste un instrument : il n'est pas chanté une octave plus haut. */
 export function singerIdFor(stave = {}, voice = 1) {
-  const marked = markedSinger(stave);
-  if (marked) return marked;
+  if (stave.clef === "percussion" || stave.instrument === "percussion") return null;
   if (stave.part === "women") return voice === 2 ? "alto" : "soprano";
   if (stave.part === "men") return voice === 2 ? "bass" : "tenor";
   const byPart = {
@@ -96,13 +95,15 @@ export function singerIdFor(stave = {}, voice = 1) {
     alto: "alto",
     tenor: "tenor",
     "bass-voice": "bass",
+    bass: "bass",
     solo: "solo",
     melody: "melody",
   };
   if (byPart[stave.part]) return byPart[stave.part];
   if (SINGERS[stave.instrument]) return stave.instrument;
-  if (stave.instrument === "voice") return "melody";
-  return null;
+  if (stave.instrument === "voice") return markedSinger(stave) || "melody";
+  if (stave.instrument) return null;
+  return markedSinger(stave);
 }
 
 export function placePitch(freq, singerId) {

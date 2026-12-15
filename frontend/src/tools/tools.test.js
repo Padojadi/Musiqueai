@@ -4,7 +4,8 @@ import { TOOLS } from "./catalog.js";
 import { HANDLED } from "./page.js";
 import { arrangeScore, composeSong, extendScore, PRESETS } from "./compose.js";
 import { exportMidi } from "../midi.js";
-import { eventUnits, measureUnits } from "../theory.js";
+import { eventUnits, frequencyOf, measureUnits, midiOf } from "../theory.js";
+import { placePitch, playedInstrument, singerIdFor } from "../voice.js";
 import {
   analyzeLyrics,
   camelot,
@@ -73,6 +74,22 @@ test("une chanson remplit ses mesures et s'exporte en MIDI", () => {
     }
     assert.equal(exportMidi(score).slice(0, 4).join(","), "77,84,104,100");
   }
+});
+
+test("la basse du chœur chante son octave, et la basse d'orchestre se joue", () => {
+  const choir = composeSong({ preset: "choir", title: "Choeur", text: "La nuit" });
+  const bass = choir.staves.find((stave) => stave.part === "bass-voice");
+  const tenor = choir.staves.find((stave) => stave.part === "tenor");
+  assert.equal(bass.clef, "bass");
+  assert.equal(tenor.clef, "bass");
+  assert.equal(singerIdFor(bass), "bass");
+  const written = midiOf(choir.measures[0].events[bass.id][0].pitches[0], choir.keySignature);
+  const heard = Math.round(69 + 12 * Math.log2(placePitch(frequencyOf(written), "bass") / 440));
+  assert.equal(heard, written);
+  const band = composeSong({ preset: "pop", title: "Pop", text: "La nuit" });
+  const line = band.staves.find((stave) => stave.name === "Basse");
+  assert.equal(singerIdFor(line), null);
+  assert.equal(playedInstrument({ staves: band.staves }, line), "contrabass");
 });
 
 test("arranger et prolonger gardent la mélodie d'origine", () => {
