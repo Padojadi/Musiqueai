@@ -16840,17 +16840,19 @@
 
   // src/voice.js
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1.03, 1.06, 1.08, 1.05], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.1, chestHz: 680, warmth: 0.6, presence: 0.85, sine: 0.32, body: 0.22, shine: 0.52, breath: 2e-3, warmHz: 980, rolloff: 4500, low: 55, high: 79 },
-    solo: { label: "Soliste", shift: [1.04, 1.08, 1.1, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.4, chest: 0.06, chestHz: 740, warmth: 0.35, presence: 1, sine: 0.3, body: 0.18, shine: 0.56, breath: 2e-3, warmHz: 1080, rolloff: 4700, low: 52, high: 79 },
-    // Timbre et tessiture mesurés sur le soprano de « Soleil de notre matin » :
-    // voix centrée sur do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1260 et 2940 Hz.
-    // Le soprano et l'alto chantent cette voix.
-    soprano: { label: "Soprano", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
-    alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
-    // Timbre mesuré sur la voix principale, formants vers 620, 1210 et 2810 Hz.
-    // Le ténor chante du do3 au mi5. La basse garde ce timbre, dans l'octave écrite : du mi2 au sol4.
-    tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 48, high: 76 },
-    bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 40, high: 67 }
+    // La mélodie reprend le timbre des femmes de « Soleil de notre matin », une seule voix.
+    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 0.9, sine: 0.4, body: 0.2, shine: 0.4, breath: 16e-4, warmHz: 980, rolloff: 4700, low: 55, high: 79, section: 1 },
+    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1, sine: 0.34, body: 0.18, shine: 0.5, breath: 18e-4, warmHz: 1040, rolloff: 4900, low: 52, high: 79, section: 1 },
+    // Chœur de « Soleil de notre matin », voix sans instruments.
+    // Femmes aiguës : autour de do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1220 et 2910 Hz.
+    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 0.95, sine: 0.42, body: 0.2, shine: 0.42, breath: 16e-4, warmHz: 980, rolloff: 4800, low: 63, high: 78, section: 3 },
+    // Femmes plus graves du même chœur : autour de fa4, du si bémol 3 au ré5, formants vers 670, 1150 et 2760 Hz.
+    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.7, sine: 0.5, body: 0.3, shine: 0.3, breath: 2e-3, warmHz: 820, rolloff: 4100, low: 58, high: 74, section: 3 },
+    // Hommes du chœur : du si bémol 3 au mi bémol 4 dans l'enregistrement, formants vers 620, 1030 et 2550 Hz.
+    // Le ténor garde l'étendue écrite, du do3 au mi5.
+    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.46, sine: 0.5, body: 0.34, shine: 0.26, breath: 22e-4, warmHz: 660, rolloff: 3400, low: 48, high: 76, section: 3 },
+    // Hommes graves : fondamentale vers mi bémol 3, formants vers 560, 940 et 2340 Hz. Octave écrite, du mi2 au sol4.
+    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.3, sine: 0.58, body: 0.42, shine: 0.22, breath: 2e-3, warmHz: 500, rolloff: 2600, low: 40, high: 67, section: 3 }
   };
 
   // src/theory.js
