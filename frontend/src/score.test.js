@@ -5,6 +5,9 @@ import {
   addMeasure,
   addPart,
   addStaffGroup,
+  addInstruments,
+  borrowInto,
+  passageSpans,
   addWriting,
   isInstrumentStave,
   removeInstrumentStaves,
@@ -484,6 +487,58 @@ test("les portées s'ajoutent une par une, par groupe de chœur, ou toutes ensem
   assert.equal(addStaffGroup(full, "instruments").length, 0);
   assert.equal(addStaffGroup(full, "all").length, 0);
   assert.equal(full.staves.filter((stave) => stave.part === "violin").length, 1);
+});
+
+test("un instrument retiré peut revenir, seul ou avec son groupe", () => {
+  const score = createScore();
+  addPart(score, "violin");
+  addPart(score, "piano");
+  removeInstrumentStaves(score);
+  assert.equal(score.staves.some(isInstrumentStave), false);
+  const violin = addInstruments(score, "violin");
+  assert.equal(violin.length, 1);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 1);
+  assert.equal(addInstruments(score, "violin").length, 1);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 2);
+  const strings = addInstruments(score, "group:strings");
+  assert.equal(strings.length, 3);
+  assert.ok(score.staves.some((stave) => stave.part === "cello"));
+  assert.equal(addInstruments(score, "group:strings").length, 0);
+  assert.equal(addInstruments(score, "group:choir").length, 0);
+  assert.equal(addInstruments(score, "soprano").length, 0);
+});
+
+test("un autre chant s'insère en entier ou par système", () => {
+  const target = createScore();
+  target.title = "Déjà écrit";
+  const melody = target.staves[0].id;
+  insertEvent(target, melody, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  const source = createScore();
+  source.title = "Ailleurs";
+  addPart(source, "violin");
+  const violin = source.staves.find((stave) => stave.part === "violin");
+  insertEvent(source, violin.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(source, violin.id, 5, 0, makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "q" }));
+  addWriting(source, { text: "Refrain", measure: 0, nx: 0.2, ny: 10 });
+  const spans = passageSpans(source);
+  assert.equal(spans[0].id, "all");
+  assert.equal(spans[1].label, "Système 1 · mesures 1 à 4");
+  const system = borrowInto(target, source, { from: spans[1].from, to: spans[1].to, at: 2 });
+  assert.equal(system.count, 4);
+  assert.equal(system.at, 2);
+  assert.equal(target.title, "Déjà écrit");
+  assert.equal(target.measures[0].events[melody][0].lyric, "Au");
+  const brought = target.staves.find((stave) => stave.part === "violin");
+  assert.equal(target.measures[2].events[brought.id][0].pitches[0].step, "g");
+  assert.equal(target.measures[6].events[brought.id].length, 0);
+  assert.equal(target.writings[0].text, "Refrain");
+  assert.equal(target.writings[0].measure, 2);
+  const before = target.measures.length;
+  const whole = borrowInto(target, source, { at: target.measures.length });
+  assert.equal(whole.count, source.measures.length);
+  assert.equal(target.measures.length, before + source.measures.length);
+  assert.equal(target.measures[whole.at + 5].events[brought.id][0].pitches[0].step, "a");
+  assert.equal(borrowInto(target, target), null);
 });
 
 test("retirer une ligne d'instrument laisse les voix et les autres instruments", () => {

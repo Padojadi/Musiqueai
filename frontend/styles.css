@@ -158,7 +158,8 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 #composer, #arranger { width: 160px; }
 #tempo { width: 64px; }
 #stave { max-width: 148px; }
-#part { max-width: 220px; }
+#part, #borrow-span { max-width: 220px; }
+#instrument-add, #borrow-score { max-width: 180px; }
 #instrument { max-width: 190px; }
 #language { max-width: 168px; }
 #lyric, #chord { width: 140px; }

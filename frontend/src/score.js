@@ -970,6 +970,131 @@ export function capturePassage(score, from, to) {
   };
 }
 
+/** Un système à copier compte quatre mesures, la ligne habituelle. */
+export const BORROW_SYSTEM = 4;
+
+/** Toute la partition, puis chaque système de quatre mesures. */
+export function passageSpans(score) {
+  const total = score?.measures?.length || 0;
+  const last = Math.max(0, total - 1);
+  const spans = [{ id: "all", label: "Toute la partition", from: 0, to: last }];
+  for (let from = 0, index = 1; from < total; from += BORROW_SYSTEM, index += 1) {
+    const to = Math.min(last, from + BORROW_SYSTEM - 1);
+    spans.push({
+      id: `system:${index}`,
+      label: `Système ${index} · mesures ${from + 1} à ${to + 1}`,
+      from,
+      to,
+    });
+  }
+  return spans;
+}
+
+function sameBorrowedStave(target, source) {
+  if ((target.part || "") !== (source.part || "")) return false;
+  if (target.clef && source.clef && target.clef !== source.clef) return false;
+  return true;
+}
+
+function looseStave(score, stave) {
+  const id = uid("s");
+  const copy = {
+    id,
+    clef: stave.clef || "treble",
+    name: stave.name || "Portée",
+    short: stave.short || "",
+    instrument: stave.instrument || "piano",
+    part: stave.part || "",
+    group: stave.group || "",
+    rank: stave.rank,
+  };
+  score.staves.push(copy);
+  for (const measure of score.measures) {
+    if (!measure.events) measure.events = {};
+    measure.events[id] = [];
+  }
+  return copy;
+}
+
+/** Relie chaque portée source à une portée du chant, et crée celles qui manquent. */
+function alignBorrowedStaves(target, source) {
+  const used = new Set();
+  const map = new Map();
+  for (const stave of source.staves || []) {
+    const match = target.staves.find((item) => !used.has(item.id) && sameBorrowedStave(item, stave));
+    if (match) {
+      used.add(match.id);
+      map.set(stave.id, match.id);
+      continue;
+    }
+    const known = PARTS.find((item) => item.id === stave.part);
+    if (known) {
+      const before = new Set(target.staves.map((item) => item.id));
+      addPart(target, known.id);
+      const created = target.staves.filter((item) => !before.has(item.id));
+      const chosen = created.find((item) => !used.has(item.id) && item.clef === stave.clef)
+        || created.find((item) => !used.has(item.id));
+      if (chosen) {
+        used.add(chosen.id);
+        map.set(stave.id, chosen.id);
+        continue;
+      }
+    }
+    const created = looseStave(target, stave);
+    used.add(created.id);
+    map.set(stave.id, created.id);
+  }
+  return map;
+}
+
+/** Insère un autre chant, ou l'un de ses systèmes, dans le chant déjà ouvert. */
+export function borrowInto(target, source, { from = 0, to = null, at = 0 } = {}) {
+  if (!isScore(target) || !isScore(source) || target === source || !source.measures?.length) return null;
+  const start = Math.max(0, Math.min(from, source.measures.length - 1));
+  const end = Math.max(start, Math.min(to == null ? source.measures.length - 1 : to, source.measures.length - 1));
+  const map = alignBorrowedStaves(target, source);
+  const atIndex = insertMeasures(target, at, end - start + 1);
+  for (let offset = 0; offset <= end - start; offset += 1) {
+    const origin = source.measures[start + offset];
+    const measure = target.measures[atIndex + offset];
+    measure.startRepeat = Boolean(origin.startRepeat);
+    measure.endRepeat = Boolean(origin.endRepeat);
+    measure.endBar = origin.endBar || "single";
+    measure.volta = origin.volta ?? null;
+    for (const stave of source.staves) {
+      const dest = map.get(stave.id);
+      if (!dest) continue;
+      measure.events[dest] = cloneEvents(origin.events?.[stave.id] || []);
+    }
+  }
+  if (!Array.isArray(target.writings)) target.writings = [];
+  for (const writing of source.writings || []) {
+    const place = Number(writing.measure) || 0;
+    if (place < start || place > end) continue;
+    target.writings.push(clampWriting(target, {
+      id: uid("w"),
+      text: writing.text,
+      measure: atIndex + (place - start),
+      nx: writing.nx,
+      ny: writing.ny,
+    }));
+  }
+  return { at: atIndex, count: end - start + 1, staves: map.size };
+}
+
+/** Ajoute un instrument, ou les instruments manquants d'un groupe. */
+export function addInstruments(score, choice) {
+  const value = String(choice || "");
+  if (value.startsWith("group:")) {
+    const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+    if (!group || group.choir || group.ensemble) return [];
+    return addStaffGroup(score, group.id);
+  }
+  const part = PARTS.find((item) => item.id === value);
+  if (!part || part.group === "choir" || part.group === "solo") return [];
+  return addPart(score, part.id);
+}
+
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
 export function pastePassage(score, measureIndex, passage) {
   if (!passage?.measures?.length) return null;

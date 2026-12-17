@@ -20,6 +20,9 @@ import {
   addMeasure,
   addPart,
   addStaffGroup,
+  addInstruments,
+  borrowInto,
+  passageSpans,
   insertMeasures,
   addStave,
   addWriting,
@@ -128,6 +131,9 @@ const keyEl = document.querySelector("#key");
 const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
 const instrumentLineEl = document.querySelector("#instrument-line");
+const instrumentAddEl = document.querySelector("#instrument-add");
+const borrowScoreEl = document.querySelector("#borrow-score");
+const borrowSpanEl = document.querySelector("#borrow-span");
 const dynamicEl = document.querySelector("#dynamic");
 const lyricEl = document.querySelector("#lyric");
 const writingEl = document.querySelector("#writing");
@@ -173,6 +179,7 @@ fillSelect(keyEl, KEYS.map(([id]) => [id, id]));
 fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
 fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
 fillParts();
+fillInstrumentAdds();
 const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯', '64': '𝅘𝅥𝅰', '128': '𝅘𝅥𝅱'};
 const accidentalGlyph = {'#': '♯', 'b': '♭', 'n': '♮', '##': '𝄪', 'bb': '𝄫'};
 buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
@@ -448,6 +455,10 @@ document.querySelector("#saved-scores").addEventListener("click", () => openSave
 fileEl.addEventListener("change", () => receiveFile(fileEl, false));
 pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
 mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
+borrowScoreEl?.addEventListener("change", () => {
+  const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
+  paintBorrowSpans(source || null);
+});
 songsEl.addEventListener("click", (event) => {
   const tab = event.target.closest("[data-score-id]");
   if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -488,6 +499,28 @@ function fillParts() {
   }
 }
 
+function fillInstrumentAdds() {
+  if (!instrumentAddEl) return;
+  instrumentAddEl.replaceChildren();
+  const one = document.createElement("optgroup");
+  one.label = "Un instrument";
+  for (const part of PARTS) {
+    if (part.group !== "orchestra" && part.group !== "accompaniment") continue;
+    one.append(partOption(part));
+  }
+  instrumentAddEl.append(one);
+  const many = document.createElement("optgroup");
+  many.label = "Plusieurs";
+  for (const group of STAFF_GROUPS) {
+    if (group.choir || group.ensemble) continue;
+    const option = document.createElement("option");
+    option.value = `group:${group.id}`;
+    option.textContent = group.label;
+    many.append(option);
+  }
+  instrumentAddEl.append(many);
+}
+
 function partOption(part) {
   const option = document.createElement("option");
   option.value = part.id;
@@ -518,6 +551,54 @@ function fillSelect(select, pairs) {
   }
 }
 
+function paintBorrowSpans(source) {
+  if (!borrowSpanEl) return;
+  const previous = borrowSpanEl.value;
+  borrowSpanEl.replaceChildren();
+  const spans = source ? passageSpans(source) : [];
+  if (!spans.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Aucun passage";
+    borrowSpanEl.append(option);
+    borrowSpanEl.disabled = true;
+    return;
+  }
+  borrowSpanEl.disabled = false;
+  for (const span of spans) {
+    const option = document.createElement("option");
+    option.value = span.id;
+    option.textContent = span.label;
+    borrowSpanEl.append(option);
+  }
+  borrowSpanEl.value = spans.some((span) => span.id === previous) ? previous : spans[0].id;
+}
+
+function paintBorrow() {
+  if (!borrowScoreEl) return;
+  const previous = borrowScoreEl.value;
+  const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id);
+  borrowScoreEl.replaceChildren();
+  if (!scores.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Aucun autre chant";
+    borrowScoreEl.append(option);
+    borrowScoreEl.disabled = true;
+    paintBorrowSpans(null);
+    return;
+  }
+  borrowScoreEl.disabled = false;
+  for (const item of scores) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.title || "Sans titre";
+    borrowScoreEl.append(option);
+  }
+  borrowScoreEl.value = scores.some((item) => item.id === previous) ? previous : scores[0].id;
+  paintBorrowSpans(loadLibrary().find((item) => item.id === borrowScoreEl.value) || null);
+}
+
 function paintSongs() {
   const scores = loadLibrary();
   songsEl.replaceChildren();
@@ -530,6 +611,7 @@ function paintSongs() {
     tab.setAttribute("aria-pressed", String(item.id === score?.id));
     songsEl.appendChild(tab);
   }
+  paintBorrow();
 }
 
 let accountSync = Promise.resolve();
@@ -1076,6 +1158,54 @@ function paintInstrumentLines() {
   instrumentLineEl.value = lines.some((stave) => stave.id === previous) ? previous : lines[0].id;
 }
 
+function addInstrumentChoice() {
+  if (!score || !allows("harmoniser")) return;
+  commit();
+  const ids = addInstruments(score, instrumentAddEl?.value);
+  if (!ids.length) {
+    reportHarmony("Ces instruments sont déjà là. Les voix restent.");
+    return;
+  }
+  staveId = ids[0];
+  remember();
+  draw();
+  const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+  const unique = names.filter((name, index) => names.indexOf(name) === index);
+  reportHarmony(unique.length > 1
+    ? `Instruments ajoutés : ${unique.join(", ")}.`
+    : `Instrument ajouté : ${unique[0]}.`);
+}
+
+function borrowFromSong() {
+  if (!score || !allows("ecrire")) return;
+  const source = loadLibrary().find((item) => item.id === borrowScoreEl?.value);
+  if (!source || source.id === score.id) {
+    statusEl.textContent = "Choisissez un autre chant.";
+    return;
+  }
+  const span = passageSpans(source).find((item) => item.id === borrowSpanEl?.value) || passageSpans(source)[0];
+  if (!span) {
+    statusEl.textContent = "Ce chant n'a pas de mesures à copier.";
+    return;
+  }
+  commit();
+  const placed = borrowInto(score, source, { from: span.from, to: span.to, at: cursor.measureIndex || 0 });
+  if (!placed) {
+    past.pop();
+    statusEl.textContent = "Rien à insérer.";
+    return;
+  }
+  cursor = { measureIndex: placed.at, eventIndex: 0 };
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  const title = source.title || "Sans titre";
+  statusEl.textContent = span.id === "all"
+    ? `${title} inséré : ${placed.count} mesures, à partir de la mesure ${placed.at + 1}.`
+    : `${span.label} de ${title} inséré à la mesure ${placed.at + 1}.`;
+}
+
 function dropInstruments(ids) {
   if (!score || !allows("harmoniser")) return;
   const lines = score.staves.filter(isInstrumentStave);
@@ -1300,6 +1430,8 @@ function onClick(event) {
   }
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
+  if (cmd === "add-instruments") return addInstrumentChoice();
+  if (cmd === "borrow") return borrowFromSong();
   if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
   if (cmd === "remove-instruments") return dropInstruments(null);
   if (cmd === "clear-chords") return eraseChords();
