@@ -288,3 +288,43 @@ test("un texte libre s'écrit sur la partition, à part des paroles", async () =
   const frame = frameAt(hits, 20, hits.find((hit) => hit.kind === "frame").originY);
   assert.equal(frame.measureIndex, 0);
 });
+
+test("les voix réunies se superposent sur chaque syllabe", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { createExample, combineVoices } = await import("./score.js");
+  const { harmonize } = await import("./harmony.js");
+  const { renderScore } = await import("./render.js");
+  const score = createExample();
+  harmonize(score);
+  combineVoices(score, score.staves[0].id);
+  const host = document.getElementById("score");
+  renderScore(host, score, { width: 1200 });
+  const headX = (event) => {
+    const el = host.querySelector(`[id="vf-${event.id}"]`);
+    assert.equal(el?.getAttribute("data-note-id"), event.id);
+    return Number((el.querySelector(".vf-notehead path")?.getAttribute("d") || "").match(/M([0-9.]+)/)?.[1]);
+  };
+  for (const part of ["women", "men"]) {
+    const stave = score.staves.find((item) => item.part === part);
+    const upper = [];
+    const lower = [];
+    for (const measure of score.measures) {
+      for (const event of measure.events[stave.id] || []) {
+        if (event.rest) continue;
+        (event.voice === 2 ? lower : upper).push(headX(event));
+      }
+    }
+    assert.ok(upper.length >= 4);
+    assert.equal(upper.length, lower.length);
+    upper.forEach((x, index) => assert.ok(Math.abs(x - lower[index]) < 1, `${part} ${index}`));
+  }
+  const aus = [...host.querySelectorAll("[data-lyric]")].filter((el) => el.textContent === "Au");
+  const rows = new Set(aus.map((el) => el.getAttribute("y")));
+  assert.equal(aus.length, rows.size);
+  assert.ok(aus.length >= 1);
+});
