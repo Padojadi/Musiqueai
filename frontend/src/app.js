@@ -3,7 +3,7 @@ import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument } from "./import.js";
 import { exportMidi } from "./midi.js";
 import { instrumentGroups, instrumentTracks, voiceIds, voiceTracks } from "./isolate.js";
-import { attachScore, renderScorePdf } from "./pdf.js";
+import { attachScore, PDF_SCORE_WIDTH, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
@@ -3096,10 +3096,10 @@ async function download(kind) {
   if (kind === "pdf") {
     const host = document.createElement("div");
     host.setAttribute("aria-hidden", "true");
-    host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
+    host.style.cssText = `position:fixed;left:-12000px;top:0;width:${PDF_SCORE_WIDTH}px;`;
     document.body.append(host);
     try {
-      renderScore(host, score, { width: 400 });
+      renderScore(host, score, { width: PDF_SCORE_WIDTH });
       const svg = host.querySelector("svg");
       if (!svg) {
         statusEl.textContent = "PDF impossible";
@@ -3107,7 +3107,7 @@ async function download(kind) {
       }
       const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
       saveFile(file, "application/pdf", `${base}.pdf`);
-      statusEl.textContent = "PDF enregistré en portrait. Il pourra être réimporté, modifié et écouté.";
+      statusEl.textContent = "PDF enregistré en paysage, quatre mesures par ligne. Il pourra être réimporté, modifié et écouté.";
     } catch {
       statusEl.textContent = "PDF impossible";
     } finally {
