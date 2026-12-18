@@ -181,8 +181,9 @@ function voicedPhone(phone) {
   return false;
 }
 
-export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred, language = "fr") {
-  const singer = SINGERS[singerId] || SINGERS.melody;
+export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fromFreq, slurred, language = "fr", voices = 0) {
+  const singer = { ...(SINGERS[singerId] || SINGERS.melody) };
+  if (voices) singer.section = voices;
   const target = audibleFrequency(ctx, placePitch(freq, singerId));
   if (!target || !Number.isFinite(when)) return;
   const master = ctx.createGain();
@@ -314,6 +315,22 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
     lfo.start(when);
     lfo.stop(stop);
   }
+  const section = [];
+  if ((singer.section || 1) > 1) {
+    for (const cents of [-12, 9]) {
+      const twin = ctx.createOscillator();
+      twin.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
+      twin.frequency.setValueAtTime(from, when);
+      if (glide) twin.frequency.exponentialRampToValueAtTime(target, when + glide);
+      twin.detune.setValueAtTime(cents, when);
+      if (depth) depth.connect(twin.detune);
+      const gain = ctx.createGain();
+      gain.gain.value = 0.24;
+      twin.connect(gain);
+      gain.connect(chestPeak);
+      section.push(twin);
+    }
+  }
   osc.start(when);
   osc.stop(stop);
   bright.start(when);
@@ -322,6 +339,10 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   fundamental.stop(stop);
   noise.start(when);
   noise.stop(stop);
+  for (const twin of section) {
+    twin.start(when);
+    twin.stop(stop);
+  }
 }
 
 function tone(ctx, dest, freq, when, duration, peak, instrument) {
@@ -988,6 +1009,7 @@ export class Performance {
             const linked = remembered && start - remembered.end < 0.09;
             const gain = singerGain(this.score, singer);
             const tone = voiceProfile(this.score, singer);
+            const voices = singer === "solo" || singer === "melody" ? 1 : 0;
             memory.set(key, { freq: placePitch(freq, tone), end: start + moment.length, slur: item.event.slur || item.event.tie || Boolean(item.event.neume) });
             if (gain <= 0.001) return;
             const syllable = moment.lyric ? (sung.get(singer) || "") : "";
@@ -1004,6 +1026,7 @@ export class Performance {
                 linked ? remembered.freq : 0,
                 Boolean(linked && remembered.slur),
                 language,
+                voices,
               );
             } catch {
               try {
