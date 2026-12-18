@@ -23,6 +23,7 @@ import {
 } from "vexflow";
 import { completeTupletGroups } from "./score.js";
 import { vexKey } from "./theory.js";
+import { voiceCarrier } from "./voice.js";
 
 export const LYRIC_FONTS = [
   { id: "Literata", label: "Literata", family: '"Literata", Georgia, serif' },
@@ -199,6 +200,8 @@ const HIDDEN_STAFF = [
 
 const SYSTEM_GAP = 12;
 const BASS_LYRIC_GAP = 44;
+/** Écart entre deux portées d'instruments, pour que les notes aiguës et graves ne se touchent pas. */
+const INSTRUMENT_STAVE_GAP = 160;
 
 function beginBarType(measure, systemStart) {
   if (measure.startRepeat) return Barline.type.REPEAT_BEGIN;
@@ -311,10 +314,11 @@ function paintScore(container, score, options = {}) {
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
-  const staveGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
+  const voiceGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
+  const instrumentGap = Math.max(INSTRUMENT_STAVE_GAP, voiceGap);
+  const { offsets, tail, systemHeight } = staveLayout(score.staves, voiceGap, instrumentGap);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-  const systemHeight = 48 + score.staves.length * staveGap;
   const heading = 72;
   const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
   const renderer = new Renderer(host, Renderer.Backends.SVG);
@@ -342,7 +346,7 @@ function paintScore(container, score, options = {}) {
       const columns = [];
       for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
         const model = score.staves[staveIndex];
-        const y = heading + line * (systemHeight + SYSTEM_GAP) + staveIndex * staveGap;
+        const y = heading + line * (systemHeight + SYSTEM_GAP) + offsets[staveIndex];
         if (inPassage) {
           const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
           wash.setAttribute("data-passage", "1");
@@ -503,7 +507,7 @@ function paintScore(container, score, options = {}) {
         if (cursor && cursor.staveId === group.column.model.id && cursor.measureIndex === measureIndex) {
           const staveIndex = score.staves.findIndex((item) => item.id === group.column.model.id);
           const lyricY = score.showLyrics
-            ? lyricLineY(system, staveIndex, systemHeight, staveGap, group.column.model.clef) + ((Number(score.lyricLine) || 1) - 1) * (look.size + 10)
+            ? lyricLineY(system, staveIndex, tail, group.column.model.clef) + ((Number(score.lyricLine) || 1) - 1) * (look.size + 10)
             : null;
           drawCaret(context, stave, staveEvents, staveNotes, cursor.eventIndex, lyricY, look.size);
         }
@@ -535,7 +539,7 @@ function paintScore(container, score, options = {}) {
         score.showLyrics ? Number(score.lyricLine) || 1 : 0,
       );
       for (let lyricLine = 1; lyricLine <= lines; lyricLine += 1) {
-        const y = lyricLineY(system, staveIndex, systemHeight, staveGap, model.clef) + (lyricLine - 1) * (look.size + 10);
+        const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
         drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score.lyricLine || 1));
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
@@ -643,12 +647,27 @@ function svgText(value, x, y, anchor, size) {
   return text;
 }
 
-function lyricLineY(system, staveIndex, systemHeight, staveGap, clef) {
+function staveLayout(staves, voiceGap, instrumentGap) {
+  const offsets = [];
+  let cursor = 0;
+  staves.forEach((stave, index) => {
+    if (index > 0) {
+      const voices = voiceCarrier(staves[index - 1]) && voiceCarrier(stave);
+      cursor += voices ? voiceGap : instrumentGap;
+    }
+    offsets.push(cursor);
+  });
+  const last = staves[staves.length - 1];
+  const tail = !last ? 0 : voiceCarrier(last) ? voiceGap : instrumentGap;
+  return { offsets, tail, systemHeight: 48 + cursor + tail };
+}
+
+function lyricLineY(system, staveIndex, tailGap, clef) {
   const stave = system[staveIndex][0];
   const bottom = stave.getYForLine(stave.getNumLines() - 1);
   const nextTop = staveIndex + 1 < system.length
     ? system[staveIndex + 1][0].getYForLine(0)
-    : stave.getY() + (systemHeight + SYSTEM_GAP - staveIndex * staveGap) + (stave.getYForLine(0) - stave.getY());
+    : stave.getYForLine(0) + 48 + SYSTEM_GAP + tailGap;
   const midway = (bottom + nextTop) / 2;
   if (clef === "bass") return Math.min(midway, bottom + BASS_LYRIC_GAP);
   return midway;

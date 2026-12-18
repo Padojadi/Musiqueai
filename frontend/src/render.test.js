@@ -268,6 +268,33 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.ok(caretBottom > caretTop);
 });
 
+test("les portées d'instruments s'écartent, les voix gardent leur écart", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { addPart, createScore } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.measures = score.measures.slice(0, 2);
+  addPart(score, "soprano");
+  addPart(score, "alto");
+  addPart(score, "violin");
+  addPart(score, "viola");
+  addPart(score, "piano");
+  renderScore(host, score, { width: 900 });
+  const ys = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const tops = ys.filter((y, index) => index === 0 || y - ys[index - 1] > 15);
+  const gaps = tops.slice(1).map((y, index) => y - tops[index]);
+  assert.deepEqual(score.staves.map((stave) => stave.part), ["melody", "soprano", "alto", "violin", "viola", "piano", "piano"]);
+  assert.equal(gaps.length, 6);
+  assert.ok(Math.abs(gaps[0] - 82) < 1);
+  assert.ok(Math.abs(gaps[1] - 82) < 1);
+  assert.ok(gaps.slice(2).every((gap) => Math.abs(gap - 160) < 1));
+});
+
 test("un texte libre s'écrit sur la partition, à part des paroles", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
   globalThis.window = dom.window;
