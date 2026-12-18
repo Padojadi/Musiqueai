@@ -506,23 +506,41 @@ export class Performance {
     if (!this.sink || this.sink.context !== this.context) {
       this.sink = this.context.createGain();
       this.sink.gain.value = 1;
+      this.direct = false;
     }
     try {
       this.sink.disconnect();
     } catch {
       /* le premier flux n'est pas encore branché */
     }
+    this.direct = false;
     const stream = this.context.createMediaStreamDestination();
     this.sink.connect(stream);
     this.liveStream = stream.stream;
     const output = this.ensureOutput();
     output.onended = null;
+    output.pause();
     output.srcObject = null;
-    output.src = "";
+    output.removeAttribute("src");
     output.srcObject = this.liveStream;
     output.volume = this.level();
     const pending = output.play();
-    if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    const direct = () => this.hearDirect();
+    if (pending && typeof pending.then === "function") {
+      pending.then(() => {
+        if (output.paused || output.error) direct();
+      }).catch(direct);
+    } else if (output.paused) direct();
+  }
+
+  hearDirect() {
+    if (this.direct || !this.sink || !this.context) return;
+    try {
+      this.sink.connect(this.context.destination);
+      this.direct = true;
+    } catch {
+      /* la sortie est déjà branchée */
+    }
   }
 
   warm(score) {
@@ -629,6 +647,14 @@ export class Performance {
     this.score = score;
     this.fromSeconds = fromSeconds;
     this.prepare();
+    if (this.context?.state === "suspended") {
+      try {
+        await this.context.resume();
+      } catch {
+        this.blocked = true;
+      }
+    }
+    if (this.context?.state === "suspended") this.hearDirect();
     if (!this.context || !this.output) return;
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     try {
@@ -851,7 +877,7 @@ export class Performance {
       await output.play();
     } catch {
       try {
-        output.src = "";
+        output.removeAttribute("src");
         if (stream) output.srcObject = stream;
         const again = output.play();
         if (again && typeof again.catch === "function") again.catch(() => {});

@@ -15682,6 +15682,166 @@
     tool("convert", "flac-mp3", "FLAC vers MP3", "FLAC to MP3 Converter", "D\xE9code un FLAC si le navigateur le sait, puis \xE9crit un MP3.", "convert", "flac")
   ];
 
+  // src/languages.js
+  var LANGUAGES = [
+    ["Europe", [
+      ["fr", "Fran\xE7ais", "french"],
+      ["en", "Anglais", "english"],
+      ["de", "Allemand", "german"],
+      ["it", "Italien", "italian"],
+      ["es", "Espagnol", "spanish"],
+      ["pt", "Portugais", "portuguese"],
+      ["la", "Latin", "latin"],
+      ["nl", "N\xE9erlandais", "dutch"],
+      ["pl", "Polonais", "slavic"],
+      ["ru", "Russe", "phonetic"],
+      ["uk", "Ukrainien", "phonetic"],
+      ["el", "Grec", "phonetic"],
+      ["sv", "Su\xE9dois", "phonetic"],
+      ["no", "Norv\xE9gien", "phonetic"],
+      ["da", "Danois", "phonetic"],
+      ["fi", "Finnois", "phonetic"],
+      ["cs", "Tch\xE8que", "slavic"],
+      ["sk", "Slovaque", "slavic"],
+      ["hu", "Hongrois", "phonetic"],
+      ["ro", "Roumain", "phonetic"],
+      ["bg", "Bulgare", "phonetic"],
+      ["hr", "Croate", "slavic"],
+      ["sr", "Serbe", "slavic"],
+      ["bs", "Bosniaque", "slavic"],
+      ["sl", "Slov\xE8ne", "slavic"],
+      ["lt", "Lituanien", "phonetic"],
+      ["lv", "Letton", "phonetic"],
+      ["et", "Estonien", "phonetic"],
+      ["ga", "Irlandais", "phonetic"],
+      ["gd", "Ga\xE9lique \xE9cossais", "phonetic"],
+      ["cy", "Gallois", "phonetic"],
+      ["br", "Breton", "phonetic"],
+      ["eu", "Basque", "phonetic"],
+      ["ca", "Catalan", "spanish"],
+      ["gl", "Galicien", "spanish"],
+      ["is", "Islandais", "phonetic"],
+      ["mt", "Maltais", "phonetic"],
+      ["sq", "Albanais", "phonetic"],
+      ["mk", "Mac\xE9donien", "phonetic"],
+      ["be", "Bi\xE9lorusse", "phonetic"],
+      ["lb", "Luxembourgeois", "german"]
+    ]],
+    ["Afrique", [
+      ["wo", "Wolof", "phonetic"],
+      ["ff", "Pulaar", "phonetic"],
+      ["srr", "S\xE9r\xE8re", "phonetic"],
+      ["mnk", "Mandingue", "phonetic"],
+      ["bm", "Bambara", "phonetic"],
+      ["dyu", "Dioula", "phonetic"],
+      ["snk", "Sonink\xE9", "phonetic"],
+      ["mos", "Moor\xE9", "phonetic"],
+      ["ee", "\xC9w\xE9", "phonetic"],
+      ["tw", "Twi", "phonetic"],
+      ["ak", "Akan", "phonetic"],
+      ["fon", "Fon", "phonetic"],
+      ["yo", "Yoruba", "phonetic"],
+      ["ig", "Igbo", "phonetic"],
+      ["ha", "Haoussa", "phonetic"],
+      ["kr", "Kanouri", "phonetic"],
+      ["ar", "Arabe", "phonetic"],
+      ["ber", "Tamazight", "phonetic"],
+      ["am", "Amharique", "phonetic"],
+      ["ti", "Tigrigna", "phonetic"],
+      ["so", "Somali", "phonetic"],
+      ["om", "Oromo", "phonetic"],
+      ["sw", "Swahili", "phonetic"],
+      ["rw", "Kinyarwanda", "phonetic"],
+      ["rn", "Kirundi", "phonetic"],
+      ["lg", "Luganda", "phonetic"],
+      ["ln", "Lingala", "phonetic"],
+      ["kg", "Kikongo", "phonetic"],
+      ["lua", "Tshiluba", "phonetic"],
+      ["zu", "Zoulou", "phonetic"],
+      ["xh", "Xhosa", "phonetic"],
+      ["af", "Afrikaans", "dutch"],
+      ["st", "Sotho", "phonetic"],
+      ["tn", "Tswana", "phonetic"],
+      ["ss", "Swati", "phonetic"],
+      ["ve", "Venda", "phonetic"],
+      ["ts", "Tsonga", "phonetic"],
+      ["mg", "Malgache", "phonetic"],
+      ["ny", "Chichewa", "phonetic"],
+      ["sn", "Shona", "phonetic"]
+    ]],
+    ["Am\xE9riques", [
+      ["ht", "Cr\xE9ole ha\xEFtien", "french"],
+      ["qu", "Quechua", "phonetic"],
+      ["gn", "Guarani", "phonetic"],
+      ["ay", "Aymara", "phonetic"],
+      ["nv", "Navajo", "phonetic"]
+    ]],
+    ["Asie", [
+      ["zh", "Chinois", "phonetic"],
+      ["ja", "Japonais", "phonetic"],
+      ["ko", "Cor\xE9en", "phonetic"],
+      ["hi", "Hindi", "phonetic"],
+      ["sa", "Sanskrit", "phonetic"],
+      ["mr", "Marathi", "phonetic"],
+      ["ne", "N\xE9palais", "phonetic"],
+      ["bn", "Bengali", "phonetic"],
+      ["pa", "Pendjabi", "phonetic"],
+      ["gu", "Gujarati", "phonetic"],
+      ["ta", "Tamoul", "phonetic"],
+      ["te", "T\xE9lougou", "phonetic"],
+      ["kn", "Kannada", "phonetic"],
+      ["ml", "Malayalam", "phonetic"],
+      ["si", "Cingalais", "phonetic"],
+      ["ur", "Ourdou", "phonetic"],
+      ["fa", "Persan", "phonetic"],
+      ["ps", "Pachto", "phonetic"],
+      ["tr", "Turc", "phonetic"],
+      ["az", "Az\xE9ri", "phonetic"],
+      ["kk", "Kazakh", "phonetic"],
+      ["uz", "Ouzbek", "phonetic"],
+      ["ky", "Kirghiz", "phonetic"],
+      ["tg", "Tadjik", "phonetic"],
+      ["mn", "Mongol", "phonetic"],
+      ["vi", "Vietnamien", "phonetic"],
+      ["th", "Tha\xEF", "phonetic"],
+      ["lo", "Lao", "phonetic"],
+      ["km", "Khmer", "phonetic"],
+      ["my", "Birman", "phonetic"],
+      ["id", "Indon\xE9sien", "phonetic"],
+      ["ms", "Malais", "phonetic"],
+      ["tl", "Tagalog", "phonetic"],
+      ["ceb", "Cebuano", "phonetic"],
+      ["jv", "Javanais", "phonetic"],
+      ["su", "Soundanais", "phonetic"],
+      ["bo", "Tib\xE9tain", "phonetic"],
+      ["hy", "Arm\xE9nien", "phonetic"],
+      ["ka", "G\xE9orgien", "phonetic"]
+    ]],
+    ["Moyen-Orient", [
+      ["he", "H\xE9breu", "phonetic"],
+      ["yi", "Yiddish", "german"],
+      ["ku", "Kurde", "phonetic"],
+      ["arc", "Syriaque", "phonetic"]
+    ]],
+    ["Oc\xE9anie", [
+      ["mi", "Maori", "phonetic"],
+      ["sm", "Samoan", "phonetic"],
+      ["to", "Tongien", "phonetic"],
+      ["fj", "Fidjien", "phonetic"],
+      ["ty", "Tahitien", "phonetic"],
+      ["haw", "Hawa\xEFen", "phonetic"],
+      ["bi", "Bichelamar", "phonetic"],
+      ["tpi", "Tok pisin", "phonetic"]
+    ]]
+  ].flatMap(([group, rows]) => rows.map(([id, label, read]) => ({ id, label, group, read })));
+  var BY_ID = new Map(LANGUAGES.map((item) => [item.id, item]));
+  function languageOf(id) {
+    return BY_ID.get(id) || BY_ID.get("fr");
+  }
+  function readingOf(id) {
+    return languageOf(id).read;
+  }
+
   // src/pronounce.js
   var VOWEL = {
     a: "a",
@@ -15923,6 +16083,7 @@
     if (code >= 1536 && code <= 1791 || code >= 1872 && code <= 1919) return "arabic";
     if (code >= 1424 && code <= 1535) return "hebrew";
     if (code >= 19968 && code <= 40959) return "han";
+    if (code >= 2304 && code <= 2431) return "devanagari";
     return "latin";
   }
   var NASAL = [
@@ -15947,11 +16108,22 @@
     const after = slice[letters.length] || "";
     return !VOWEL[after] && after !== "n" && after !== "m";
   }
-  function takeLatin(text, index, phones) {
+  function takeFrench(text, index, phones) {
     const slice = text.slice(index, index + 4).toLowerCase();
-    if (slice.startsWith("c") && "ei".includes(slice[1] || "") || slice[0] === "g" && "ei".includes(slice[1] || "")) {
-      const soft = slice[0] === "c" ? "ch" : "j";
-      phones.push(phone("affricate", soft));
+    if (slice.startsWith("eau")) {
+      phones.push(phone("vowel", "", "o"));
+      return 3;
+    }
+    if (slice[0] === "c" && "eiy".includes(slice[1] || "")) {
+      if (slice[1] === "i" && "aou".includes(slice[2] || "")) {
+        phones.push(phone("affricate", "ch"));
+        return 2;
+      }
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice[0] === "g" && "eiy".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "j"));
       if (slice[1] === "i" && VOWEL[slice[2]]) return 2;
       return 1;
     }
@@ -15993,6 +16165,518 @@
       return 1;
     }
     return 1;
+  }
+  function pureVowel(char) {
+    const mark = {
+      a: "a",
+      \u00E0: "a",
+      \u00E1: "a",
+      \u00E2: "a",
+      \u00E4: "e",
+      \u00E3: "an",
+      \u00E5: "o",
+      e: "e",
+      \u00E8: "e",
+      \u00E9: "e",
+      \u00EA: "e",
+      \u00EB: "e",
+      i: "i",
+      \u00EC: "i",
+      \u00ED: "i",
+      \u00EE: "i",
+      \u00EF: "i",
+      o: "o",
+      \u00F2: "o",
+      \u00F3: "o",
+      \u00F4: "o",
+      \u00F6: "eu",
+      \u00F5: "on",
+      u: "u",
+      \u00F9: "u",
+      \u00FA: "u",
+      \u00FB: "u",
+      \u00FC: "y",
+      y: "i"
+    }[char];
+    return mark || "";
+  }
+  function pushPure(phones, mark) {
+    if (mark === "an" || mark === "on") phones.push(phone("vowel", "", mark));
+    else phones.push(phone("vowel", "", mark));
+  }
+  function takePhonetic(text, index, phones) {
+    const char = text.slice(index, index + 1).toLowerCase();
+    if (char === "r") {
+      phones.push(phone("liquid", "r"));
+      return 1;
+    }
+    if (char === "\xF1") {
+      phones.push(phone("nasal", "ny"));
+      return 1;
+    }
+    const vowel = pureVowel(char);
+    if (vowel) {
+      pushPure(phones, vowel);
+      return 1;
+    }
+    if (CONS[char]) {
+      phones.push(phone(CONS[char][0], CONS[char][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeItalian(text, index, phones, latin) {
+    const slice = text.slice(index, index + 4).toLowerCase();
+    if (latin && (slice.startsWith("ae") || slice.startsWith("oe"))) {
+      phones.push(phone("vowel", "", "e"));
+      return 2;
+    }
+    if (latin && slice.startsWith("ph")) {
+      phones.push(phone("fricative", "f"));
+      return 2;
+    }
+    if (latin && slice.startsWith("th")) {
+      phones.push(phone("plosive", "t"));
+      return 2;
+    }
+    if (slice.startsWith("sc") && "ei".includes(slice[2] || "")) {
+      phones.push(phone("fricative", "sh"));
+      return 2;
+    }
+    if ((slice.startsWith("ch") || slice.startsWith("gh")) && "ei".includes(slice[2] || "")) {
+      phones.push(phone("plosive", slice[0] === "c" ? "k" : "g"));
+      return 2;
+    }
+    if (slice.startsWith("gn")) {
+      phones.push(phone("nasal", "ny"));
+      return 2;
+    }
+    if (slice.startsWith("gli")) {
+      phones.push(phone("liquid", "l"));
+      phones.push(phone("glide", "j"));
+      return 2;
+    }
+    if (latin && slice.startsWith("ti") && "aeiou".includes(slice[2] || "")) {
+      const before = text.slice(Math.max(0, index - 1), index).toLowerCase();
+      if (!"stx".includes(before)) {
+        phones.push(phone("affricate", "ts"));
+        phones.push(phone("vowel", "", "i"));
+        return 2;
+      }
+    }
+    if (slice[0] === "c" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "ch"));
+      return 1;
+    }
+    if (slice[0] === "g" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "j"));
+      return 1;
+    }
+    if (slice.startsWith("qu")) {
+      phones.push(phone("plosive", "k"));
+      return 1;
+    }
+    if (slice[0] === "h") return 1;
+    if (slice[0] === "r") {
+      phones.push(phone("liquid", "r"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel === "an" || vowel === "on" ? "a" : vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeSpanish(text, index, phones) {
+    const slice = text.slice(index, index + 3).toLowerCase();
+    if (slice.startsWith("ch")) {
+      phones.push(phone("affricate", "ch"));
+      return 2;
+    }
+    if (slice.startsWith("ll")) {
+      phones.push(phone("glide", "j"));
+      return 2;
+    }
+    if (slice[0] === "\xF1") {
+      phones.push(phone("nasal", "ny"));
+      return 1;
+    }
+    if (slice[0] === "h") return 1;
+    if (slice[0] === "j" || slice[0] === "g" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("fricative", "h"));
+      return 1;
+    }
+    if (slice[0] === "c" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice[0] === "z") {
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice.startsWith("qu")) {
+      phones.push(phone("plosive", "k"));
+      return 2;
+    }
+    if (slice[0] === "r") {
+      phones.push(phone("liquid", "r"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel === "an" || vowel === "on" ? "a" : vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takePortuguese(text, index, phones) {
+    const slice = text.slice(index, index + 3).toLowerCase();
+    if (slice.startsWith("\xE3o") || slice.startsWith("\xF5e")) {
+      phones.push(phone("vowel", "", "on"));
+      return 2;
+    }
+    if (slice.startsWith("nh")) {
+      phones.push(phone("nasal", "ny"));
+      return 2;
+    }
+    if (slice.startsWith("lh")) {
+      phones.push(phone("liquid", "l"));
+      phones.push(phone("glide", "j"));
+      return 2;
+    }
+    if (slice[0] === "h") return 1;
+    if (slice[0] === "c" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice[0] === "g" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "j"));
+      return 1;
+    }
+    if (slice[0] === "r") {
+      const start = index === 0 || !/\p{L}/u.test(text[index - 1] || "");
+      phones.push(phone(start ? "uvular" : "liquid", "r"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeGerman(text, index, phones, dutch) {
+    const slice = text.slice(index, index + 4).toLowerCase();
+    const previous = phones[phones.length - 1];
+    if (slice.startsWith("sch")) {
+      phones.push(phone("fricative", "sh"));
+      return 3;
+    }
+    if (dutch && slice.startsWith("ij")) {
+      phones.push(phone("vowel", "", "e"));
+      phones.push(phone("vowel", "", "i"));
+      return 2;
+    }
+    if (slice.startsWith("ch")) {
+      const front = previous?.vowel === "i" || previous?.vowel === "e" || previous?.vowel === "y";
+      phones.push(phone("fricative", front ? "sh" : "h"));
+      return 2;
+    }
+    if (slice.startsWith("ei") || slice.startsWith("ai")) {
+      phones.push(phone("vowel", "", "a"));
+      phones.push(phone("vowel", "", "i"));
+      return 2;
+    }
+    if (slice.startsWith("ie")) {
+      phones.push(phone("vowel", "", "i"));
+      return 2;
+    }
+    if (slice.startsWith("eu") || slice.startsWith("\xE4u")) {
+      phones.push(phone("vowel", "", "o"));
+      phones.push(phone("vowel", "", "i"));
+      return 2;
+    }
+    if (slice.startsWith("tz")) {
+      phones.push(phone("affricate", "ts"));
+      return 2;
+    }
+    if (slice[0] === "z") {
+      phones.push(phone("affricate", "ts"));
+      return 1;
+    }
+    if (slice[0] === "w" || dutch && slice[0] === "v") {
+      phones.push(phone("fricative", "v"));
+      return 1;
+    }
+    if (!dutch && slice[0] === "v") {
+      phones.push(phone("fricative", "f"));
+      return 1;
+    }
+    if (slice[0] === "s" && (!previous || previous.kind !== "vowel") && pureVowel(slice[1])) {
+      phones.push(phone("fricative", "z"));
+      return 1;
+    }
+    if (slice[0] === "j") {
+      phones.push(phone("glide", "j"));
+      return 1;
+    }
+    if (slice[0] === "r") {
+      phones.push(phone("uvular", "r"));
+      return 1;
+    }
+    if (slice[0] === "h" && previous?.kind === "vowel") return 1;
+    if (slice[0] === "\xE4") {
+      phones.push(phone("vowel", "", "e"));
+      return 1;
+    }
+    if (slice[0] === "\xF6") {
+      phones.push(phone("vowel", "", "eu"));
+      return 1;
+    }
+    if (slice[0] === "\xFC") {
+      phones.push(phone("vowel", "", "y"));
+      return 1;
+    }
+    if (slice[0] === "\xDF") {
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel === "an" || vowel === "on" ? "a" : vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeEnglish(text, index, phones) {
+    const slice = text.slice(index, index + 3).toLowerCase();
+    if (slice.startsWith("th")) {
+      phones.push(phone("fricative", "th"));
+      return 2;
+    }
+    if (slice.startsWith("sh")) {
+      phones.push(phone("fricative", "sh"));
+      return 2;
+    }
+    if (slice.startsWith("ch")) {
+      phones.push(phone("affricate", "ch"));
+      return 2;
+    }
+    if (slice.startsWith("ph")) {
+      phones.push(phone("fricative", "f"));
+      return 2;
+    }
+    if (slice.startsWith("ng")) {
+      phones.push(phone("nasal", "ng"));
+      return 2;
+    }
+    if (slice.startsWith("ee") || slice.startsWith("ea")) {
+      phones.push(phone("vowel", "", "i"));
+      return 2;
+    }
+    if (slice.startsWith("oo")) {
+      phones.push(phone("vowel", "", "ou"));
+      return 2;
+    }
+    if (slice.startsWith("ai") || slice.startsWith("ay")) {
+      phones.push(phone("vowel", "", "e"));
+      return 2;
+    }
+    if (slice.startsWith("ou") || slice.startsWith("ow")) {
+      phones.push(phone("vowel", "", "a"));
+      phones.push(phone("vowel", "", "ou"));
+      return 2;
+    }
+    if (slice[0] === "e" && !/\p{L}/u.test(slice[1] || "") && phones.some((item) => item.kind === "vowel")) return 1;
+    if (slice[0] === "c" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("fricative", "s"));
+      return 1;
+    }
+    if (slice[0] === "g" && "ei".includes(slice[1] || "")) {
+      phones.push(phone("affricate", "j"));
+      return 1;
+    }
+    if (slice[0] === "r") {
+      phones.push(phone("liquid", "r"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel === "an" || vowel === "on" ? "a" : vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeSlavic(text, index, phones) {
+    const slice = text.slice(index, index + 3).toLowerCase();
+    if (slice.startsWith("cz") || slice.startsWith("ch")) {
+      phones.push(phone("affricate", "ch"));
+      return 2;
+    }
+    if (slice.startsWith("sz") || slice[0] === "\u0161") {
+      phones.push(phone("fricative", "sh"));
+      return slice[0] === "\u0161" ? 1 : 2;
+    }
+    if (slice.startsWith("rz") || slice[0] === "\u017E") {
+      phones.push(phone("fricative", "zh"));
+      return slice[0] === "\u017E" ? 1 : 2;
+    }
+    if (slice[0] === "c" || slice[0] === "\u0107" || slice[0] === "\u010D") {
+      phones.push(phone("affricate", "ts"));
+      return 1;
+    }
+    if (slice[0] === "w" || slice[0] === "\u0142") {
+      phones.push(phone("glide", "w"));
+      return 1;
+    }
+    if (slice[0] === "j") {
+      phones.push(phone("glide", "j"));
+      return 1;
+    }
+    if (slice[0] === "\u0105") {
+      phones.push(phone("vowel", "", "on"));
+      return 1;
+    }
+    if (slice[0] === "\u0119") {
+      phones.push(phone("vowel", "", "en"));
+      return 1;
+    }
+    if (slice[0] === "r") {
+      phones.push(phone("liquid", "r"));
+      return 1;
+    }
+    const vowel = pureVowel(slice[0]);
+    if (vowel) {
+      pushPure(phones, vowel === "an" || vowel === "on" ? "a" : vowel);
+      return 1;
+    }
+    if (CONS[slice[0]]) {
+      phones.push(phone(CONS[slice[0]][0], CONS[slice[0]][1]));
+      return 1;
+    }
+    return 1;
+  }
+  function takeLatin(text, index, phones, style) {
+    if (style === "italian" || style === "latin") return takeItalian(text, index, phones, style === "latin");
+    if (style === "spanish") return takeSpanish(text, index, phones);
+    if (style === "portuguese") return takePortuguese(text, index, phones);
+    if (style === "german" || style === "dutch") return takeGerman(text, index, phones, style === "dutch");
+    if (style === "english") return takeEnglish(text, index, phones);
+    if (style === "slavic") return takeSlavic(text, index, phones);
+    if (style === "phonetic") return takePhonetic(text, index, phones);
+    return takeFrench(text, index, phones);
+  }
+  var DEVA_C = {
+    \u0915: "k",
+    \u0916: "k",
+    \u0917: "g",
+    \u0918: "g",
+    \u0919: "ng",
+    \u091A: "ch",
+    \u091B: "ch",
+    \u091C: "j",
+    \u091D: "j",
+    \u091E: "ny",
+    \u091F: "t",
+    \u0920: "t",
+    \u0921: "d",
+    \u0922: "d",
+    \u0923: "n",
+    \u0924: "t",
+    \u0925: "t",
+    \u0926: "d",
+    \u0927: "d",
+    \u0928: "n",
+    \u092A: "p",
+    \u092B: "p",
+    \u092C: "b",
+    \u092D: "b",
+    \u092E: "m",
+    \u092F: "y",
+    \u0930: "r",
+    \u0932: "l",
+    \u0935: "v",
+    \u0936: "sh",
+    \u0937: "sh",
+    \u0938: "s",
+    \u0939: "h"
+  };
+  var DEVA_V = {
+    \u0905: "a",
+    \u0906: "a",
+    \u0907: "i",
+    \u0908: "i",
+    \u0909: "u",
+    \u090A: "u",
+    \u090F: "e",
+    \u0910: "e",
+    \u0913: "o",
+    \u0914: "o",
+    "\u093E": "a",
+    "\u093F": "i",
+    "\u0940": "i",
+    "\u0941": "u",
+    "\u0942": "u",
+    "\u0947": "e",
+    "\u0948": "e",
+    "\u094B": "o",
+    "\u094C": "o"
+  };
+  function takeDevanagari(text, index, phones) {
+    const char = text[index];
+    if (DEVA_V[char] && !"\u093E\u093F\u0940\u0941\u0942\u0947\u0948\u094B\u094C".includes(char)) {
+      phones.push(phone("vowel", "", DEVA_V[char]));
+      return 1;
+    }
+    if (char === "\u0902" || char === "\u0901") {
+      phones.push(phone("nasal", "n"));
+      return 1;
+    }
+    if (!DEVA_C[char]) return 1;
+    const sound = DEVA_C[char];
+    if (sound === "ng" || sound === "ny") phones.push(phone("nasal", sound));
+    else if (sound === "sh") phones.push(phone("fricative", "sh"));
+    else if (sound === "ch" || sound === "j") phones.push(phone("affricate", sound));
+    else if (sound === "y") phones.push(phone("glide", "j"));
+    else if (sound === "r" || sound === "l") phones.push(phone("liquid", sound));
+    else if (sound === "h") phones.push(phone("fricative", "h"));
+    else if (sound === "v") phones.push(phone("fricative", "v"));
+    else phones.push(phone("plosive", sound));
+    const next = text[index + 1] || "";
+    if (next === "\u094D") return 2;
+    if (DEVA_V[next]) {
+      phones.push(phone("vowel", "", DEVA_V[next]));
+      return 2;
+    }
+    phones.push(phone("vowel", "", "a"));
+    return 1;
+  }
+  function trimFrench(phones) {
+    const silent = /* @__PURE__ */ new Set(["s", "t", "d", "x", "z", "p"]);
+    while (phones.length > 1 && phones.some((item) => item.kind === "vowel") && silent.has(phones[phones.length - 1].id)) {
+      phones.pop();
+    }
   }
   function kanaReading(char, next) {
     const base = char >= "\u30A1" && char <= "\u30F3" ? String.fromCodePoint(char.codePointAt(0) - 96) : char;
@@ -16087,8 +16771,9 @@
     }
     return mark ? 2 : 1;
   }
-  function pronounce(text) {
+  function pronounce(text, language = "fr") {
     const raw = String(text || "").normalize("NFC");
+    const style = readingOf(language);
     const phones = [];
     let index = 0;
     while (index < raw.length) {
@@ -16141,21 +16826,31 @@
         index += step;
         continue;
       }
-      if (/\p{L}/u.test(char)) index += takeLatin(raw, index, phones);
+      if (script === "devanagari") {
+        index += takeDevanagari(raw, index, phones);
+        continue;
+      }
+      if (/\p{L}/u.test(char)) index += takeLatin(raw, index, phones, style);
       else index += step;
     }
+    if (style === "french") trimFrench(phones);
     if (!phones.some((item) => item.kind === "vowel")) phones.push(phone("vowel", "", "a"));
     return phones;
   }
 
   // src/voice.js
   var SINGERS = {
-    melody: { label: "M\xE9lodie", shift: [1.02, 1.04, 1.02], rate: 5.1, cents: 26, portamento: 0.08, spread: 0, low: 57, high: 81 },
-    solo: { label: "Solo", shift: [1.06, 1.1, 1.04], rate: 5.4, cents: 34, portamento: 0.11, spread: 6, low: 60, high: 84 },
-    soprano: { label: "Soprano", shift: [1.12, 1.16, 1.08], rate: 5.3, cents: 22, portamento: 0.07, spread: -7, low: 64, high: 81 },
-    alto: { label: "Alto", shift: [0.96, 0.98, 0.96], rate: 5, cents: 18, portamento: 0.07, spread: 5, low: 53, high: 74 },
-    tenor: { label: "T\xE9nor", shift: [0.82, 0.86, 0.84], rate: 4.8, cents: 20, portamento: 0.08, spread: -5, low: 48, high: 69 },
-    bass: { label: "Basse", shift: [0.7, 0.76, 0.74], rate: 4.4, cents: 16, portamento: 0.09, spread: 4, low: 40, high: 60 }
+    melody: { label: "M\xE9lodie", shift: [1.03, 1.06, 1.08, 1.05], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.1, chestHz: 680, warmth: 0.6, presence: 0.85, sine: 0.32, body: 0.22, shine: 0.52, breath: 2e-3, warmHz: 980, rolloff: 4500, low: 55, high: 79 },
+    solo: { label: "Soliste", shift: [1.04, 1.08, 1.1, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.4, chest: 0.06, chestHz: 740, warmth: 0.35, presence: 1, sine: 0.3, body: 0.18, shine: 0.56, breath: 2e-3, warmHz: 1080, rolloff: 4700, low: 52, high: 79 },
+    // Timbre et tessiture mesurés sur le soprano de « Soleil de notre matin » :
+    // voix centrée sur do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1260 et 2940 Hz.
+    // Le soprano et l'alto chantent cette voix.
+    soprano: { label: "Soprano", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
+    alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
+    // Timbre mesuré sur la voix principale, formants vers 620, 1210 et 2810 Hz.
+    // Le ténor chante du do3 au mi5. La basse garde ce timbre, dans l'octave écrite : du mi2 au sol4.
+    tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 48, high: 76 },
+    bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 40, high: 67 }
   };
 
   // src/theory.js
@@ -16278,6 +16973,20 @@
     if (score?.playbackInstrument) return score.playbackInstrument;
     return written;
   }
+  var ORCHESTRA_PARTS = ["flute", "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "tuba", "timpani", "violin", "viola", "cello", "contrabass"];
+  var ACCOMPANIMENT_PARTS = ["piano", "organ", "harp", "guitar"];
+  var STAFF_GROUPS = [
+    { id: "choir", label: "Quatre voix", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true },
+    { id: "women", label: "Femmes : soprano et alto", parts: ["soprano", "alto"], choir: true },
+    { id: "men", label: "Hommes : t\xE9nor et basse", parts: ["tenor", "bass-voice"], choir: true },
+    { id: "choir-next", label: "Autre ch\u0153ur", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true, always: true },
+    { id: "strings", label: "Cordes", parts: ["violin", "viola", "cello", "contrabass"] },
+    { id: "winds", label: "Vents", parts: ["flute", "oboe", "clarinet", "bassoon"] },
+    { id: "brass", label: "Cuivres", parts: ["horn", "trumpet", "trombone", "tuba"] },
+    { id: "accompaniment", label: "Accompagnement", parts: ACCOMPANIMENT_PARTS },
+    { id: "instruments", label: "Tous les instruments", parts: [...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS] },
+    { id: "all", label: "Ch\u0153ur et instruments", parts: ["solo", "soprano", "alto", "tenor", "bass-voice", ...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS], ensemble: true }
+  ];
   var STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   var ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
   function measureUnits(timeSignature) {
@@ -16377,6 +17086,52 @@
       events
     };
   }
+  var VOICE_FACE = {
+    solo: { name: "Soliste", short: "Sol" },
+    soprano: { name: "Soprano", short: "Sop" },
+    alto: { name: "Alto", short: "Alt" },
+    tenor: { name: "Tenor", short: "Ten" },
+    "bass-voice": { name: "Basse", short: "Bas" }
+  };
+  var NUMBERED_VOICES = [
+    { name: "Soliste", short: "Sol", part: "solo", instrument: "solo", group: "solo" },
+    { name: "Soprano", short: "Sop", part: "soprano", instrument: "soprano", group: "choir" },
+    { name: "Alto", short: "Alt", part: "alto", instrument: "alto", group: "choir" },
+    { name: "Tenor", short: "Ten", part: "tenor", instrument: "tenor", group: "choir" },
+    { name: "Basse", short: "Bas", part: "bass-voice", instrument: "bass", group: "choir" }
+  ];
+  function nameVoices(score) {
+    if (!score?.staves) return score;
+    for (const stave of score.staves) {
+      const face = VOICE_FACE[stave.part];
+      if (face) {
+        if ((stave.choir || 1) > 1) continue;
+        stave.name = face.name;
+        stave.short = face.short;
+        continue;
+      }
+      const numbered = String(stave.name || "").match(/lutrin\s*(\d+)\s*$/i);
+      if (numbered) {
+        const index = Number(numbered[1]);
+        const voice = NUMBERED_VOICES[index - 1];
+        if (voice) {
+          Object.assign(stave, voice);
+        } else if (/^lutr$/i.test(stave.short || "")) {
+          stave.name = `Port\xE9e ${index}`;
+          stave.short = `P${index}`;
+        }
+        continue;
+      }
+      const bare = /^lutrin$/i.test(String(stave.name || "").trim()) || /^lutr$/i.test(String(stave.short || "").trim()) && !String(stave.name || "").trim();
+      if (bare) {
+        stave.name = "M\xE9lodie";
+        stave.short = "";
+        stave.part = stave.part || "melody";
+        if (!stave.instrument || stave.instrument === "piano") stave.instrument = "melody";
+      }
+    }
+    return score;
+  }
   function createScore() {
     const staveId = uid("s");
     const score = {
@@ -16388,6 +17143,7 @@
       timeSignature: "4/4",
       keySignature: "C",
       instrument: "piano",
+      language: "fr",
       metronome: false,
       loop: false,
       staves: [{ id: staveId, clef: "treble", name: "M\xE9lodie", instrument: "melody", part: "melody" }],
@@ -16412,6 +17168,8 @@
     }
     return complete;
   }
+  var CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+  var CHOIR_VOICE = new Set(CHOIR);
   function expandRepeats(measures) {
     const visits = [];
     const repeatsTaken = /* @__PURE__ */ new Set();
@@ -16551,7 +17309,7 @@
   <identification><creator type="composer">${escapeXml(score.composer || "")}</creator><creator type="arranger">${escapeXml(score.arranger || "")}</creator></identification>
   <defaults><scaling><millimeters>7.0556</millimeters><tenths>40</tenths></scaling><page-layout><page-height>1190.55</page-height><page-width>1683.78</page-width><page-margins type="both"><left-margin>70</left-margin><right-margin>70</right-margin><top-margin>80</top-margin><bottom-margin>70</bottom-margin></page-margins></page-layout></defaults>
   ${credits}
-  <part-list><score-part id="P1"><part-name>Lutrin</part-name></score-part></part-list>
+  <part-list><score-part id="P1"><part-name>${escapeXml(score.staves.length === 1 ? score.staves[0].name || "M\xE9lodie" : "Lutrin")}</part-name></score-part></part-list>
   <part id="P1">${measures}</part>
 </score-partwise>`;
   }
@@ -16739,10 +17497,10 @@
     if (parts === "line") return [{ clef: "treble", name: "M\xE9lodie", instrument: "piano", rank: 1 }];
     if (parts === "choir") {
       return [
-        { clef: "treble", name: "Soprano", instrument: "soprano", part: "soprano", rank: 1 },
-        { clef: "treble", name: "Alto", instrument: "alto", part: "alto", rank: 2 },
-        { clef: "treble", name: "T\xE9nor", instrument: "tenor", part: "tenor", rank: 3 },
-        { clef: "bass", name: "Basse", instrument: "bass", part: "bass", rank: 4 }
+        { clef: "treble", name: "Soprano", short: "Sop", instrument: "soprano", part: "soprano", group: "choir", rank: 1 },
+        { clef: "treble", name: "Alto", short: "Alt", instrument: "alto", part: "alto", group: "choir", rank: 2 },
+        { clef: "bass", name: "T\xE9nor", short: "Ten", instrument: "tenor", part: "tenor", group: "choir", rank: 3 },
+        { clef: "bass", name: "Basse", short: "Bas", instrument: "bass", part: "bass-voice", group: "choir", rank: 4 }
       ];
     }
     if (parts === "chip") {
@@ -17406,7 +18164,7 @@
         staves.push({
           id,
           name: staffCount > 1 ? `${entry.name} ${staff}` : entry.name,
-          short: entry.name.slice(0, 4),
+          short: staffShort(staffCount > 1 ? `${entry.name} ${staff}` : entry.name),
           clef,
           instrument: staff === 1 ? identity.instrument : identity.instrument === "piano" ? "piano" : identity.instrument,
           part: staff === 1 ? identity.part : void 0,
@@ -17508,6 +18266,17 @@
     if (!Number.isFinite(tempo)) return 96;
     return Math.max(36, Math.min(240, tempo));
   }
+  function staffShort(name) {
+    const folded = String(name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (/lutrin\s*1\b|soliste|^solo$/.test(folded)) return "Sol";
+    if (/sopran/.test(folded)) return "Sop";
+    if (/lutrin\s*3\b|(^| )alto$/.test(folded) && !/violon/.test(folded)) return "Alt";
+    if (/lutrin\s*4\b|tenor/.test(folded)) return "Ten";
+    if (/lutrin\s*5\b|^bass$|^basse$/.test(folded)) return "Bas";
+    if (/lutrin\s*2\b/.test(folded)) return "Sop";
+    if (/melod|^lutrin$/.test(folded)) return "";
+    return String(name || "").slice(0, 4);
+  }
   function finishScore({ title, composer, arranger, tempo, timeSignature, keySignature, staves, columns }) {
     const score = createScore();
     score.title = title || "Partition import\xE9e";
@@ -17555,7 +18324,7 @@
       }
     });
     score.showLyrics = sung;
-    return score;
+    return nameVoices(score);
   }
   function unitsGuess(item) {
     const base = { w: 384, h: 192, q: 96, 8: 48, 16: 24, 32: 12, 64: 6, 128: 3 }[item.duration] || 96;
@@ -17907,9 +18676,14 @@
       }
       return score;
     }
-    const text = new TextDecoder().decode(data);
+    const text = decodeText(data);
     if (text.includes("<score-partwise") || text.includes("<score-timewise")) return importMusicXml(text);
     throw new Error("type");
+  }
+  function decodeText(data) {
+    if (data.length >= 2 && data[0] === 255 && data[1] === 254) return new TextDecoder("utf-16le").decode(data);
+    if (data.length >= 2 && data[0] === 254 && data[1] === 255) return new TextDecoder("utf-16be").decode(data);
+    return new TextDecoder("utf-8").decode(data);
   }
 
   // src/tools/audio.js

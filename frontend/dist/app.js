@@ -16933,11 +16933,10 @@
     // Le soprano et l'alto chantent cette voix.
     soprano: { label: "Soprano", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
     alto: { label: "Alto", shift: [0.88, 1.05, 1.13, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.1, chestHz: 620, warmth: 0.4, presence: 1, sine: 0.48, body: 0.24, shine: 0.36, breath: 18e-4, warmHz: 900, rolloff: 5100, low: 63, high: 78 },
-    // Timbre et tessiture mesurés sur la voix principale : centrée sur mi bémol 4,
-    // du sol3 au mi5, formants vers 620, 1210 et 2810 Hz.
-    // Le ténor et la basse chantent cette voix. Le soliste homme reprend le ténor.
-    tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 55, high: 76 },
-    bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 55, high: 76 }
+    // Timbre mesuré sur la voix principale, formants vers 620, 1210 et 2810 Hz.
+    // Le ténor chante du do3 au mi5. La basse garde ce timbre, dans l'octave écrite : du mi2 au sol4.
+    tenor: { label: "Tenor", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 48, high: 76 },
+    bass: { label: "Basse", shift: [0.78, 1.01, 1.08, 1.2], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.16, chestHz: 500, warmth: 0.7, presence: 0.55, sine: 0.52, body: 0.28, shine: 0.28, breath: 2e-3, warmHz: 720, rolloff: 4200, low: 40, high: 67 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -16991,8 +16990,7 @@
     return null;
   }
   function singerIdFor(stave = {}, voice = 1) {
-    const marked = markedSinger(stave);
-    if (marked) return marked;
+    if (stave.clef === "percussion" || stave.instrument === "percussion") return null;
     if (stave.part === "women") return voice === 2 ? "alto" : "soprano";
     if (stave.part === "men") return voice === 2 ? "bass" : "tenor";
     const byPart = {
@@ -17000,13 +16998,15 @@
       alto: "alto",
       tenor: "tenor",
       "bass-voice": "bass",
+      bass: "bass",
       solo: "solo",
       melody: "melody"
     };
     if (byPart[stave.part]) return byPart[stave.part];
     if (SINGERS[stave.instrument]) return stave.instrument;
-    if (stave.instrument === "voice") return "melody";
-    return null;
+    if (stave.instrument === "voice") return markedSinger(stave) || "melody";
+    if (stave.instrument) return null;
+    return markedSinger(stave);
   }
   function placePitch(freq, singerId) {
     const singer = SINGERS[singerId] || SINGERS.melody;
@@ -21527,23 +21527,38 @@ ${xml}
       if (!this.sink || this.sink.context !== this.context) {
         this.sink = this.context.createGain();
         this.sink.gain.value = 1;
+        this.direct = false;
       }
       try {
         this.sink.disconnect();
       } catch {
       }
+      this.direct = false;
       const stream = this.context.createMediaStreamDestination();
       this.sink.connect(stream);
       this.liveStream = stream.stream;
       const output = this.ensureOutput();
       output.onended = null;
+      output.pause();
       output.srcObject = null;
-      output.src = "";
+      output.removeAttribute("src");
       output.srcObject = this.liveStream;
       output.volume = this.level();
       const pending = output.play();
-      if (pending && typeof pending.catch === "function") pending.catch(() => {
-      });
+      const direct = () => this.hearDirect();
+      if (pending && typeof pending.then === "function") {
+        pending.then(() => {
+          if (output.paused || output.error) direct();
+        }).catch(direct);
+      } else if (output.paused) direct();
+    }
+    hearDirect() {
+      if (this.direct || !this.sink || !this.context) return;
+      try {
+        this.sink.connect(this.context.destination);
+        this.direct = true;
+      } catch {
+      }
     }
     warm(score2) {
       const stamp = stampOf(score2);
@@ -21646,6 +21661,14 @@ ${xml}
       this.score = score2;
       this.fromSeconds = fromSeconds;
       this.prepare();
+      if (this.context?.state === "suspended") {
+        try {
+          await this.context.resume();
+        } catch {
+          this.blocked = true;
+        }
+      }
+      if (this.context?.state === "suspended") this.hearDirect();
       if (!this.context || !this.output) return;
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
@@ -21857,7 +21880,7 @@ ${xml}
         await output.play();
       } catch {
         try {
-          output.src = "";
+          output.removeAttribute("src");
           if (stream) output.srcObject = stream;
           const again = output.play();
           if (again && typeof again.catch === "function") again.catch(() => {

@@ -173,10 +173,10 @@ function stavesFor(parts) {
   if (parts === "line") return [{ clef: "treble", name: "Mélodie", instrument: "piano", rank: 1 }];
   if (parts === "choir") {
     return [
-      { clef: "treble", name: "Soprano", instrument: "soprano", part: "soprano", rank: 1 },
-      { clef: "treble", name: "Alto", instrument: "alto", part: "alto", rank: 2 },
-      { clef: "treble", name: "Ténor", instrument: "tenor", part: "tenor", rank: 3 },
-      { clef: "bass", name: "Basse", instrument: "bass", part: "bass", rank: 4 },
+      { clef: "treble", name: "Soprano", short: "Sop", instrument: "soprano", part: "soprano", group: "choir", rank: 1 },
+      { clef: "treble", name: "Alto", short: "Alt", instrument: "alto", part: "alto", group: "choir", rank: 2 },
+      { clef: "bass", name: "Ténor", short: "Ten", instrument: "tenor", part: "tenor", group: "choir", rank: 3 },
+      { clef: "bass", name: "Basse", short: "Bas", instrument: "bass", part: "bass-voice", group: "choir", rank: 4 },
     ];
   }
   if (parts === "chip") {
