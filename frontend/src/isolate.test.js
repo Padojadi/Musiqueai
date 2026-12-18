@@ -5,6 +5,7 @@ import { eventUnits, measureUnits } from "./theory.js";
 import {
   assignInstrumentStaves,
   assignVoiceStaves,
+  instrumentGain,
   instrumentGroups,
   instrumentTracks,
   isPianoReduction,
@@ -27,6 +28,27 @@ test("une partition sépare les instruments des voix", () => {
   assert.equal(groups.find((group) => group.name === "Piano").ids.length, 2);
   assert.ok(voiceIds(score).includes("melody"));
   assert.equal(voiceIds(score).includes("soprano"), false);
+});
+
+test("chaque instrument a son volume, et le piano n'en a qu'un", () => {
+  const score = createScore();
+  addPart(score, "violin");
+  addPart(score, "piano");
+  const groups = instrumentGroups(score);
+  const violin = groups.find((group) => group.name === "Violon");
+  const piano = groups.find((group) => group.name === "Piano");
+  const violinStave = score.staves.find((stave) => stave.part === "violin");
+  const pianoStaves = score.staves.filter((stave) => stave.part === "piano");
+  assert.equal(piano.ids.length, 2);
+  assert.equal(instrumentGain(score, violinStave), 1);
+  score.instrumentMix = { [violin.key]: 0.25, [piano.key]: 0 };
+  assert.equal(instrumentGain(score, violinStave), 0.25);
+  assert.equal(instrumentGain(score, pianoStaves[0]), 0);
+  assert.equal(instrumentGain(score, pianoStaves[1]), 0);
+  score.instrumentMix = { [piano.key]: 4 };
+  assert.equal(instrumentGain(score, pianoStaves[1]), 1);
+  score.instrumentMix = { [violin.key]: -2 };
+  assert.equal(instrumentGain(score, violinStave), 0);
 });
 
 test("un audio isole l'accompagnement et la voix", () => {

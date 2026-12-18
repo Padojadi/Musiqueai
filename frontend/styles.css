@@ -228,6 +228,8 @@ dialog li span { flex: 1 1 160px; }
 }
 .voice-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .voice-row span { width: 5.4rem; }
+.instrument-mix { width: min(400px, calc(100vw - 16px)); }
+.instrument-row span { width: 8.2rem; }
 .voice-row button {
   min-height: 32px;
   padding: 4px 10px;

@@ -263,13 +263,26 @@ export function assignVoiceStaves(score) {
   return fillLines(score, VOICE_LINES, { solo: true });
 }
 
+/** Une clé par instrument. Les deux portées du piano partagent la même. */
+export function instrumentKey(stave = {}) {
+  const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
+  return `${stave.part || ""}:${name}`;
+}
+
+/** Volume propre à l'instrument, de 0 à 1. Absent, il reste au niveau plein. */
+export function instrumentGain(score, stave = {}) {
+  const value = Number(score?.instrumentMix?.[instrumentKey(stave)]);
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
+}
+
 /** Instruments d'une partition. Un piano à deux portées reste un seul instrument. Les voix n'y entrent pas. */
 export function instrumentGroups(score) {
   const groups = [];
   for (const stave of score?.staves || []) {
     if (voiceCarrier(stave)) continue;
     const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
-    const key = `${stave.part || ""}:${name}`;
+    const key = instrumentKey(stave);
     let group = groups.find((item) => item.key === key);
     if (!group) {
       group = { key, name, ids: [] };

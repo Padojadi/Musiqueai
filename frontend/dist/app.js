@@ -20689,6 +20689,30 @@
     if (!score2?.staves?.length || !sourceStaves(score2).length) return [];
     return fillLines(score2, VOICE_LINES, { solo: true });
   }
+  function instrumentKey(stave = {}) {
+    const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
+    return `${stave.part || ""}:${name}`;
+  }
+  function instrumentGain(score2, stave = {}) {
+    const value = Number(score2?.instrumentMix?.[instrumentKey(stave)]);
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(1, Math.max(0, value));
+  }
+  function instrumentGroups(score2) {
+    const groups = [];
+    for (const stave of score2?.staves || []) {
+      if (voiceCarrier(stave)) continue;
+      const name = String(stave.name || stave.short || "Instrument").trim() || "Instrument";
+      const key = instrumentKey(stave);
+      let group = groups.find((item) => item.key === key);
+      if (!group) {
+        group = { key, name, ids: [] };
+        groups.push(group);
+      }
+      group.ids.push(stave.id);
+    }
+    return groups;
+  }
   function audible(track2) {
     const channel = track2?.channels?.[0];
     if (!channel?.length) return false;
@@ -21302,6 +21326,7 @@ ${xml}
       score2.voicesOnly ? 1 : 0,
       score2.soloGender || "f",
       Object.entries(score2.singerMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
+      Object.entries(score2.instrumentMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
       score2.keySignature || "",
       score2.instrument || "",
       score2.metronome ? 1 : 0
@@ -21768,6 +21793,7 @@ ${xml}
           const length = seconds * gate2.gate * fermata + join;
           const stave = this.score.staves.find((entry2) => entry2.id === item.staveId) || { id: item.staveId, clef: item.clef, instrument: item.instrument };
           const instrument = playedInstrument(this.score, stave);
+          const instrumentLevel = instrumentGain(this.score, stave);
           const singers = activeSingers(this.score, stave, item.event);
           const share = peak / Math.sqrt(Math.max(1, singers.length));
           const others = [];
@@ -21790,11 +21816,15 @@ ${xml}
             if (!freq) return;
             this.voiced += 1;
             if (instrument === "percussion") {
-              const midi = 69 + 12 * Math.log2(freq / 440);
-              noise(context, this.master, when, length, peak, audibleFrequency(context, 180 + midi * 8) || 400);
+              if (instrumentLevel > 1e-3) {
+                const midi = 69 + 12 * Math.log2(freq / 440);
+                noise(context, this.master, when, length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
+              }
               return;
             }
-            if (instrument) scheduleOrnament(context, this.master, item, when, length, freq, peak, instrument, this.score);
+            if (instrument && instrumentLevel > 1e-3) {
+              scheduleOrnament(context, this.master, item, when, length, freq, peak * instrumentLevel, instrument, this.score);
+            }
             singers.forEach((singer) => {
               const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
               const remembered = memory.get(key);
@@ -51783,6 +51813,9 @@ ${xml}
   var voiceLevelsEl = document.querySelector("#voice-levels");
   var voiceMixEl = document.querySelector("#voice-mix");
   var voiceRowsEl = document.querySelector("#voice-rows");
+  var instrumentLevelsEl = document.querySelector("#instrument-levels");
+  var instrumentMixEl = document.querySelector("#instrument-mix");
+  var instrumentRowsEl = document.querySelector("#instrument-rows");
   var languageEl = document.querySelector("#language");
   var soloGenderEl = document.querySelector("#solo-gender");
   var metronomeEl = document.querySelector("#metronome");
@@ -51880,6 +51913,11 @@ ${xml}
     if (voiceMixEl.contains(event.target) || voiceLevelsEl.contains(event.target)) return;
     closeVoiceMix();
   });
+  document.addEventListener("click", (event) => {
+    if (instrumentMixEl.hidden) return;
+    if (instrumentMixEl.contains(event.target) || instrumentLevelsEl.contains(event.target)) return;
+    closeInstrumentMix();
+  });
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
   document.addEventListener("keydown", onKey);
@@ -51942,6 +51980,27 @@ ${xml}
     if (!score || !allows("instruments")) return;
     if (voiceMixEl.hidden) openVoiceMix();
     else closeVoiceMix();
+  });
+  instrumentLevelsEl.addEventListener("click", () => {
+    if (!score || !allows("instruments")) return;
+    if (instrumentMixEl.hidden) openInstrumentMix();
+    else closeInstrumentMix();
+  });
+  instrumentMixEl.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-instrument-volume]");
+    if (!input || !score || !allows("instruments")) return;
+    score.instrumentMix = { ...score.instrumentMix || {}, [input.dataset.instrumentVolume]: Number(input.value) / 100 };
+    player.stop(false);
+    remember();
+  });
+  instrumentMixEl.addEventListener("click", (event) => {
+    const one = event.target.closest("[data-export-instrument]");
+    if (one) {
+      event.preventDefault();
+      exportInstruments([one.dataset.exportInstrument]);
+      return;
+    }
+    if (event.target.closest("#export-instruments")) exportInstruments(null);
   });
   voiceMixEl.addEventListener("input", (event) => {
     const input = event.target.closest("[data-voice-volume]");
@@ -52340,6 +52399,7 @@ ${xml}
       return;
     }
     paintPiano();
+    paintInstrumentMix();
     markButtons();
     if (!pinnedStatus) statusEl.textContent = hearing ? "\u25CF" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
     const caret = scoreEl.querySelector("[data-caret]");
@@ -53582,6 +53642,7 @@ ${xml}
   }
   function openVoiceMix() {
     if (!score || !allows("instruments")) return;
+    closeInstrumentMix();
     voiceMixEl.hidden = false;
     voiceLevelsEl.setAttribute("aria-expanded", "true");
     paintVoiceMix();
@@ -53592,14 +53653,69 @@ ${xml}
     voiceLevelsEl.setAttribute("aria-expanded", "false");
   }
   function placeVoiceMix() {
-    const rect = voiceLevelsEl.getBoundingClientRect();
-    const width = voiceMixEl.offsetWidth || 320;
-    const height = voiceMixEl.offsetHeight || 360;
+    placeFloating(voiceMixEl, voiceLevelsEl, 320, 360);
+  }
+  function paintInstrumentMix() {
+    if (!instrumentMixEl || instrumentMixEl.hidden || !score) return;
+    const groups = instrumentGroups(score);
+    const signature = groups.map((group) => group.key).join("|");
+    if (instrumentRowsEl.dataset.signature !== signature) {
+      instrumentRowsEl.dataset.signature = signature;
+      instrumentRowsEl.replaceChildren();
+      if (!groups.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "Cette partition n'a pas d'instrument.";
+        instrumentRowsEl.append(empty);
+      }
+      for (const group of groups) {
+        const row = document.createElement("div");
+        row.className = "voice-row instrument-row";
+        const name = document.createElement("span");
+        name.textContent = group.name;
+        const input = document.createElement("input");
+        input.type = "range";
+        input.min = "0";
+        input.max = "100";
+        input.step = "1";
+        input.dataset.instrumentVolume = group.key;
+        input.setAttribute("aria-label", `Volume ${group.name}`);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.exportInstrument = group.key;
+        button.textContent = "MP3";
+        button.title = `T\xE9l\xE9charger ${group.name} en MP3`;
+        row.append(name, input, button);
+        instrumentRowsEl.append(row);
+      }
+    }
+    const mix = score.instrumentMix || {};
+    instrumentRowsEl.querySelectorAll("[data-instrument-volume]").forEach((input) => {
+      if (document.activeElement === input) return;
+      const value = Number(mix[input.dataset.instrumentVolume]);
+      input.value = String(Math.round((Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1) * 100));
+    });
+  }
+  function openInstrumentMix() {
+    if (!score || !allows("instruments")) return;
+    closeVoiceMix();
+    instrumentMixEl.hidden = false;
+    instrumentLevelsEl.setAttribute("aria-expanded", "true");
+    paintInstrumentMix();
+    placeFloating(instrumentMixEl, instrumentLevelsEl, 400, 420);
+  }
+  function closeInstrumentMix() {
+    instrumentMixEl.hidden = true;
+    instrumentLevelsEl.setAttribute("aria-expanded", "false");
+  }
+  function placeFloating(panel, anchor, fallbackWidth, fallbackHeight) {
+    const rect = anchor.getBoundingClientRect();
+    const width = panel.offsetWidth || fallbackWidth;
+    const height = panel.offsetHeight || fallbackHeight;
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     let top = rect.bottom + 8;
     if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
-    voiceMixEl.style.left = `${left}px`;
-    voiceMixEl.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
   }
   function writtenVoices(score2) {
     const found = /* @__PURE__ */ new Set();
@@ -53673,6 +53789,47 @@ ${xml}
     remember();
     draw();
     statusEl.textContent = written.length ? "Soliste, soprano, alto, t\xE9nor et basse sont chacun sur leur port\xE9e." : "Ces voix sont d\xE9j\xE0 chacune sur leur port\xE9e.";
+  }
+  async function exportInstruments(keys) {
+    if (!score || !allows("exporter")) return;
+    if (voiceExporting) return;
+    const chosen = new Set(keys || []);
+    const groups = instrumentGroups(score).filter((group) => !keys || chosen.has(group.key));
+    if (!groups.length) {
+      pinStatus("Aucun instrument \xE0 t\xE9l\xE9charger.");
+      return;
+    }
+    voiceExporting = true;
+    const base = fileBase(score.title);
+    const saved = [];
+    try {
+      for (const group of groups) {
+        statusEl.textContent = `T\xE9l\xE9chargement de ${group.name}\u2026`;
+        const copy = cloneScore(score);
+        const ids = new Set(group.ids);
+        copy.staves = copy.staves.filter((stave) => ids.has(stave.id));
+        for (const measure of copy.measures) {
+          const events = {};
+          for (const id of ids) if (measure.events[id]) events[id] = measure.events[id];
+          measure.events = events;
+        }
+        copy.singers = [];
+        copy.voicesOnly = false;
+        copy.playbackInstrument = "";
+        copy.singerMix = {};
+        copy.instrumentMix = { [group.key]: 1 };
+        const buffer = await new Performance().renderToBuffer(copy, "", true);
+        if (!buffer) continue;
+        saveFile(mp3Bytes(buffer), "audio/mpeg", `${base}-${fileBase(group.name)}.mp3`);
+        saved.push(group.name);
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+      pinStatus(saved.length ? `Instruments t\xE9l\xE9charg\xE9s : ${saved.join(", ")}.` : "Ces instruments ne jouent pas, ou le morceau d\xE9passe douze minutes.");
+    } catch {
+      pinStatus("T\xE9l\xE9chargement impossible.");
+    } finally {
+      voiceExporting = false;
+    }
   }
   async function isolateAudio(kind) {
     voiceExporting = true;
