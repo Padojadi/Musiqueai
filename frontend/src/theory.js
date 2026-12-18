@@ -255,6 +255,23 @@ export const PARTS = [
   { id: "guitar", group: "accompaniment", label: "Guitare", short: "Gtr", clef: "treble", instrument: "guitar", rank: 120 },
 ];
 
+const ORCHESTRA_PARTS = ["flute", "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "tuba", "timpani", "violin", "viola", "cello", "contrabass"];
+const ACCOMPANIMENT_PARTS = ["piano", "organ", "harp", "guitar"];
+
+/** Portées ajoutées ensemble : un groupe de chœur, une famille d'instruments, ou toutes. */
+export const STAFF_GROUPS = [
+  { id: "choir", label: "Quatre voix", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true },
+  { id: "women", label: "Femmes : soprano et alto", parts: ["soprano", "alto"], choir: true },
+  { id: "men", label: "Hommes : ténor et basse", parts: ["tenor", "bass-voice"], choir: true },
+  { id: "choir-next", label: "Autre chœur", parts: ["soprano", "alto", "tenor", "bass-voice"], choir: true, always: true },
+  { id: "strings", label: "Cordes", parts: ["violin", "viola", "cello", "contrabass"] },
+  { id: "winds", label: "Vents", parts: ["flute", "oboe", "clarinet", "bassoon"] },
+  { id: "brass", label: "Cuivres", parts: ["horn", "trumpet", "trombone", "tuba"] },
+  { id: "accompaniment", label: "Accompagnement", parts: ACCOMPANIMENT_PARTS },
+  { id: "instruments", label: "Tous les instruments", parts: [...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS] },
+  { id: "all", label: "Chœur et instruments", parts: ["solo", "soprano", "alto", "tenor", "bass-voice", ...ORCHESTRA_PARTS, ...ACCOMPANIMENT_PARTS], ensemble: true },
+];
+
 const STEP_SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const ACC_SEMI = { "#": 1, "##": 2, b: -1, bb: -2, n: 0 };
 const CLEF_SHIFT = { treble: 0, bass: 6, alto: 3, tenor: 4, percussion: 0 };

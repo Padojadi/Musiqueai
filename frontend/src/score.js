@@ -1,5 +1,6 @@
 import {
   PARTS,
+  STAFF_GROUPS,
   beatUnits,
   eventUnits,
   measureUnits,
@@ -179,6 +180,7 @@ export function nameVoices(score) {
   for (const stave of score.staves) {
     const face = VOICE_FACE[stave.part];
     if (face) {
+      if ((stave.choir || 1) > 1) continue;
       stave.name = face.name;
       stave.short = face.short;
       continue;
@@ -640,6 +642,7 @@ export function addStave(score, clef = "bass") {
 }
 
 const CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
+const CHOIR_VOICE = new Set(CHOIR);
 
 export function addPart(score, partId) {
   if (partId === "choir") {
@@ -669,6 +672,101 @@ export function addPart(score, partId) {
     for (const stave of created) measure.events[stave.id] = [];
   }
   return created.map((stave) => stave.id);
+}
+
+function choirNumbers(score) {
+  const numbers = new Set();
+  for (const stave of score.staves) {
+    if (!CHOIR_VOICE.has(stave.part)) continue;
+    numbers.add(stave.choir || 1);
+  }
+  return [...numbers].sort((a, b) => a - b);
+}
+
+function choirHas(score, number, partId) {
+  return score.staves.some((stave) => (
+    stave.part === partId && (number === 1 ? !stave.choir || stave.choir === 1 : stave.choir === number)
+  ));
+}
+
+function nextChoirRank(score) {
+  const voiceRanks = score.staves
+    .filter((stave) => !isInstrumentStave(stave) && stave.rank != null)
+    .map((stave) => stave.rank);
+  return (voiceRanks.length ? Math.max(...voiceRanks) : 50) + 1;
+}
+
+function shiftRanksFrom(score, floor, count) {
+  const until = floor + count;
+  const blocking = score.staves.filter((stave) => stave.rank != null && stave.rank >= floor && stave.rank < until);
+  if (!blocking.length) return;
+  const shift = until - Math.min(...blocking.map((stave) => stave.rank));
+  for (const stave of score.staves) {
+    if (stave.rank != null && stave.rank >= floor) stave.rank += shift;
+  }
+}
+
+function insertByRank(score, stave) {
+  const index = score.staves.findIndex((item) => (item.rank ?? 5) > stave.rank);
+  if (index === -1) score.staves.push(stave);
+  else score.staves.splice(index, 0, stave);
+}
+
+function addChoirBlock(score, parts, choirNumber) {
+  if (choirNumber <= 1) return parts.flatMap((part) => addPart(score, part.id));
+  const existing = score.staves.filter((stave) => stave.choir === choirNumber);
+  const floor = existing.length
+    ? Math.max(...existing.map((stave) => stave.rank ?? 0)) + 1
+    : nextChoirRank(score);
+  shiftRanksFrom(score, floor, parts.length);
+  const created = parts.map((part, index) => ({
+    id: uid("s"),
+    clef: part.clef,
+    name: `Chœur ${choirNumber} · ${part.label}`,
+    short: `${part.short}${choirNumber}`,
+    group: "choir",
+    instrument: part.instrument,
+    part: part.id,
+    choir: choirNumber,
+    rank: floor + index,
+  }));
+  for (const stave of created) insertByRank(score, stave);
+  for (const measure of score.measures) {
+    for (const stave of created) measure.events[stave.id] = [];
+  }
+  return created.map((stave) => stave.id);
+}
+
+/** Ajoute un groupe de chœur, une famille d'instruments, ou toutes les portées manquantes. */
+export function addStaffGroup(score, groupId) {
+  const group = STAFF_GROUPS.find((item) => item.id === groupId);
+  if (!group) return [];
+  const parts = group.parts.map((id) => PARTS.find((item) => item.id === id)).filter(Boolean);
+  if (group.ensemble) {
+    const ids = [];
+    if (!score.staves.some((stave) => stave.part === "solo")) ids.push(...addPart(score, "solo"));
+    const missingChoir = CHOIR.filter((id) => !choirHas(score, 1, id));
+    ids.push(...missingChoir.flatMap((id) => addPart(score, id)));
+    ids.push(...addStaffGroup(score, "instruments"));
+    return ids;
+  }
+  if (!group.choir) {
+    const missing = parts.filter((part) => !score.staves.some((stave) => stave.part === part.id));
+    return missing.flatMap((part) => addPart(score, part.id));
+  }
+  const numbers = choirNumbers(score);
+  if (group.always) {
+    const next = numbers.length ? numbers[numbers.length - 1] + 1 : 1;
+    return addChoirBlock(score, parts, next);
+  }
+  for (const number of numbers) {
+    const missing = parts.filter((part) => !choirHas(score, number, part.id));
+    if (!missing.length) continue;
+    if (number === 1) return missing.flatMap((part) => addPart(score, part.id));
+    return addChoirBlock(score, missing, number);
+  }
+  const next = numbers.length ? numbers[numbers.length - 1] + 1 : 1;
+  return addChoirBlock(score, parts, next);
 }
 
 const VOICE_PAIRS = [
