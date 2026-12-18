@@ -159,7 +159,9 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 #tempo { width: 64px; }
 #stave { max-width: 148px; }
 #part, #borrow-span { max-width: 220px; }
-#instrument-add, #borrow-score { max-width: 180px; }
+#instrument-add, #instrument-scope, #borrow-score { max-width: 180px; }
+.instrument-systems { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.instrument-systems label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
 #instrument { max-width: 190px; }
 #language { max-width: 168px; }
 #lyric, #chord { width: 140px; }

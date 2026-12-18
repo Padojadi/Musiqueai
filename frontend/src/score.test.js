@@ -8,6 +8,8 @@ import {
   addInstruments,
   borrowInto,
   passageSpans,
+  staveOnMeasure,
+  systemIndex,
   addWriting,
   isInstrumentStave,
   removeInstrumentStaves,
@@ -506,6 +508,41 @@ test("un instrument retiré peut revenir, seul ou avec son groupe", () => {
   assert.equal(addInstruments(score, "group:strings").length, 0);
   assert.equal(addInstruments(score, "group:choir").length, 0);
   assert.equal(addInstruments(score, "soprano").length, 0);
+});
+
+test("un instrument s'ajoute à un système, à plusieurs, ou à tous", () => {
+  const score = createScore();
+  const one = addInstruments(score, "violin", [1]);
+  const violin = score.staves.find((stave) => stave.id === one[0]);
+  assert.deepEqual(violin.spans, [{ from: 0, to: 3 }]);
+  assert.equal(staveOnMeasure(violin, 0), true);
+  assert.equal(staveOnMeasure(violin, 4), false);
+  assert.equal(systemIndex(4), 2);
+  const several = addInstruments(score, "flute", [2, 4]);
+  const flute = score.staves.find((stave) => stave.id === several[0]);
+  assert.deepEqual(flute.spans, [{ from: 4, to: 7 }, { from: 12, to: 15 }]);
+  const extended = addInstruments(score, "violin", [2]);
+  assert.deepEqual(extended, one);
+  assert.deepEqual(violin.spans, [{ from: 0, to: 7 }]);
+  const second = addInstruments(score, "violin", [1]);
+  assert.notEqual(second[0], one[0]);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 2);
+  const brass = addInstruments(score, "group:brass", [3]);
+  assert.equal(brass.length, 4);
+  assert.ok(score.staves.filter((stave) => brass.includes(stave.id)).every((stave) => (
+    stave.spans.length === 1 && stave.spans[0].from === 8 && stave.spans[0].to === 11
+  )));
+  const everywhere = addInstruments(score, "oboe");
+  assert.equal(score.staves.find((stave) => stave.id === everywhere[0]).spans, undefined);
+  insertEvent(score, violin.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(score, violin.id, 6, 0, makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "q" }));
+  const before = buildTimeline(score).items.filter((item) => item.staveId === violin.id && !item.event.rest);
+  assert.deepEqual(before.map((item) => item.measureIndex), [0, 6]);
+  violin.spans = [{ from: 4, to: 7 }];
+  const after = buildTimeline(score).items.filter((item) => item.staveId === violin.id && !item.event.rest);
+  assert.deepEqual(after.map((item) => item.measureIndex), [6]);
+  insertMeasures(score, 0, 4);
+  assert.deepEqual(violin.spans, [{ from: 8, to: 11 }]);
 });
 
 test("un autre chant s'insère en entier ou par système", () => {

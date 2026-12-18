@@ -947,6 +947,7 @@ export function insertMeasures(score, index, count = 1) {
   for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score));
   score.measures.splice(at, 0, ...blanks);
   shiftWritings(score, at, blanks.length);
+  shiftSpans(score, at, blanks.length);
   return at;
 }
 
@@ -1082,17 +1083,128 @@ export function borrowInto(target, source, { from = 0, to = null, at = 0 } = {})
   return { at: atIndex, count: end - start + 1, staves: map.size };
 }
 
-/** Ajoute un instrument, ou les instruments manquants d'un groupe. */
-export function addInstruments(score, choice) {
+/** Numéro de système d'une mesure. Un système compte quatre mesures. */
+export function systemIndex(measureIndex) {
+  return Math.floor(Math.max(0, measureIndex) / BORROW_SYSTEM) + 1;
+}
+
+export function systemCount(score) {
+  return Math.max(1, Math.ceil((score?.measures?.length || 0) / BORROW_SYSTEM));
+}
+
+export function spansForSystems(systems) {
+  return [...systems].map((number) => ({
+    from: (number - 1) * BORROW_SYSTEM,
+    to: number * BORROW_SYSTEM - 1,
+  }));
+}
+
+/** Une portée sans `spans` est sur tous les systèmes. */
+export function staveOnMeasure(stave, measureIndex) {
+  if (!stave?.spans) return true;
+  return stave.spans.some((span) => measureIndex >= span.from && measureIndex <= span.to);
+}
+
+function mergeSpans(spans) {
+  const ordered = spans
+    .map((span) => ({ from: span.from, to: span.to }))
+    .filter((span) => span.to >= span.from)
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  const merged = [];
+  for (const span of ordered) {
+    const last = merged[merged.length - 1];
+    if (last && span.from <= last.to + 1) last.to = Math.max(last.to, span.to);
+    else merged.push({ ...span });
+  }
+  return merged;
+}
+
+function coversSpans(stave, spans) {
+  if (!spans) return !stave.spans;
+  if (!stave.spans) return true;
+  return spans.every((span) => stave.spans.some((have) => have.from <= span.from && have.to >= span.to));
+}
+
+function instancesOf(score, partId) {
+  const groups = [];
+  for (const stave of score.staves.filter((item) => item.part === partId)) {
+    const last = groups[groups.length - 1];
+    if (last && last[0].name === stave.name) last.push(stave);
+    else groups.push([stave]);
+  }
+  return groups;
+}
+
+function placeInstrument(score, partId, spans, duplicate) {
+  const open = instancesOf(score, partId).find((group) => !coversSpans(group[0], spans));
+  if (open) {
+    if (!spans) {
+      for (const stave of open) delete stave.spans;
+    } else if (open[0].spans) {
+      const merged = mergeSpans([...open[0].spans, ...spans]);
+      for (const stave of open) stave.spans = merged.map((span) => ({ ...span }));
+    }
+    return open.map((stave) => stave.id);
+  }
+  if (instancesOf(score, partId).length && !duplicate) return [];
+  const ids = addPart(score, partId);
+  if (spans) {
+    const copy = spans.map((span) => ({ ...span }));
+    for (const id of ids) {
+      const stave = score.staves.find((item) => item.id === id);
+      if (stave) stave.spans = copy.map((span) => ({ ...span }));
+    }
+  }
+  return ids;
+}
+
+/** Ajoute un instrument, ou un groupe, sur les systèmes demandés. `systems` vide : tous. */
+export function addInstruments(score, choice, systems = null) {
   const value = String(choice || "");
+  let partIds = [];
+  let duplicate = true;
   if (value.startsWith("group:")) {
     const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
     if (!group || group.choir || group.ensemble) return [];
-    return addStaffGroup(score, group.id);
+    partIds = group.parts;
+    duplicate = false;
+  } else {
+    const part = PARTS.find((item) => item.id === value);
+    if (!part || part.group === "choir" || part.group === "solo") return [];
+    partIds = [part.id];
   }
-  const part = PARTS.find((item) => item.id === value);
-  if (!part || part.group === "choir" || part.group === "solo") return [];
-  return addPart(score, part.id);
+  const wanted = Array.isArray(systems) && systems.length
+    ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))]
+    : null;
+  const spans = wanted ? spansForSystems(wanted) : null;
+  return partIds.flatMap((partId) => placeInstrument(score, partId, spans, duplicate));
+}
+
+function shiftSpans(score, at, count) {
+  for (const stave of score.staves) {
+    if (!stave.spans) continue;
+    for (const span of stave.spans) {
+      if (span.from >= at) {
+        span.from += count;
+        span.to += count;
+      } else if (span.to >= at) span.to += count;
+    }
+  }
+}
+
+function dropSpans(score, start, count) {
+  const end = start + count;
+  for (const stave of score.staves) {
+    if (!stave.spans) continue;
+    const kept = [];
+    for (const span of stave.spans) {
+      for (let index = span.from; index <= span.to; index += 1) {
+        if (index >= start && index < end) continue;
+        kept.push(index < start ? index : index - count);
+      }
+    }
+    stave.spans = mergeSpans(kept.map((index) => ({ from: index, to: index })));
+  }
 }
 
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
@@ -1125,6 +1237,7 @@ export function deleteMeasures(score, from, to) {
   }
   score.measures.splice(start, count);
   dropWritings(score, start, count);
+  dropSpans(score, start, count);
   return start;
 }
 
@@ -1133,6 +1246,7 @@ export function deleteMeasure(score, measureIndex) {
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
   score.measures.splice(index, 1);
   dropWritings(score, index, 1);
+  dropSpans(score, index, 1);
 }
 
 function clampWriting(score, item) {
@@ -1243,6 +1357,7 @@ export function buildTimeline(score) {
     const measure = score.measures[visit.measureIndex];
     const start = cursor;
     for (const stave of score.staves) {
+      if (!staveOnMeasure(stave, visit.measureIndex)) continue;
       const events = measure.events[stave.id] || [];
       const complete = completeTupletGroups(events);
       let upper = start;

@@ -293,6 +293,15 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   assert.ok(Math.abs(gaps[0] - 82) < 1);
   assert.ok(Math.abs(gaps[1] - 82) < 1);
   assert.ok(gaps.slice(2).every((gap) => Math.abs(gap - 160) < 1));
+
+  const limited = createScore();
+  limited.measures = limited.measures.slice(0, 8);
+  const { addInstruments } = await import("./score.js");
+  addInstruments(limited, "violin", [1]);
+  renderScore(host, limited, { width: 1100 });
+  const limitedYs = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
+  const limitedTops = limitedYs.filter((y, index) => index === 0 || y - limitedYs[index - 1] > 15);
+  assert.equal(limitedTops.length, 3);
 });
 
 test("un punctum, un podatus et une psalmodie s'écrivent en notes carrées", async () => {

@@ -18238,6 +18238,7 @@
     for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score2));
     score2.measures.splice(at, 0, ...blanks);
     shiftWritings(score2, at, blanks.length);
+    shiftSpans(score2, at, blanks.length);
     return at;
   }
   function capturePassage(score2, from, to) {
@@ -18359,16 +18360,110 @@
     }
     return { at: atIndex, count: end - start + 1, staves: map.size };
   }
-  function addInstruments(score2, choice) {
+  function systemIndex(measureIndex) {
+    return Math.floor(Math.max(0, measureIndex) / BORROW_SYSTEM) + 1;
+  }
+  function systemCount(score2) {
+    return Math.max(1, Math.ceil((score2?.measures?.length || 0) / BORROW_SYSTEM));
+  }
+  function spansForSystems(systems) {
+    return [...systems].map((number) => ({
+      from: (number - 1) * BORROW_SYSTEM,
+      to: number * BORROW_SYSTEM - 1
+    }));
+  }
+  function staveOnMeasure(stave, measureIndex) {
+    if (!stave?.spans) return true;
+    return stave.spans.some((span) => measureIndex >= span.from && measureIndex <= span.to);
+  }
+  function mergeSpans(spans) {
+    const ordered = spans.map((span) => ({ from: span.from, to: span.to })).filter((span) => span.to >= span.from).sort((a, b) => a.from - b.from || a.to - b.to);
+    const merged = [];
+    for (const span of ordered) {
+      const last = merged[merged.length - 1];
+      if (last && span.from <= last.to + 1) last.to = Math.max(last.to, span.to);
+      else merged.push({ ...span });
+    }
+    return merged;
+  }
+  function coversSpans(stave, spans) {
+    if (!spans) return !stave.spans;
+    if (!stave.spans) return true;
+    return spans.every((span) => stave.spans.some((have) => have.from <= span.from && have.to >= span.to));
+  }
+  function instancesOf(score2, partId) {
+    const groups = [];
+    for (const stave of score2.staves.filter((item) => item.part === partId)) {
+      const last = groups[groups.length - 1];
+      if (last && last[0].name === stave.name) last.push(stave);
+      else groups.push([stave]);
+    }
+    return groups;
+  }
+  function placeInstrument(score2, partId, spans, duplicate) {
+    const open = instancesOf(score2, partId).find((group) => !coversSpans(group[0], spans));
+    if (open) {
+      if (!spans) {
+        for (const stave of open) delete stave.spans;
+      } else if (open[0].spans) {
+        const merged = mergeSpans([...open[0].spans, ...spans]);
+        for (const stave of open) stave.spans = merged.map((span) => ({ ...span }));
+      }
+      return open.map((stave) => stave.id);
+    }
+    if (instancesOf(score2, partId).length && !duplicate) return [];
+    const ids = addPart(score2, partId);
+    if (spans) {
+      const copy = spans.map((span) => ({ ...span }));
+      for (const id of ids) {
+        const stave = score2.staves.find((item) => item.id === id);
+        if (stave) stave.spans = copy.map((span) => ({ ...span }));
+      }
+    }
+    return ids;
+  }
+  function addInstruments(score2, choice, systems = null) {
     const value = String(choice || "");
+    let partIds = [];
+    let duplicate = true;
     if (value.startsWith("group:")) {
       const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
       if (!group || group.choir || group.ensemble) return [];
-      return addStaffGroup(score2, group.id);
+      partIds = group.parts;
+      duplicate = false;
+    } else {
+      const part = PARTS.find((item) => item.id === value);
+      if (!part || part.group === "choir" || part.group === "solo") return [];
+      partIds = [part.id];
     }
-    const part = PARTS.find((item) => item.id === value);
-    if (!part || part.group === "choir" || part.group === "solo") return [];
-    return addPart(score2, part.id);
+    const wanted = Array.isArray(systems) && systems.length ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))] : null;
+    const spans = wanted ? spansForSystems(wanted) : null;
+    return partIds.flatMap((partId) => placeInstrument(score2, partId, spans, duplicate));
+  }
+  function shiftSpans(score2, at, count) {
+    for (const stave of score2.staves) {
+      if (!stave.spans) continue;
+      for (const span of stave.spans) {
+        if (span.from >= at) {
+          span.from += count;
+          span.to += count;
+        } else if (span.to >= at) span.to += count;
+      }
+    }
+  }
+  function dropSpans(score2, start, count) {
+    const end = start + count;
+    for (const stave of score2.staves) {
+      if (!stave.spans) continue;
+      const kept2 = [];
+      for (const span of stave.spans) {
+        for (let index = span.from; index <= span.to; index += 1) {
+          if (index >= start && index < end) continue;
+          kept2.push(index < start ? index : index - count);
+        }
+      }
+      stave.spans = mergeSpans(kept2.map((index) => ({ from: index, to: index })));
+    }
   }
   function pastePassage(score2, measureIndex, passage) {
     if (!passage?.measures?.length) return null;
@@ -18392,6 +18487,7 @@
     const index = Math.max(0, Math.min(measureIndex, score2.measures.length - 1));
     score2.measures.splice(index, 1);
     dropWritings(score2, index, 1);
+    dropSpans(score2, index, 1);
   }
   function clampWriting(score2, item) {
     const last = Math.max(0, (score2.measures || []).length - 1);
@@ -18487,6 +18583,7 @@
       const measure = score2.measures[visit.measureIndex];
       const start = cursor2;
       for (const stave of score2.staves) {
+        if (!staveOnMeasure(stave, visit.measureIndex)) continue;
         const events = measure.events[stave.id] || [];
         const complete = completeTupletGroups(events);
         let upper = start;
@@ -51574,11 +51671,27 @@ ${xml}
     const sung = depth > 0;
     const voiceGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
     const instrumentGap = Math.max(INSTRUMENT_STAVE_GAP, voiceGap);
-    const { offsets, tail, systemHeight } = staveLayout(score2.staves, voiceGap, instrumentGap);
+    const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const heading = 72;
-    const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
+    const layouts = [];
+    let lineTop = heading;
+    for (let line = 0; line < lines; line += 1) {
+      const from = line * perLine;
+      const count = Math.min(perLine, Math.max(0, score2.measures.length - from));
+      const visible = score2.staves.filter((stave) => {
+        for (let offset = 0; offset < count; offset += 1) {
+          if (staveOnMeasure(stave, from + offset)) return true;
+        }
+        return false;
+      });
+      const staves = visible.length ? visible : score2.staves;
+      const layout = staveLayout(staves, voiceGap, instrumentGap);
+      layouts.push({ from, count, staves, ...layout, top: lineTop });
+      lineTop += layout.systemHeight + SYSTEM_GAP;
+    }
+    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -51586,12 +51699,12 @@ ${xml}
     const frames = [];
     const notes = /* @__PURE__ */ new Map();
     for (let line = 0; line < lines; line += 1) {
-      const from = line * perLine;
-      const count = Math.min(perLine, score2.measures.length - from);
+      const layout = layouts[line];
+      const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop2 } = layout;
       const left = 8 + labelPad;
       const right = Math.max(left + 48, width - 8);
       const slot = (right - left) / count;
-      const system = Array.from({ length: score2.staves.length }, () => []);
+      const system = Array.from({ length: lineStaves.length }, () => []);
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
@@ -51601,9 +51714,9 @@ ${xml}
         const passage = options.passage;
         const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
         const columns = [];
-        for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
-          const model = score2.staves[staveIndex];
-          const y = heading + line * (systemHeight + SYSTEM_GAP) + offsets[staveIndex];
+        for (let staveIndex = 0; staveIndex < lineStaves.length; staveIndex += 1) {
+          const model = lineStaves[staveIndex];
+          const y = lineTop2 + offsets[staveIndex];
           if (inPassage) {
             const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
             wash.setAttribute("data-passage", "1");
@@ -51635,7 +51748,7 @@ ${xml}
           columns.push({ stave, model });
           system[staveIndex].push(stave);
         }
-        const top = heading + line * (systemHeight + SYSTEM_GAP);
+        const top = lineTop2;
         const frameX = offset === 0 ? 8 : x;
         frames.push({
           measureIndex,
@@ -51764,7 +51877,7 @@ ${xml}
           }))).sort((a, b) => a.x - b.x);
           const cursor2 = options.cursor;
           if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
-            const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
+            const staveIndex = lineStaves.findIndex((item) => item.id === group.column.model.id);
             const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, tail, group.column.model.clef) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
             drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
           }
@@ -51788,7 +51901,7 @@ ${xml}
       }
       for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
-        const model = score2.staves[staveIndex];
+        const model = lineStaves[staveIndex];
         const events = slice.flatMap((item) => item.events[model.id] || []);
         const lines2 = Math.max(
           score2.showLyrics || events.some(hasLyricText) ? 1 : 0,
@@ -51801,8 +51914,8 @@ ${xml}
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
-      const systemTop = line === 0 ? 0 : heading + line * (systemHeight + SYSTEM_GAP);
-      const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + SYSTEM_GAP) : height;
+      const systemTop = line === 0 ? 0 : lineTop2;
+      const systemBottom = line + 1 < lines ? layouts[line + 1].top : height;
       const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       marker.setAttribute("data-system", String(line));
       marker.setAttribute("data-top", String(systemTop));
@@ -52198,6 +52311,8 @@ ${xml}
   var staveEl = document.querySelector("#stave");
   var instrumentLineEl = document.querySelector("#instrument-line");
   var instrumentAddEl = document.querySelector("#instrument-add");
+  var instrumentScopeEl = document.querySelector("#instrument-scope");
+  var instrumentSystemsEl = document.querySelector("#instrument-systems");
   var borrowScoreEl = document.querySelector("#borrow-score");
   var borrowSpanEl = document.querySelector("#borrow-span");
   var dynamicEl = document.querySelector("#dynamic");
@@ -52547,6 +52662,12 @@ ${xml}
   fileEl.addEventListener("change", () => receiveFile(fileEl, false));
   pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
   mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
+  instrumentScopeEl?.addEventListener("change", () => {
+    if (!instrumentSystemsEl) return;
+    const picking = instrumentScopeEl.value === "pick";
+    instrumentSystemsEl.hidden = !picking;
+    if (picking) paintInstrumentSystems(true);
+  });
   borrowScoreEl?.addEventListener("change", () => {
     const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
     paintBorrowSpans(source || null);
@@ -52816,6 +52937,7 @@ ${xml}
     }
     staveEl.value = staveId;
     paintInstrumentLines();
+    paintInstrumentSystems(false);
     const place = selected();
     setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
     const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -53249,10 +53371,45 @@ ${xml}
     }
     instrumentLineEl.value = lines.some((stave) => stave.id === previous) ? previous : lines[0].id;
   }
+  function paintInstrumentSystems(reset) {
+    if (!instrumentSystemsEl || !score) return;
+    const count = systemCount(score);
+    const same = Number(instrumentSystemsEl.dataset.count) === count && instrumentSystemsEl.childElementCount === count;
+    if (same && !reset) return;
+    const current = systemIndex(cursor?.measureIndex || 0);
+    instrumentSystemsEl.dataset.count = String(count);
+    instrumentSystemsEl.replaceChildren();
+    for (let number = 1; number <= count; number += 1) {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = String(number);
+      box.checked = number === current;
+      label.append(box, document.createTextNode(`Syst\xE8me ${number}`));
+      instrumentSystemsEl.append(label);
+    }
+  }
+  function chosenInstrumentSystems() {
+    const scope = instrumentScopeEl?.value || "all";
+    if (scope === "all") return null;
+    if (scope === "current") return [systemIndex(cursor?.measureIndex || 0)];
+    const picked = [...instrumentSystemsEl?.querySelectorAll("input:checked") || []].map((box) => Number(box.value));
+    return picked;
+  }
+  function systemPhrase(systems) {
+    if (!systems) return "sur tous les syst\xE8mes";
+    if (systems.length === 1) return `sur le syst\xE8me ${systems[0]}`;
+    return `sur les syst\xE8mes ${systems.join(", ")}`;
+  }
   function addInstrumentChoice() {
     if (!score || !allows("harmoniser")) return;
+    const systems = chosenInstrumentSystems();
+    if (Array.isArray(systems) && !systems.length) {
+      reportHarmony("Choisissez un ou plusieurs syst\xE8mes.");
+      return;
+    }
     commit();
-    const ids = addInstruments(score, instrumentAddEl?.value);
+    const ids = addInstruments(score, instrumentAddEl?.value, systems);
     if (!ids.length) {
       reportHarmony("Ces instruments sont d\xE9j\xE0 l\xE0. Les voix restent.");
       return;
@@ -53262,7 +53419,8 @@ ${xml}
     draw();
     const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
     const unique = names.filter((name, index) => names.indexOf(name) === index);
-    reportHarmony(unique.length > 1 ? `Instruments ajout\xE9s : ${unique.join(", ")}.` : `Instrument ajout\xE9 : ${unique[0]}.`);
+    const where = systemPhrase(systems);
+    reportHarmony(unique.length > 1 ? `Instruments ajout\xE9s ${where} : ${unique.join(", ")}.` : `Instrument ajout\xE9 ${where} : ${unique[0]}.`);
   }
   function borrowFromSong() {
     if (!score || !allows("ecrire")) return;
@@ -53868,6 +54026,12 @@ ${xml}
       } else if (spec) {
         chantPitches = [{ ...pitch }];
       }
+    }
+    const writtenMeasure = measureIndex ?? cursor.measureIndex ?? 0;
+    const writtenStave = score.staves.find((item) => item.id === targetStave);
+    if (writtenStave && !staveOnMeasure(writtenStave, writtenMeasure)) {
+      statusEl.textContent = `Cet instrument n'est pas sur le syst\xE8me ${systemIndex(writtenMeasure)}.`;
+      return;
     }
     const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
     const note = makeEvent({

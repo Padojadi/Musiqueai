@@ -21,7 +21,7 @@ import {
   Volta,
   Flow,
 } from "vexflow";
-import { completeTupletGroups } from "./score.js";
+import { completeTupletGroups, staveOnMeasure } from "./score.js";
 import { vexKey } from "./theory.js";
 import { voiceCarrier } from "./voice.js";
 
@@ -316,11 +316,27 @@ function paintScore(container, score, options = {}) {
   const sung = depth > 0;
   const voiceGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
   const instrumentGap = Math.max(INSTRUMENT_STAVE_GAP, voiceGap);
-  const { offsets, tail, systemHeight } = staveLayout(score.staves, voiceGap, instrumentGap);
+  const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
   const heading = 72;
-  const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
+  const layouts = [];
+  let lineTop = heading;
+  for (let line = 0; line < lines; line += 1) {
+    const from = line * perLine;
+    const count = Math.min(perLine, Math.max(0, score.measures.length - from));
+    const visible = score.staves.filter((stave) => {
+      for (let offset = 0; offset < count; offset += 1) {
+        if (staveOnMeasure(stave, from + offset)) return true;
+      }
+      return false;
+    });
+    const staves = visible.length ? visible : score.staves;
+    const layout = staveLayout(staves, voiceGap, instrumentGap);
+    layouts.push({ from, count, staves, ...layout, top: lineTop });
+    lineTop += layout.systemHeight + SYSTEM_GAP;
+  }
+  const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -329,12 +345,12 @@ function paintScore(container, score, options = {}) {
   const notes = new Map();
 
   for (let line = 0; line < lines; line += 1) {
-    const from = line * perLine;
-    const count = Math.min(perLine, score.measures.length - from);
+    const layout = layouts[line];
+    const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop } = layout;
     const left = 8 + labelPad;
     const right = Math.max(left + 48, width - 8);
     const slot = (right - left) / count;
-    const system = Array.from({ length: score.staves.length }, () => []);
+    const system = Array.from({ length: lineStaves.length }, () => []);
     for (let offset = 0; offset < count; offset += 1) {
       const measureIndex = from + offset;
       const measure = score.measures[measureIndex];
@@ -344,9 +360,9 @@ function paintScore(container, score, options = {}) {
       const passage = options.passage;
       const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
       const columns = [];
-      for (let staveIndex = 0; staveIndex < score.staves.length; staveIndex += 1) {
-        const model = score.staves[staveIndex];
-        const y = heading + line * (systemHeight + SYSTEM_GAP) + offsets[staveIndex];
+      for (let staveIndex = 0; staveIndex < lineStaves.length; staveIndex += 1) {
+        const model = lineStaves[staveIndex];
+        const y = lineTop + offsets[staveIndex];
         if (inPassage) {
           const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
           wash.setAttribute("data-passage", "1");
@@ -378,7 +394,7 @@ function paintScore(container, score, options = {}) {
         columns.push({ stave, model });
         system[staveIndex].push(stave);
       }
-      const top = heading + line * (systemHeight + SYSTEM_GAP);
+      const top = lineTop;
       const frameX = offset === 0 ? 8 : x;
       frames.push({
         measureIndex,
@@ -514,7 +530,7 @@ function paintScore(container, score, options = {}) {
           .sort((a, b) => a.x - b.x);
         const cursor = options.cursor;
         if (cursor && cursor.staveId === group.column.model.id && cursor.measureIndex === measureIndex) {
-          const staveIndex = score.staves.findIndex((item) => item.id === group.column.model.id);
+          const staveIndex = lineStaves.findIndex((item) => item.id === group.column.model.id);
           const lyricY = score.showLyrics
             ? lyricLineY(system, staveIndex, tail, group.column.model.clef) + ((Number(score.lyricLine) || 1) - 1) * (look.size + 10)
             : null;
@@ -540,7 +556,7 @@ function paintScore(container, score, options = {}) {
     }
     for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
     for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
-      const model = score.staves[staveIndex];
+      const model = lineStaves[staveIndex];
       const events = slice.flatMap((item) => item.events[model.id] || []);
       const lines = Math.max(
         score.showLyrics || events.some(hasLyricText) ? 1 : 0,
@@ -553,8 +569,8 @@ function paintScore(container, score, options = {}) {
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
-    const systemTop = line === 0 ? 0 : heading + line * (systemHeight + SYSTEM_GAP);
-    const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + SYSTEM_GAP) : height;
+    const systemTop = line === 0 ? 0 : lineTop;
+    const systemBottom = line + 1 < lines ? layouts[line + 1].top : height;
     const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     marker.setAttribute("data-system", String(line));
     marker.setAttribute("data-top", String(systemTop));

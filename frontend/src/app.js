@@ -23,6 +23,9 @@ import {
   addInstruments,
   borrowInto,
   passageSpans,
+  staveOnMeasure,
+  systemCount,
+  systemIndex,
   insertMeasures,
   addStave,
   addWriting,
@@ -132,6 +135,8 @@ const meterEl = document.querySelector("#meter");
 const staveEl = document.querySelector("#stave");
 const instrumentLineEl = document.querySelector("#instrument-line");
 const instrumentAddEl = document.querySelector("#instrument-add");
+const instrumentScopeEl = document.querySelector("#instrument-scope");
+const instrumentSystemsEl = document.querySelector("#instrument-systems");
 const borrowScoreEl = document.querySelector("#borrow-score");
 const borrowSpanEl = document.querySelector("#borrow-span");
 const dynamicEl = document.querySelector("#dynamic");
@@ -455,6 +460,12 @@ document.querySelector("#saved-scores").addEventListener("click", () => openSave
 fileEl.addEventListener("change", () => receiveFile(fileEl, false));
 pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
 mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
+instrumentScopeEl?.addEventListener("change", () => {
+  if (!instrumentSystemsEl) return;
+  const picking = instrumentScopeEl.value === "pick";
+  instrumentSystemsEl.hidden = !picking;
+  if (picking) paintInstrumentSystems(true);
+});
 borrowScoreEl?.addEventListener("change", () => {
   const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
   paintBorrowSpans(source || null);
@@ -738,6 +749,7 @@ function syncForm() {
   }
   staveEl.value = staveId;
   paintInstrumentLines();
+  paintInstrumentSystems(false);
   const place = selected();
   setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
   const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -1158,10 +1170,48 @@ function paintInstrumentLines() {
   instrumentLineEl.value = lines.some((stave) => stave.id === previous) ? previous : lines[0].id;
 }
 
+function paintInstrumentSystems(reset) {
+  if (!instrumentSystemsEl || !score) return;
+  const count = systemCount(score);
+  const same = Number(instrumentSystemsEl.dataset.count) === count && instrumentSystemsEl.childElementCount === count;
+  if (same && !reset) return;
+  const current = systemIndex(cursor?.measureIndex || 0);
+  instrumentSystemsEl.dataset.count = String(count);
+  instrumentSystemsEl.replaceChildren();
+  for (let number = 1; number <= count; number += 1) {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = String(number);
+    box.checked = number === current;
+    label.append(box, document.createTextNode(`Système ${number}`));
+    instrumentSystemsEl.append(label);
+  }
+}
+
+function chosenInstrumentSystems() {
+  const scope = instrumentScopeEl?.value || "all";
+  if (scope === "all") return null;
+  if (scope === "current") return [systemIndex(cursor?.measureIndex || 0)];
+  const picked = [...(instrumentSystemsEl?.querySelectorAll("input:checked") || [])].map((box) => Number(box.value));
+  return picked;
+}
+
+function systemPhrase(systems) {
+  if (!systems) return "sur tous les systèmes";
+  if (systems.length === 1) return `sur le système ${systems[0]}`;
+  return `sur les systèmes ${systems.join(", ")}`;
+}
+
 function addInstrumentChoice() {
   if (!score || !allows("harmoniser")) return;
+  const systems = chosenInstrumentSystems();
+  if (Array.isArray(systems) && !systems.length) {
+    reportHarmony("Choisissez un ou plusieurs systèmes.");
+    return;
+  }
   commit();
-  const ids = addInstruments(score, instrumentAddEl?.value);
+  const ids = addInstruments(score, instrumentAddEl?.value, systems);
   if (!ids.length) {
     reportHarmony("Ces instruments sont déjà là. Les voix restent.");
     return;
@@ -1171,9 +1221,10 @@ function addInstrumentChoice() {
   draw();
   const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
   const unique = names.filter((name, index) => names.indexOf(name) === index);
+  const where = systemPhrase(systems);
   reportHarmony(unique.length > 1
-    ? `Instruments ajoutés : ${unique.join(", ")}.`
-    : `Instrument ajouté : ${unique[0]}.`);
+    ? `Instruments ajoutés ${where} : ${unique.join(", ")}.`
+    : `Instrument ajouté ${where} : ${unique[0]}.`);
 }
 
 function borrowFromSong() {
@@ -1738,6 +1789,12 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
     } else if (spec) {
       chantPitches = [{ ...pitch }];
     }
+  }
+  const writtenMeasure = measureIndex ?? cursor.measureIndex ?? 0;
+  const writtenStave = score.staves.find((item) => item.id === targetStave);
+  if (writtenStave && !staveOnMeasure(writtenStave, writtenMeasure)) {
+    statusEl.textContent = `Cet instrument n'est pas sur le système ${systemIndex(writtenMeasure)}.`;
+    return;
   }
   const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
   const note = makeEvent({
