@@ -9,6 +9,7 @@ import {
   removeInstrumentStaves,
   addStave,
   combineVoices,
+  separateVoices,
   buildTimeline,
   capturePassage,
   cloneEvents,
@@ -424,6 +425,20 @@ test("le chœur, le solo, l'orchestre et l'accompagnement ont chacun leur porté
   const together = buildTimeline(gathered).items.filter((item) => item.staveId === combined.women);
   assert.equal(together[0].start, together[1].start);
   assert.equal(gathered.staves.some((stave) => stave.part === "alto" || stave.part === "tenor"), false);
+  assert.equal(separateVoices(gathered), true);
+  assert.deepEqual(gathered.staves.map((stave) => stave.part), ["soprano", "alto", "tenor", "bass-voice"]);
+  assert.equal(gathered.staves.find((stave) => stave.part === "soprano").name, "Soprano");
+  assert.equal(gathered.staves.find((stave) => stave.part === "alto").name, "Alto");
+  assert.equal(gathered.staves.find((stave) => stave.part === "tenor").name, "Tenor");
+  assert.equal(gathered.staves.find((stave) => stave.part === "bass-voice").name, "Basse");
+  const restoredSoprano = gathered.staves.find((stave) => stave.part === "soprano");
+  const restoredAlto = gathered.staves.find((stave) => stave.part === "alto");
+  const restoredTenor = gathered.staves.find((stave) => stave.part === "tenor");
+  assert.equal(gathered.measures[0].events[restoredSoprano.id][0].pitches[0].step, "e");
+  assert.equal(gathered.measures[0].events[restoredAlto.id][0].pitches[0].step, "c");
+  assert.equal(gathered.measures[0].events[restoredTenor.id][0].pitches[0].step, "g");
+  assert.equal(gathered.measures[0].events[restoredSoprano.id][0].voice, undefined);
+  assert.equal(separateVoices(gathered), false);
 });
 
 test("retirer une ligne d'instrument laisse les voix et les autres instruments", () => {

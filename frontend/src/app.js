@@ -16,6 +16,7 @@ import {
   addWriting,
   capturePassage,
   combineVoices,
+  separateVoices,
   cloneEvents,
   cloneScore,
   copyLyricLine,
@@ -488,6 +489,9 @@ let accountSync = Promise.resolve();
 
 function boot() {
   const scores = loadLibrary();
+  let separated = false;
+  for (const item of scores) if (separateVoices(item)) separated = true;
+  if (separated) saveLibrary(scores);
   openScore(scores[0] || createScore());
   takeInbox();
   accountSync = restoreAccount();
@@ -516,6 +520,7 @@ function openScore(next) {
   player.stop(false);
   importedAudio = null;
   score = cloneScore(next);
+  separateVoices(score);
   if (!score.id) score.id = uid("p");
   if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
   const saved = sessions.get(score.id);
@@ -2904,7 +2909,10 @@ async function restoreAccount() {
       const full = await fetch(`/api/scores/${encodeURIComponent(item.id)}`, { credentials: "same-origin" });
       if (!full.ok) continue;
       const payload = await full.json();
-      if (isScore(payload.score)) incoming.push(payload.score);
+      if (isScore(payload.score)) {
+        separateVoices(payload.score);
+        incoming.push(payload.score);
+      }
     }
     const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
     if (!useful.length) return;

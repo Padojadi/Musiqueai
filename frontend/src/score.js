@@ -722,6 +722,63 @@ export function combineVoices(score, staveId) {
   return { women: treble ? kept : null, men: bass ? kept : null, staveId: kept };
 }
 
+const SPLIT_PARTS = {
+  women: ["soprano", "alto"],
+  men: ["tenor", "bass-voice"],
+};
+
+/** Rend au soprano, à l'alto, au ténor et à la basse les voix qui avaient été réunies. */
+export function separateVoices(score) {
+  if (!score?.staves?.length) return false;
+  let changed = false;
+  const staves = [];
+  for (const stave of score.staves) {
+    const pair = SPLIT_PARTS[stave.part];
+    if (!pair) {
+      staves.push(stave);
+      continue;
+    }
+    changed = true;
+    const upper = PARTS.find((part) => part.id === pair[0]);
+    const lowerPart = PARTS.find((part) => part.id === pair[1]);
+    const lower = {
+      id: uid("s"),
+      name: lowerPart.label,
+      short: lowerPart.short,
+      clef: lowerPart.clef,
+      instrument: lowerPart.instrument,
+      part: lowerPart.id,
+      group: "choir",
+      rank: lowerPart.rank,
+    };
+    Object.assign(stave, {
+      name: upper.label,
+      short: upper.short,
+      clef: upper.clef,
+      instrument: upper.instrument,
+      part: upper.id,
+      group: "choir",
+      rank: upper.rank,
+    });
+    for (const measure of score.measures || []) {
+      if (!measure.events) measure.events = {};
+      const events = measure.events[stave.id] || [];
+      const kept = [];
+      const moved = [];
+      for (const event of events) {
+        if (Number(event.voice) === 2) moved.push(event);
+        else kept.push(event);
+        delete event.voice;
+      }
+      measure.events[stave.id] = kept;
+      measure.events[lower.id] = moved;
+    }
+    staves.push(stave, lower);
+  }
+  if (changed) score.staves = staves;
+  return changed;
+}
+
 export function removeStave(score, staveId) {
   if (score.staves.length < 2) return;
   score.staves = score.staves.filter((stave) => stave.id !== staveId);
