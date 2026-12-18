@@ -17085,6 +17085,41 @@
     { id: "64", label: "Quadruple", key: "7" },
     { id: "128", label: "Quintuple", key: "8" }
   ];
+  var NEUMES = [
+    { id: "punctum", label: "\u25A0", title: "Punctum, note carr\xE9e", notes: 1 },
+    { id: "virga", label: "\u2191", title: "Virga, note carr\xE9e avec hampe", notes: 1 },
+    { id: "podatus", label: "Pd", title: "Podatus : la note grave, puis l'aigu\xEB", notes: 2 },
+    { id: "clivis", label: "Cv", title: "Clivis : la note aigu\xEB, puis la grave", notes: 2 },
+    { id: "torculus", label: "Tr", title: "Torculus : grave, aigu\xEB, grave", notes: 3 },
+    { id: "porrectus", label: "Pr", title: "Porrectus : aigu\xEB, grave, aigu\xEB", notes: 3 },
+    { id: "climacus", label: "\u25C6", title: "Climacus : note carr\xE9e, puis des losanges", notes: 3 },
+    { id: "scandicus", label: "Sc", title: "Scandicus : trois notes montantes", notes: 3 },
+    { id: "quilisma", label: "~", title: "Quilisma", notes: 1 },
+    { id: "psalm", label: "Ps", title: "Note de psalmodie, notation libre", notes: 1, free: true }
+  ];
+  function chantHold(event) {
+    if (event?.neume !== "psalm") return 1;
+    const words = String(event.lyric || "").trim().split(/\s+/).filter(Boolean);
+    return Math.max(1, words.length);
+  }
+  function chantMoments(event, when, length) {
+    const pitches = event?.pitches || [];
+    if (!event?.neume) {
+      return pitches.map((pitch, index) => ({ pitch, index, when, length, lyric: true }));
+    }
+    const total = length * chantHold(event);
+    if (pitches.length <= 1) {
+      return pitches.map((pitch, index) => ({ pitch, index, when, length: total, lyric: true }));
+    }
+    const slice = total / pitches.length;
+    return pitches.map((pitch, index) => ({
+      pitch,
+      index,
+      when: when + slice * index,
+      length: slice,
+      lyric: index === 0
+    }));
+  }
   var CLEFS = [
     { id: "treble", label: "Sol" },
     { id: "bass", label: "Fa" },
@@ -17774,6 +17809,8 @@
     event.tie = false;
     event.slur = false;
     delete event.correction;
+    delete event.neume;
+    delete event.free;
   }
   function restEvents(score2, staveId2, ids) {
     const idSet = new Set(ids);
@@ -21336,7 +21373,7 @@ ${xml}
       for (const measure of score2.measures || []) {
         for (const event of measure.events[stave.id] || []) {
           const pitches = (event.pitches || []).map((pitch) => `${pitch.step}${pitch.octave}${pitch.accidental || ""}`).join(".");
-          text2 += `/${event.rest ? "r" : pitches},${event.duration},${event.dots || 0},${event.voice || 1},${event.lyric || ""}`;
+          text2 += `/${event.rest ? "r" : pitches},${event.duration},${event.dots || 0},${event.voice || 1},${event.lyric || ""},${event.neume || ""}`;
         }
       }
     }
@@ -21811,50 +21848,51 @@ ${xml}
             if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text2, language) });
             sung.set(singer, text2);
           }
-          (item.event.pitches || []).forEach((pitch, pitchIndex) => {
-            const freq = soundingFrequency(context, pitch, this.score.keySignature);
-            if (!freq) return;
+          for (const moment of chantMoments(item.event, when, length)) {
+            const freq = soundingFrequency(context, moment.pitch, this.score.keySignature);
+            if (!freq) continue;
             this.voiced += 1;
             if (instrument === "percussion") {
               if (instrumentLevel > 1e-3) {
                 const midi = 69 + 12 * Math.log2(freq / 440);
-                noise(context, this.master, when, length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
+                noise(context, this.master, moment.when, moment.length, peak * instrumentLevel, audibleFrequency(context, 180 + midi * 8) || 400);
               }
-              return;
+              continue;
             }
             if (instrument && instrumentLevel > 1e-3) {
-              scheduleOrnament(context, this.master, item, when, length, freq, peak * instrumentLevel, instrument, this.score);
+              scheduleOrnament(context, this.master, item, moment.when, moment.length, freq, peak * instrumentLevel, instrument, this.score);
             }
             singers.forEach((singer) => {
-              const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${pitchIndex}`;
+              const key = `${item.staveId}:${singer}:${item.event.voice || 1}:${moment.index}`;
               const remembered = memory.get(key);
               const linked = remembered && start - remembered.end < 0.09;
               const gain = singerGain(this.score, singer);
               const tone2 = voiceProfile(this.score, singer);
-              memory.set(key, { freq: placePitch(freq, tone2), end: start + length, slur: item.event.slur || item.event.tie });
+              memory.set(key, { freq: placePitch(freq, tone2), end: start + moment.length, slur: item.event.slur || item.event.tie || Boolean(item.event.neume) });
               if (gain <= 1e-3) return;
+              const syllable = moment.lyric ? sung.get(singer) || "" : "";
               try {
                 sing(
                   context,
                   this.master,
                   freq,
-                  when,
-                  length,
-                  share * gain * (pitchIndex === 0 ? 1 : 0.7),
+                  moment.when,
+                  moment.length,
+                  share * gain * (moment.index === 0 ? 1 : 0.7),
                   tone2,
-                  sung.get(singer) || "",
+                  syllable,
                   linked ? remembered.freq : 0,
                   Boolean(linked && remembered.slur),
                   language
                 );
               } catch {
                 try {
-                  tone2(context, this.master, freq, when, length, share * gain, "voice");
+                  tone2(context, this.master, freq, moment.when, moment.length, share * gain, "voice");
                 } catch {
                 }
               }
             });
-          });
+          }
         } catch {
         }
       }
@@ -51147,7 +51185,7 @@ ${xml}
     };
     tickables.forEach((note, index) => {
       const event = events[index];
-      if (event && !event.rest && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
+      if (event && !event.rest && !event.neume && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
       else flush();
     });
     flush();
@@ -51404,11 +51442,20 @@ ${xml}
           if (item.event) {
             el.setAttribute("data-note-id", item.event.id);
             if (item.event.correction) el.setAttribute("data-correction", "1");
+            if (item.event.neume) {
+              el.querySelectorAll(".vf-notehead, .vf-stem, .vf-flag").forEach((part) => {
+                part.setAttribute("opacity", "0");
+              });
+            }
             drawnById.set(item.event.id, el);
             markPitchHeads(el, item.event, options.pitchFocus);
           }
         });
         for (const group of groups) {
+          group.events.forEach((event, index) => {
+            if (!event.neume || event.rest) return;
+            drawNeume(context, group.tickables[index], event, selectedIds.has(event.id));
+          });
           for (const beam of group.beams) beam.setContext(context).draw();
           drawTuplets(context, group.tickables, group.events);
           group.events.forEach((event, index) => {
@@ -51607,6 +51654,73 @@ ${xml}
     const last = staves[staves.length - 1];
     const tail = !last ? 0 : voiceCarrier(last) ? voiceGap : instrumentGap;
     return { offsets, tail, systemHeight: 48 + cursor2 + tail };
+  }
+  function drawNeume(context, tickable, event, selected2) {
+    let ys = [];
+    try {
+      ys = tickable.getYs();
+    } catch {
+      return;
+    }
+    if (!ys.length) return;
+    const x = tickable.getAbsoluteX() + 6;
+    const ink = selected2 ? "#8c2f2a" : "#221c16";
+    const svg = context.svg;
+    const host = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    host.setAttribute("data-neume", event.neume);
+    host.setAttribute("data-note-id", event.id);
+    if (event.free || event.neume === "psalm") host.setAttribute("data-free", "1");
+    const square = (y, hollow) => {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      mark.setAttribute("x", String(x - 5));
+      mark.setAttribute("y", String(y - 5));
+      mark.setAttribute("width", "10");
+      mark.setAttribute("height", "10");
+      mark.setAttribute("fill", hollow ? "none" : ink);
+      mark.setAttribute("stroke", ink);
+      mark.setAttribute("stroke-width", hollow ? "1.6" : "0");
+      host.append(mark);
+    };
+    const diamond = (y) => {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      mark.setAttribute("points", `${x},${y - 6} ${x + 5},${y} ${x},${y + 6} ${x - 5},${y}`);
+      mark.setAttribute("fill", ink);
+      host.append(mark);
+    };
+    const line = (x1, y1, x2, y2, width = 1.4) => {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      mark.setAttribute("x1", String(x1));
+      mark.setAttribute("y1", String(y1));
+      mark.setAttribute("x2", String(x2));
+      mark.setAttribute("y2", String(y2));
+      mark.setAttribute("stroke", ink);
+      mark.setAttribute("stroke-width", String(width));
+      mark.setAttribute("stroke-linecap", "square");
+      host.append(mark);
+    };
+    if (event.neume === "quilisma") {
+      const y = ys[0];
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M ${x - 6} ${y + 3} l 4 -7 l 4 7 l 4 -7`);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", ink);
+      path.setAttribute("stroke-width", "1.8");
+      host.append(path);
+    } else if (event.neume === "porrectus" && ys.length >= 2) {
+      line(x - 4, ys[0], x + 6, ys[1], 5);
+      if (ys[2] != null) square(ys[2], false);
+    } else {
+      ys.forEach((y, index) => {
+        if (event.neume === "climacus" && index > 0) diamond(y);
+        else square(y, event.neume === "psalm");
+      });
+      if (["podatus", "clivis", "torculus", "scandicus", "climacus"].includes(event.neume)) {
+        for (let index = 1; index < ys.length; index += 1) line(x + 4, ys[index - 1], x + 4, ys[index]);
+      }
+    }
+    if (event.neume === "virga") line(x + 5, ys[0] - 4, x + 5, ys[0] - 24, 1.5);
+    if (event.neume === "psalm") line(x + 6, ys[0] - 7, x + 28, ys[0] - 7, 1.6);
+    svg.append(host);
   }
   function lyricLineY(system, staveIndex, tailGap, clef) {
     const stave = system[staveIndex][0];
@@ -51859,6 +51973,7 @@ ${xml}
   var activeMidis = /* @__PURE__ */ new Set();
   var chordMode = false;
   var tuplet = null;
+  var neumeDraft = null;
   var hearing = null;
   var entry = { duration: "q", dots: 0, accidental: null, step: null, octave: 4, pending: false, dynamic: "mf" };
   fillInstruments();
@@ -51871,6 +51986,7 @@ ${xml}
   var durationGlyph = { "w": "\u{1D15D}", "h": "\u{1D15E}", "q": "\u2669", "8": "\u266A", "16": "\u266C", "32": "\u{1D161}", "64": "\u{1D162}", "128": "\u{1D163}" };
   var accidentalGlyph = { "#": "\u266F", "b": "\u266D", "n": "\u266E", "##": "\u{1D12A}", "bb": "\u{1D12B}" };
   buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
+  buildButtons("#neumes", NEUMES.map((item) => ({ cmd: "neume", value: item.id, label: item.label, title: item.title })));
   buildButtons("#accidentals", Object.entries(accidentalGlyph).map(([value, label]) => ({ cmd: "accidental", value, label, title: value })));
   buildButtons("#solfege", SOLFEGE.map(([value, label]) => ({ cmd: "pitch", value, label, title: label })));
   buildButtons("#articulations", ARTICULATIONS.map((item) => ({
@@ -52401,7 +52517,10 @@ ${xml}
     paintPiano();
     paintInstrumentMix();
     markButtons();
-    if (!pinnedStatus) statusEl.textContent = hearing ? "\u25CF" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+    if (!pinnedStatus) {
+      const spec = NEUMES.find((item) => item.id === neumeDraft?.id);
+      statusEl.textContent = hearing ? "\u25CF" : neumeDraft?.pitches.length ? `${spec?.title || "Neume"} ${neumeDraft.pitches.length}/${neumeDraft.need}` : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+    }
     const caret = scoreEl.querySelector("[data-caret]");
     if (!caret) return;
     const box = caret.getBoundingClientRect();
@@ -52956,6 +53075,7 @@ ${xml}
     }
     if (!score) return;
     if (cmd === "duration") return setDuration(value);
+    if (cmd === "neume") return setNeume(value);
     if (cmd === "dot") return cycleDots();
     if (cmd === "rest") return write({ rest: true });
     if (cmd === "tuplet") {
@@ -53325,7 +53445,7 @@ ${xml}
     if (!allows("ecrire")) return;
     player.stop(false);
     const targetStave = stave || staveId;
-    if (chord && selectedId) {
+    if (chord && selectedId && !entry.neume) {
       const place = findLocation(score, selectedId);
       if (place && !place.event.rest && pitch) {
         commit();
@@ -53335,7 +53455,7 @@ ${xml}
         return;
       }
     }
-    if (chordMode && selectedId && pitch && measureIndex === null) {
+    if (chordMode && selectedId && pitch && measureIndex === null && !entry.neume) {
       const place = findLocation(score, selectedId);
       if (place && !place.event.rest) {
         commit();
@@ -53345,16 +53465,34 @@ ${xml}
         return;
       }
     }
+    let chantPitches = null;
+    if (entry.neume && !rest && pitch) {
+      const spec = NEUMES.find((item) => item.id === entry.neume);
+      if (spec?.notes > 1) {
+        if (!neumeDraft || neumeDraft.id !== spec.id) neumeDraft = { id: spec.id, need: spec.notes, pitches: [] };
+        neumeDraft.pitches.push({ ...pitch });
+        if (neumeDraft.pitches.length < spec.notes) {
+          draw();
+          return;
+        }
+        chantPitches = neumeDraft.pitches;
+        neumeDraft = { id: spec.id, need: spec.notes, pitches: [] };
+      } else if (spec) {
+        chantPitches = [{ ...pitch }];
+      }
+    }
+    const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
     const note = makeEvent({
       rest,
-      pitches: rest || !pitch ? [] : [{ ...pitch }],
-      duration: entry.duration,
-      dots: entry.dots,
-      dynamic: markDynamic(targetStave)
+      pitches: rest || !(chantPitches || pitch) ? [] : chantPitches || [{ ...pitch }],
+      duration: chant ? chant.free ? "h" : "q" : entry.duration,
+      dots: chant ? 0 : entry.dots,
+      dynamic: markDynamic(targetStave),
+      ...chant ? { neume: chant.id, free: Boolean(chant.free) } : {}
     });
-    if (tuplet && !rest) note.duration = tuplet.notes[0]?.duration || entry.duration;
-    if (tuplet && tuplet.notes[0]) note.dots = tuplet.notes[0].dots;
-    if (tuplet) {
+    if (tuplet && !rest && !note.neume) note.duration = tuplet.notes[0]?.duration || entry.duration;
+    if (tuplet && tuplet.notes[0] && !note.neume) note.dots = tuplet.notes[0].dots;
+    if (tuplet && !note.neume) {
       tuplet.notes.push(note);
       if (tuplet.notes.length < 3) {
         statusEl.textContent = `${tuplet.notes.length}/3`;
@@ -53416,6 +53554,20 @@ ${xml}
   }
   function setDuration(duration) {
     entry.duration = duration;
+    entry.neume = null;
+    neumeDraft = null;
+    draw();
+  }
+  function setNeume(id) {
+    if (entry.neume === id) {
+      entry.neume = null;
+      neumeDraft = null;
+    } else {
+      const spec = NEUMES.find((item) => item.id === id);
+      entry.neume = id;
+      neumeDraft = spec && spec.notes > 1 ? { id, need: spec.notes, pitches: [] } : null;
+      tuplet = null;
+    }
     draw();
   }
   function cycleDots() {
@@ -54895,7 +55047,10 @@ ${xml}
   }
   function markButtons() {
     document.querySelectorAll("[data-cmd='duration']").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.value === entry.duration));
+      button.setAttribute("aria-pressed", String(!entry.neume && button.dataset.value === entry.duration));
+    });
+    document.querySelectorAll("[data-cmd='neume']").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.value === entry.neume));
     });
     document.querySelectorAll("[data-cmd='accidental']").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.value === entry.accidental));

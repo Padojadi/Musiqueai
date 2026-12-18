@@ -295,6 +295,46 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   assert.ok(gaps.slice(2).every((gap) => Math.abs(gap - 160) < 1));
 });
 
+test("un punctum, un podatus et une psalmodie s'écrivent en notes carrées", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  const { createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.measures = score.measures.slice(0, 1);
+  const stave = score.staves[0].id;
+  insertEvent(score, stave, 0, 0, makeEvent({
+    neume: "punctum",
+    duration: "q",
+    pitches: [{ step: "d", octave: 4 }],
+  }));
+  insertEvent(score, stave, 0, 1, makeEvent({
+    neume: "podatus",
+    duration: "q",
+    pitches: [{ step: "c", octave: 4 }, { step: "e", octave: 4 }],
+  }));
+  insertEvent(score, stave, 0, 2, makeEvent({
+    neume: "psalm",
+    free: true,
+    duration: "h",
+    lyric: "Le Seigneur est",
+    pitches: [{ step: "g", octave: 4 }],
+  }));
+  renderScore(host, score, { width: 900 });
+  const punctum = host.querySelector("[data-neume='punctum']");
+  const podatus = host.querySelector("[data-neume='podatus']");
+  const psalm = host.querySelector("[data-neume='psalm']");
+  assert.equal(punctum.querySelectorAll("rect").length, 1);
+  assert.equal(podatus.querySelectorAll("rect").length, 2);
+  assert.equal(psalm.getAttribute("data-free"), "1");
+  assert.equal(psalm.querySelector("rect").getAttribute("fill"), "none");
+  assert.ok(psalm.querySelector("line"));
+});
+
 test("un texte libre s'écrit sur la partition, à part des paroles", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
   globalThis.window = dom.window;

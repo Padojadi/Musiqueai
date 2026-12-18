@@ -164,7 +164,7 @@ function createBeams(tickables, events, stem) {
   };
   tickables.forEach((note, index) => {
     const event = events[index];
-    if (event && !event.rest && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
+    if (event && !event.rest && !event.neume && ["8", "16", "32", "64", "128"].includes(event.duration)) group.push(note);
     else flush();
   });
   flush();
@@ -445,12 +445,21 @@ function paintScore(container, score, options = {}) {
         if (item.event) {
           el.setAttribute("data-note-id", item.event.id);
           if (item.event.correction) el.setAttribute("data-correction", "1");
+          if (item.event.neume) {
+            el.querySelectorAll(".vf-notehead, .vf-stem, .vf-flag").forEach((part) => {
+              part.setAttribute("opacity", "0");
+            });
+          }
           drawnById.set(item.event.id, el);
           markPitchHeads(el, item.event, options.pitchFocus);
         }
       });
 
       for (const group of groups) {
+        group.events.forEach((event, index) => {
+          if (!event.neume || event.rest) return;
+          drawNeume(context, group.tickables[index], event, selectedIds.has(event.id));
+        });
         for (const beam of group.beams) beam.setContext(context).draw();
         drawTuplets(context, group.tickables, group.events);
         group.events.forEach((event, index) => {
@@ -660,6 +669,74 @@ function staveLayout(staves, voiceGap, instrumentGap) {
   const last = staves[staves.length - 1];
   const tail = !last ? 0 : voiceCarrier(last) ? voiceGap : instrumentGap;
   return { offsets, tail, systemHeight: 48 + cursor + tail };
+}
+
+function drawNeume(context, tickable, event, selected) {
+  let ys = [];
+  try {
+    ys = tickable.getYs();
+  } catch {
+    return;
+  }
+  if (!ys.length) return;
+  const x = tickable.getAbsoluteX() + 6;
+  const ink = selected ? "#8c2f2a" : "#221c16";
+  const svg = context.svg;
+  const host = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  host.setAttribute("data-neume", event.neume);
+  host.setAttribute("data-note-id", event.id);
+  if (event.free || event.neume === "psalm") host.setAttribute("data-free", "1");
+  const square = (y, hollow) => {
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    mark.setAttribute("x", String(x - 5));
+    mark.setAttribute("y", String(y - 5));
+    mark.setAttribute("width", "10");
+    mark.setAttribute("height", "10");
+    mark.setAttribute("fill", hollow ? "none" : ink);
+    mark.setAttribute("stroke", ink);
+    mark.setAttribute("stroke-width", hollow ? "1.6" : "0");
+    host.append(mark);
+  };
+  const diamond = (y) => {
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    mark.setAttribute("points", `${x},${y - 6} ${x + 5},${y} ${x},${y + 6} ${x - 5},${y}`);
+    mark.setAttribute("fill", ink);
+    host.append(mark);
+  };
+  const line = (x1, y1, x2, y2, width = 1.4) => {
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    mark.setAttribute("x1", String(x1));
+    mark.setAttribute("y1", String(y1));
+    mark.setAttribute("x2", String(x2));
+    mark.setAttribute("y2", String(y2));
+    mark.setAttribute("stroke", ink);
+    mark.setAttribute("stroke-width", String(width));
+    mark.setAttribute("stroke-linecap", "square");
+    host.append(mark);
+  };
+  if (event.neume === "quilisma") {
+    const y = ys[0];
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M ${x - 6} ${y + 3} l 4 -7 l 4 7 l 4 -7`);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", ink);
+    path.setAttribute("stroke-width", "1.8");
+    host.append(path);
+  } else if (event.neume === "porrectus" && ys.length >= 2) {
+    line(x - 4, ys[0], x + 6, ys[1], 5);
+    if (ys[2] != null) square(ys[2], false);
+  } else {
+    ys.forEach((y, index) => {
+      if (event.neume === "climacus" && index > 0) diamond(y);
+      else square(y, event.neume === "psalm");
+    });
+    if (["podatus", "clivis", "torculus", "scandicus", "climacus"].includes(event.neume)) {
+      for (let index = 1; index < ys.length; index += 1) line(x + 4, ys[index - 1], x + 4, ys[index]);
+    }
+  }
+  if (event.neume === "virga") line(x + 5, ys[0] - 4, x + 5, ys[0] - 24, 1.5);
+  if (event.neume === "psalm") line(x + 6, ys[0] - 7, x + 28, ys[0] - 7, 1.6);
+  svg.append(host);
 }
 
 function lyricLineY(system, staveIndex, tailGap, clef) {

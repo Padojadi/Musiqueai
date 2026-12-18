@@ -83,6 +83,7 @@ import {
   METERS,
   PARTS,
   PART_GROUPS,
+  NEUMES,
   ORNAMENTS,
   SOLFEGE,
   closestPitch,
@@ -159,6 +160,7 @@ const sessions = new Map();
 let activeMidis = new Set();
 let chordMode = false;
 let tuplet = null;
+let neumeDraft = null;
 let hearing = null;
 const entry = { duration: "q", dots: 0, accidental: null, step: null, octave: 4, pending: false, dynamic: "mf" };
 
@@ -172,6 +174,7 @@ fillParts();
 const durationGlyph = {'w': '𝅝', 'h': '𝅗𝅥', 'q': '♩', '8': '♪', '16': '♬', '32': '𝅘𝅥𝅯', '64': '𝅘𝅥𝅰', '128': '𝅘𝅥𝅱'};
 const accidentalGlyph = {'#': '♯', 'b': '♭', 'n': '♮', '##': '𝄪', 'bb': '𝄫'};
 buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
+buildButtons("#neumes", NEUMES.map((item) => ({ cmd: "neume", value: item.id, label: item.label, title: item.title })));
 buildButtons("#accidentals", Object.entries(accidentalGlyph).map(([value, label]) => ({ cmd: "accidental", value, label, title: value })));
 buildButtons("#solfege", SOLFEGE.map(([value, label]) => ({ cmd: "pitch", value, label, title: label })));
 buildButtons("#articulations", ARTICULATIONS.map((item) => ({
@@ -687,7 +690,16 @@ function draw() {
   paintPiano();
   paintInstrumentMix();
   markButtons();
-  if (!pinnedStatus) statusEl.textContent = hearing ? "●" : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
+  if (!pinnedStatus) {
+    const spec = NEUMES.find((item) => item.id === neumeDraft?.id);
+    statusEl.textContent = hearing
+      ? "●"
+      : neumeDraft?.pitches.length
+        ? `${spec?.title || "Neume"} ${neumeDraft.pitches.length}/${neumeDraft.need}`
+        : tuplet
+          ? `${tuplet.notes.length}/3`
+          : passageLabel();
+  }
   const caret = scoreEl.querySelector("[data-caret]");
   if (!caret) return;
   const box = caret.getBoundingClientRect();
@@ -1224,6 +1236,7 @@ function onClick(event) {
   if (cmd === "isolate-voices") { isolate("voices"); return; }
   if (!score) return;
   if (cmd === "duration") return setDuration(value);
+  if (cmd === "neume") return setNeume(value);
   if (cmd === "dot") return cycleDots();
   if (cmd === "rest") return write({ rest: true });
   if (cmd === "tuplet") {
@@ -1541,7 +1554,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
   if (!allows("ecrire")) return;
   player.stop(false);
   const targetStave = stave || staveId;
-  if (chord && selectedId) {
+  if (chord && selectedId && !entry.neume) {
     const place = findLocation(score, selectedId);
     if (place && !place.event.rest && pitch) {
       commit();
@@ -1551,7 +1564,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
       return;
     }
   }
-  if (chordMode && selectedId && pitch && measureIndex === null) {
+  if (chordMode && selectedId && pitch && measureIndex === null && !entry.neume) {
     const place = findLocation(score, selectedId);
     if (place && !place.event.rest) {
       commit();
@@ -1561,16 +1574,34 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
       return;
     }
   }
+  let chantPitches = null;
+  if (entry.neume && !rest && pitch) {
+    const spec = NEUMES.find((item) => item.id === entry.neume);
+    if (spec?.notes > 1) {
+      if (!neumeDraft || neumeDraft.id !== spec.id) neumeDraft = { id: spec.id, need: spec.notes, pitches: [] };
+      neumeDraft.pitches.push({ ...pitch });
+      if (neumeDraft.pitches.length < spec.notes) {
+        draw();
+        return;
+      }
+      chantPitches = neumeDraft.pitches;
+      neumeDraft = { id: spec.id, need: spec.notes, pitches: [] };
+    } else if (spec) {
+      chantPitches = [{ ...pitch }];
+    }
+  }
+  const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
   const note = makeEvent({
     rest,
-    pitches: rest || !pitch ? [] : [{ ...pitch }],
-    duration: entry.duration,
-    dots: entry.dots,
+    pitches: rest || !(chantPitches || pitch) ? [] : (chantPitches || [{ ...pitch }]),
+    duration: chant ? (chant.free ? "h" : "q") : entry.duration,
+    dots: chant ? 0 : entry.dots,
     dynamic: markDynamic(targetStave),
+    ...(chant ? { neume: chant.id, free: Boolean(chant.free) } : {}),
   });
-  if (tuplet && !rest) note.duration = tuplet.notes[0]?.duration || entry.duration;
-  if (tuplet && tuplet.notes[0]) note.dots = tuplet.notes[0].dots;
-  if (tuplet) {
+  if (tuplet && !rest && !note.neume) note.duration = tuplet.notes[0]?.duration || entry.duration;
+  if (tuplet && tuplet.notes[0] && !note.neume) note.dots = tuplet.notes[0].dots;
+  if (tuplet && !note.neume) {
     tuplet.notes.push(note);
     if (tuplet.notes.length < 3) {
       statusEl.textContent = `${tuplet.notes.length}/3`;
@@ -1637,6 +1668,21 @@ function nextPitch(step) {
 
 function setDuration(duration) {
   entry.duration = duration;
+  entry.neume = null;
+  neumeDraft = null;
+  draw();
+}
+
+function setNeume(id) {
+  if (entry.neume === id) {
+    entry.neume = null;
+    neumeDraft = null;
+  } else {
+    const spec = NEUMES.find((item) => item.id === id);
+    entry.neume = id;
+    neumeDraft = spec && spec.notes > 1 ? { id, need: spec.notes, pitches: [] } : null;
+    tuplet = null;
+  }
   draw();
 }
 
@@ -3263,7 +3309,10 @@ async function download(kind) {
 
 function markButtons() {
   document.querySelectorAll("[data-cmd='duration']").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.value === entry.duration));
+    button.setAttribute("aria-pressed", String(!entry.neume && button.dataset.value === entry.duration));
+  });
+  document.querySelectorAll("[data-cmd='neume']").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.value === entry.neume));
   });
   document.querySelectorAll("[data-cmd='accidental']").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.value === entry.accidental));
