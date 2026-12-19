@@ -18489,8 +18489,9 @@
     if (!part || part.group === "choir" || part.group === "solo") return [];
     return [part.id];
   }
-  function addPrelude(score2, choice, measures = BORROW_SYSTEM) {
-    if (!preludeParts(choice).length) return null;
+  function addPrelude(score2, choice, measures = BORROW_SYSTEM, withPiano = false) {
+    const parts = preludeParts(choice);
+    if (!parts.length && !withPiano) return null;
     const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
     insertMeasures(score2, 0, count);
     for (const stave of score2.staves) {
@@ -18501,7 +18502,9 @@
       const number = systemIndex(index);
       if (!systems.includes(number)) systems.push(number);
     }
-    const ids = addInstruments(score2, choice, systems);
+    const ids = parts.length ? addInstruments(score2, choice, systems) : [];
+    const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", systems));
     return { ids, count };
   }
   function pastePassage(score2, measureIndex, passage) {
@@ -52756,7 +52759,9 @@ ${xml}
     one.label = "Un instrument";
     for (const part of PARTS) {
       if (part.group !== "orchestra" && part.group !== "accompaniment") continue;
-      one.append(partOption(part));
+      const option = partOption(part);
+      if (part.id === "piano") option.textContent = "Piano, cl\xE9 de sol et cl\xE9 de fa";
+      one.append(option);
     }
     instrumentAddEl.append(one);
     const many = document.createElement("optgroup");
@@ -53464,7 +53469,8 @@ ${xml}
   function addPreludeChoice() {
     if (!score || !allows("harmoniser")) return;
     commit();
-    const placed = addPrelude(score, instrumentAddEl?.value);
+    const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+    const placed = addPrelude(score, instrumentAddEl?.value, void 0, withPiano);
     if (!placed) {
       past.pop();
       reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
@@ -53476,7 +53482,9 @@ ${xml}
     selection = null;
     remember();
     draw();
-    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+    const piano = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter((stave) => stave?.part === "piano");
+    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter((stave) => stave && stave.part !== "piano").map((stave) => stave.name);
+    if (piano.length) names.push("Piano, cl\xE9 de sol et cl\xE9 de fa");
     const unique = names.filter((name, index) => names.indexOf(name) === index);
     reportHarmony(unique.length > 1 ? `Pr\xE9lude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence apr\xE8s.` : `Pr\xE9lude de ${placed.count} mesures : ${unique[0]}. Le chant commence apr\xE8s.`);
   }

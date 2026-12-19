@@ -162,6 +162,7 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 #instrument-add, #instrument-scope, #borrow-score { max-width: 180px; }
 .instrument-systems { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .instrument-systems label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+.prelude-piano { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
 #instrument { max-width: 190px; }
 #language { max-width: 168px; }
 #lyric, #chord { width: 140px; }

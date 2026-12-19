@@ -518,7 +518,9 @@ function fillInstrumentAdds() {
   one.label = "Un instrument";
   for (const part of PARTS) {
     if (part.group !== "orchestra" && part.group !== "accompaniment") continue;
-    one.append(partOption(part));
+    const option = partOption(part);
+    if (part.id === "piano") option.textContent = "Piano, clé de sol et clé de fa";
+    one.append(option);
   }
   instrumentAddEl.append(one);
   const many = document.createElement("optgroup");
@@ -1231,7 +1233,8 @@ function addInstrumentChoice() {
 function addPreludeChoice() {
   if (!score || !allows("harmoniser")) return;
   commit();
-  const placed = addPrelude(score, instrumentAddEl?.value);
+  const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+  const placed = addPrelude(score, instrumentAddEl?.value, undefined, withPiano);
   if (!placed) {
     past.pop();
     reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
@@ -1243,7 +1246,14 @@ function addPreludeChoice() {
   selection = null;
   remember();
   draw();
-  const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+  const piano = placed.ids
+    .map((id) => score.staves.find((stave) => stave.id === id))
+    .filter((stave) => stave?.part === "piano");
+  const names = placed.ids
+    .map((id) => score.staves.find((stave) => stave.id === id))
+    .filter((stave) => stave && stave.part !== "piano")
+    .map((stave) => stave.name);
+  if (piano.length) names.push("Piano, clé de sol et clé de fa");
   const unique = names.filter((name, index) => names.indexOf(name) === index);
   reportHarmony(unique.length > 1
     ? `Prélude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence après.`

@@ -567,6 +567,14 @@ test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", ()
   assert.equal(group.measures[4].events[group.staves[0].id][0].pitches[0].step, "d");
   assert.ok(group.staves.filter((stave) => stave.part === "cello").every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
   assert.equal(addPrelude(score, "soprano"), null);
+  const together = createScore();
+  const both = addPrelude(together, "violin", 4, true);
+  const piano = together.staves.filter((stave) => stave.part === "piano");
+  assert.equal(piano.length, 2);
+  assert.deepEqual(piano.map((stave) => stave.clef), ["treble", "bass"]);
+  assert.ok(piano.every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
+  assert.ok(together.staves.some((stave) => stave.part === "violin" && staveOnMeasure(stave, 0)));
+  assert.equal(both.ids.length, 3);
 });
 
 test("un autre chant s'insère en entier ou par système", () => {

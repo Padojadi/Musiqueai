@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=100">
+  <link rel="stylesheet" href="styles.css?v=101">
 </head>
 <body>
   <header class="bar">
@@ -105,6 +105,10 @@
       </select>
       <span id="instrument-systems" class="instrument-systems" hidden></span>
       <button type="button" data-cmd="add-instruments" title="Ajouter l'instrument choisi sur les systèmes choisis">Ajouter</button>
+      <label class="prelude-piano" title="Ajouter en même temps le piano, avec la clé de sol et la clé de fa">
+        <input id="prelude-piano" type="checkbox">
+        Piano, clé de sol et clé de fa
+      </label>
       <button type="button" data-cmd="add-prelude" title="Insérer un prélude de quatre mesures au début, avec l'instrument ou le groupe choisi">Prélude</button>
       <select id="instrument-line" aria-label="Ligne d'instrument" title="Ligne d'instrument à retirer"></select>
       <button type="button" data-cmd="remove-instrument" title="Retirer la ligne d'instrument choisie. Les voix restent.">Retirer</button>
@@ -254,6 +258,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=100"></script>
+  <script src="dist/app.js?v=101"></script>
 </body>
 </html>

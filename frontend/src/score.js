@@ -1238,8 +1238,9 @@ function preludeParts(choice) {
 }
 
 /** Insère un prélude au début. Le chant déjà écrit commence après. */
-export function addPrelude(score, choice, measures = BORROW_SYSTEM) {
-  if (!preludeParts(choice).length) return null;
+export function addPrelude(score, choice, measures = BORROW_SYSTEM, withPiano = false) {
+  const parts = preludeParts(choice);
+  if (!parts.length && !withPiano) return null;
   const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
   insertMeasures(score, 0, count);
   for (const stave of score.staves) {
@@ -1250,7 +1251,9 @@ export function addPrelude(score, choice, measures = BORROW_SYSTEM) {
     const number = systemIndex(index);
     if (!systems.includes(number)) systems.push(number);
   }
-  const ids = addInstruments(score, choice, systems);
+  const ids = parts.length ? addInstruments(score, choice, systems) : [];
+  const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", systems));
   return { ids, count };
 }
 
