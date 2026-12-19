@@ -21,7 +21,7 @@ import {
   Volta,
   Flow,
 } from "vexflow";
-import { completeTupletGroups, staveOnMeasure } from "./score.js";
+import { completeTupletGroups, scoreLines, staveOnMeasure } from "./score.js";
 import { vexKey } from "./theory.js";
 import { voiceCarrier } from "./voice.js";
 
@@ -309,7 +309,8 @@ function paintScore(container, score, options = {}) {
   container.appendChild(host);
 
   const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
-  const lines = Math.max(1, Math.ceil(score.measures.length / perLine));
+  const lineSpans = scoreLines(score, perLine);
+  const lines = lineSpans.length;
   const look = lyricLook(score);
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
@@ -323,8 +324,8 @@ function paintScore(container, score, options = {}) {
   const layouts = [];
   let lineTop = heading;
   for (let line = 0; line < lines; line += 1) {
-    const from = line * perLine;
-    const count = Math.min(perLine, Math.max(0, score.measures.length - from));
+    const from = lineSpans[line].from;
+    const count = lineSpans[line].count;
     const visible = score.staves.filter((stave) => {
       for (let offset = 0; offset < count; offset += 1) {
         if (staveOnMeasure(stave, from + offset)) return true;

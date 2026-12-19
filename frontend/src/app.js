@@ -22,6 +22,7 @@ import {
   addStaffGroup,
   addInstruments,
   addPrelude,
+  clampPreludeLine,
   borrowInto,
   passageSpans,
   staveOnMeasure,
@@ -470,6 +471,17 @@ instrumentScopeEl?.addEventListener("change", () => {
   instrumentSystemsEl.hidden = !picking;
   if (picking) paintInstrumentSystems(true);
 });
+document.querySelector("#prelude-per-line")?.addEventListener("change", (event) => {
+  if (!score?.preludeMeasures) return;
+  const next = clampPreludeLine(event.target.value);
+  event.target.value = String(next);
+  if (score.preludePerLine === next) return;
+  commit();
+  score.preludePerLine = next;
+  remember();
+  draw();
+  reportHarmony(`Prélude : ${next} mesure${next > 1 ? "s" : ""} par ligne.`);
+});
 borrowScoreEl?.addEventListener("change", () => {
   const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
   paintBorrowSpans(source || null);
@@ -757,6 +769,8 @@ function syncForm() {
   paintInstrumentLines();
   paintInstrumentSystems(false);
   paintRemovals();
+  const preludeLineEl = document.querySelector("#prelude-per-line");
+  if (preludeLineEl && score.preludePerLine) setControl(preludeLineEl, String(score.preludePerLine));
   const place = selected();
   setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
   const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -1238,7 +1252,8 @@ function addPreludeChoice() {
   if (!score || !allows("harmoniser")) return;
   commit();
   const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
-  const placed = addPrelude(score, instrumentAddEl?.value, undefined, withPiano);
+  const perLine = clampPreludeLine(document.querySelector("#prelude-per-line")?.value);
+  const placed = addPrelude(score, instrumentAddEl?.value, null, withPiano, perLine);
   if (!placed) {
     past.pop();
     reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
@@ -1260,8 +1275,8 @@ function addPreludeChoice() {
   if (piano.length) names.push("Piano, clé de sol et clé de fa");
   const unique = names.filter((name, index) => names.indexOf(name) === index);
   reportHarmony(unique.length > 1
-    ? `Prélude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence après.`
-    : `Prélude de ${placed.count} mesures : ${unique[0]}. Le chant commence après.`);
+    ? `Prélude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique.join(", ")}. Le chant commence après.`
+    : `Prélude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique[0]}. Le chant commence après.`);
 }
 
 function borrowFromSong() {

@@ -948,6 +948,7 @@ export function insertMeasures(score, index, count = 1) {
   score.measures.splice(at, 0, ...blanks);
   shiftWritings(score, at, blanks.length);
   shiftSpans(score, at, blanks.length);
+  if (score.preludeMeasures && at < score.preludeMeasures) score.preludeMeasures += blanks.length;
   return at;
 }
 
@@ -1168,7 +1169,7 @@ function placeInstrument(score, partId, spans, duplicate) {
 }
 
 /** Ajoute un instrument, ou un groupe, sur les systèmes demandés. `systems` vide : tous. */
-export function addInstruments(score, choice, systems = null) {
+export function addInstruments(score, choice, systems = null, measureSpan = null) {
   const value = String(choice || "");
   let partIds = [];
   let duplicate = true;
@@ -1185,7 +1186,9 @@ export function addInstruments(score, choice, systems = null) {
   const wanted = Array.isArray(systems) && systems.length
     ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))]
     : null;
-  const spans = wanted ? spansForSystems(wanted) : null;
+  const spans = measureSpan
+    ? [{ from: measureSpan.from, to: measureSpan.to }]
+    : wanted ? spansForSystems(wanted) : null;
   return partIds.flatMap((partId) => placeInstrument(score, partId, spans, duplicate));
 }
 
@@ -1237,23 +1240,49 @@ function preludeParts(choice) {
   return [part.id];
 }
 
+export function clampPreludeLine(value) {
+  const count = Math.round(Number(value) || BORROW_SYSTEM);
+  return Math.max(1, Math.min(8, count));
+}
+
+/** Lignes du chant. Le prélude garde son propre nombre de mesures par ligne. */
+export function scoreLines(score, songPerLine) {
+  const total = score?.measures?.length || 0;
+  const prelude = Math.max(0, Math.min(total, Math.round(Number(score?.preludeMeasures) || 0)));
+  const preludeLine = score?.preludePerLine ? clampPreludeLine(score.preludePerLine) : songPerLine;
+  const lines = [];
+  let index = 0;
+  const push = (limit, per) => {
+    const width = Math.max(1, per || 1);
+    while (index < limit) {
+      const count = Math.min(width, limit - index);
+      lines.push({ from: index, count });
+      index += count;
+    }
+  };
+  if (prelude > 0) push(prelude, preludeLine);
+  push(total, songPerLine);
+  if (!lines.length) lines.push({ from: 0, count: 0 });
+  return lines;
+}
+
 /** Insère un prélude au début. Le chant déjà écrit commence après. */
-export function addPrelude(score, choice, measures = BORROW_SYSTEM, withPiano = false) {
+export function addPrelude(score, choice, measures = null, withPiano = false, perLine = BORROW_SYSTEM) {
   const parts = preludeParts(choice);
   if (!parts.length && !withPiano) return null;
-  const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
+  const line = clampPreludeLine(perLine);
+  const count = Math.max(line, Math.round(Number(measures) || BORROW_SYSTEM));
+  const before = Number(score.preludeMeasures) || 0;
   insertMeasures(score, 0, count);
+  score.preludeMeasures = before + count;
+  score.preludePerLine = line;
   for (const stave of score.staves) {
     if (!stave.spans) stave.spans = [{ from: count, to: null }];
   }
-  const systems = [];
-  for (let index = 0; index < count; index += 1) {
-    const number = systemIndex(index);
-    if (!systems.includes(number)) systems.push(number);
-  }
-  const ids = parts.length ? addInstruments(score, choice, systems) : [];
+  const span = { from: 0, to: count - 1 };
+  const ids = parts.length ? addInstruments(score, choice, null, span) : [];
   const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
-  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", systems));
+  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", null, span));
   return { ids, count };
 }
 
@@ -1283,11 +1312,14 @@ export function deleteMeasures(score, from, to) {
   if (count >= score.measures.length) {
     score.measures.splice(0, score.measures.length, blankMeasure(score));
     score.writings = [];
+    delete score.preludeMeasures;
+    delete score.preludePerLine;
     return 0;
   }
   score.measures.splice(start, count);
   dropWritings(score, start, count);
   dropSpans(score, start, count);
+  shrinkPrelude(score, start, count);
   return start;
 }
 
@@ -1319,6 +1351,14 @@ export function deleteMeasure(score, measureIndex) {
   score.measures.splice(index, 1);
   dropWritings(score, index, 1);
   dropSpans(score, index, 1);
+  shrinkPrelude(score, index, 1);
+}
+
+function shrinkPrelude(score, start, count) {
+  if (!score.preludeMeasures || start >= score.preludeMeasures) return;
+  const cut = Math.min(start + count, score.preludeMeasures) - start;
+  score.preludeMeasures = Math.max(0, score.preludeMeasures - cut);
+  if (!score.preludeMeasures) delete score.preludePerLine;
 }
 
 function clampWriting(score, item) {

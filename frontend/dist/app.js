@@ -18239,6 +18239,7 @@
     score2.measures.splice(at, 0, ...blanks);
     shiftWritings(score2, at, blanks.length);
     shiftSpans(score2, at, blanks.length);
+    if (score2.preludeMeasures && at < score2.preludeMeasures) score2.preludeMeasures += blanks.length;
     return at;
   }
   function capturePassage(score2, from, to) {
@@ -18426,7 +18427,7 @@
     }
     return ids;
   }
-  function addInstruments(score2, choice, systems = null) {
+  function addInstruments(score2, choice, systems = null, measureSpan2 = null) {
     const value = String(choice || "");
     let partIds = [];
     let duplicate = true;
@@ -18441,7 +18442,7 @@
       partIds = [part.id];
     }
     const wanted = Array.isArray(systems) && systems.length ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))] : null;
-    const spans = wanted ? spansForSystems(wanted) : null;
+    const spans = measureSpan2 ? [{ from: measureSpan2.from, to: measureSpan2.to }] : wanted ? spansForSystems(wanted) : null;
     return partIds.flatMap((partId) => placeInstrument(score2, partId, spans, duplicate));
   }
   function shiftSpans(score2, at, count) {
@@ -18489,22 +18490,45 @@
     if (!part || part.group === "choir" || part.group === "solo") return [];
     return [part.id];
   }
-  function addPrelude(score2, choice, measures = BORROW_SYSTEM, withPiano = false) {
+  function clampPreludeLine(value) {
+    const count = Math.round(Number(value) || BORROW_SYSTEM);
+    return Math.max(1, Math.min(8, count));
+  }
+  function scoreLines(score2, songPerLine) {
+    const total = score2?.measures?.length || 0;
+    const prelude = Math.max(0, Math.min(total, Math.round(Number(score2?.preludeMeasures) || 0)));
+    const preludeLine = score2?.preludePerLine ? clampPreludeLine(score2.preludePerLine) : songPerLine;
+    const lines = [];
+    let index = 0;
+    const push = (limit2, per) => {
+      const width = Math.max(1, per || 1);
+      while (index < limit2) {
+        const count = Math.min(width, limit2 - index);
+        lines.push({ from: index, count });
+        index += count;
+      }
+    };
+    if (prelude > 0) push(prelude, preludeLine);
+    push(total, songPerLine);
+    if (!lines.length) lines.push({ from: 0, count: 0 });
+    return lines;
+  }
+  function addPrelude(score2, choice, measures = null, withPiano = false, perLine = BORROW_SYSTEM) {
     const parts = preludeParts(choice);
     if (!parts.length && !withPiano) return null;
-    const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
+    const line = clampPreludeLine(perLine);
+    const count = Math.max(line, Math.round(Number(measures) || BORROW_SYSTEM));
+    const before = Number(score2.preludeMeasures) || 0;
     insertMeasures(score2, 0, count);
+    score2.preludeMeasures = before + count;
+    score2.preludePerLine = line;
     for (const stave of score2.staves) {
       if (!stave.spans) stave.spans = [{ from: count, to: null }];
     }
-    const systems = [];
-    for (let index = 0; index < count; index += 1) {
-      const number = systemIndex(index);
-      if (!systems.includes(number)) systems.push(number);
-    }
-    const ids = parts.length ? addInstruments(score2, choice, systems) : [];
+    const span = { from: 0, to: count - 1 };
+    const ids = parts.length ? addInstruments(score2, choice, null, span) : [];
     const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
-    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", systems));
+    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
     return { ids, count };
   }
   function pastePassage(score2, measureIndex, passage) {
@@ -18531,11 +18555,14 @@
     if (count >= score2.measures.length) {
       score2.measures.splice(0, score2.measures.length, blankMeasure(score2));
       score2.writings = [];
+      delete score2.preludeMeasures;
+      delete score2.preludePerLine;
       return 0;
     }
     score2.measures.splice(start, count);
     dropWritings(score2, start, count);
     dropSpans(score2, start, count);
+    shrinkPrelude(score2, start, count);
     return start;
   }
   function removeSystems(score2, systems) {
@@ -18561,6 +18588,13 @@
     score2.measures.splice(index, 1);
     dropWritings(score2, index, 1);
     dropSpans(score2, index, 1);
+    shrinkPrelude(score2, index, 1);
+  }
+  function shrinkPrelude(score2, start, count) {
+    if (!score2.preludeMeasures || start >= score2.preludeMeasures) return;
+    const cut = Math.min(start + count, score2.preludeMeasures) - start;
+    score2.preludeMeasures = Math.max(0, score2.preludeMeasures - cut);
+    if (!score2.preludeMeasures) delete score2.preludePerLine;
   }
   function clampWriting(score2, item) {
     const last = Math.max(0, (score2.measures || []).length - 1);
@@ -51737,7 +51771,8 @@ ${xml}
     host.className = "sheet";
     container.appendChild(host);
     const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
-    const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
+    const lineSpans = scoreLines(score2, perLine);
+    const lines = lineSpans.length;
     const look = lyricLook(score2);
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
@@ -51751,8 +51786,8 @@ ${xml}
     const layouts = [];
     let lineTop = heading;
     for (let line = 0; line < lines; line += 1) {
-      const from = line * perLine;
-      const count = Math.min(perLine, Math.max(0, score2.measures.length - from));
+      const from = lineSpans[line].from;
+      const count = lineSpans[line].count;
       const visible = score2.staves.filter((stave) => {
         for (let offset = 0; offset < count; offset += 1) {
           if (staveOnMeasure(stave, from + offset)) return true;
@@ -52743,6 +52778,17 @@ ${xml}
     instrumentSystemsEl.hidden = !picking;
     if (picking) paintInstrumentSystems(true);
   });
+  document.querySelector("#prelude-per-line")?.addEventListener("change", (event) => {
+    if (!score?.preludeMeasures) return;
+    const next = clampPreludeLine(event.target.value);
+    event.target.value = String(next);
+    if (score.preludePerLine === next) return;
+    commit();
+    score.preludePerLine = next;
+    remember();
+    draw();
+    reportHarmony(`Pr\xE9lude : ${next} mesure${next > 1 ? "s" : ""} par ligne.`);
+  });
   borrowScoreEl?.addEventListener("change", () => {
     const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
     paintBorrowSpans(source || null);
@@ -53016,6 +53062,8 @@ ${xml}
     paintInstrumentLines();
     paintInstrumentSystems(false);
     paintRemovals();
+    const preludeLineEl = document.querySelector("#prelude-per-line");
+    if (preludeLineEl && score.preludePerLine) setControl(preludeLineEl, String(score.preludePerLine));
     const place = selected();
     setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
     const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -53504,7 +53552,8 @@ ${xml}
     if (!score || !allows("harmoniser")) return;
     commit();
     const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
-    const placed = addPrelude(score, instrumentAddEl?.value, void 0, withPiano);
+    const perLine = clampPreludeLine(document.querySelector("#prelude-per-line")?.value);
+    const placed = addPrelude(score, instrumentAddEl?.value, null, withPiano, perLine);
     if (!placed) {
       past.pop();
       reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
@@ -53520,7 +53569,7 @@ ${xml}
     const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter((stave) => stave && stave.part !== "piano").map((stave) => stave.name);
     if (piano.length) names.push("Piano, cl\xE9 de sol et cl\xE9 de fa");
     const unique = names.filter((name, index) => names.indexOf(name) === index);
-    reportHarmony(unique.length > 1 ? `Pr\xE9lude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence apr\xE8s.` : `Pr\xE9lude de ${placed.count} mesures : ${unique[0]}. Le chant commence apr\xE8s.`);
+    reportHarmony(unique.length > 1 ? `Pr\xE9lude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique.join(", ")}. Le chant commence apr\xE8s.` : `Pr\xE9lude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique[0]}. Le chant commence apr\xE8s.`);
   }
   function borrowFromSong() {
     if (!score || !allows("ecrire")) return;

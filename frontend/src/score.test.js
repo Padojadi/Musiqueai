@@ -7,6 +7,7 @@ import {
   addStaffGroup,
   addInstruments,
   addPrelude,
+  scoreLines,
   borrowInto,
   passageSpans,
   staveOnMeasure,
@@ -576,6 +577,28 @@ test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", ()
   assert.ok(piano.every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
   assert.ok(together.staves.some((stave) => stave.part === "violin" && staveOnMeasure(stave, 0)));
   assert.equal(both.ids.length, 3);
+  const lined = createScore();
+  addPrelude(lined, "violin", null, false, 2);
+  assert.equal(lined.preludeMeasures, 4);
+  assert.equal(lined.preludePerLine, 2);
+  assert.deepEqual(scoreLines(lined, 4).slice(0, 3), [
+    { from: 0, count: 2 },
+    { from: 2, count: 2 },
+    { from: 4, count: 4 },
+  ]);
+  const wide = createScore();
+  addPrelude(wide, "violin", null, false, 6);
+  assert.equal(wide.preludeMeasures, 6);
+  assert.deepEqual(scoreLines(wide, 4)[0], { from: 0, count: 6 });
+  assert.deepEqual(scoreLines(wide, 4)[1], { from: 6, count: 4 });
+  const wideViolin = wide.staves.find((stave) => stave.part === "violin");
+  assert.equal(staveOnMeasure(wideViolin, 5), true);
+  assert.equal(staveOnMeasure(wideViolin, 6), false);
+  assert.equal(staveOnMeasure(wide.staves[0], 5), false);
+  assert.equal(staveOnMeasure(wide.staves[0], 6), true);
+  assert.equal(removeSystems(wide, [1]), 4);
+  assert.equal(wide.preludeMeasures, 2);
+  assert.equal(wide.preludePerLine, 6);
 });
 
 test("un système se retire, et le chant garde une mesure", () => {

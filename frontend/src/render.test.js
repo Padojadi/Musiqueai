@@ -302,6 +302,12 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   const limitedYs = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
   const limitedTops = limitedYs.filter((y, index) => index === 0 || y - limitedYs[index - 1] > 15);
   assert.equal(limitedTops.length, 3);
+
+  const prelude = createScore();
+  prelude.preludeMeasures = 4;
+  prelude.preludePerLine = 2;
+  renderScore(host, prelude, { width: 1100 });
+  assert.equal(host.querySelectorAll("[data-system]").length, 5);
 });
 
 test("un punctum, un podatus et une psalmodie s'écrivent en notes carrées", async () => {
