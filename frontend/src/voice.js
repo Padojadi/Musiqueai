@@ -6,18 +6,18 @@ export const SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass
 
 export const SINGERS = {
   // La mélodie reprend le timbre des femmes de « Soleil de notre matin », une seule voix.
-  melody: { label: "Mélodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 0.9, sine: 0.4, body: 0.2, shine: 0.4, breath: 0.0016, warmHz: 980, rolloff: 4700, low: 55, high: 79, section: 1 },
-  solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1, sine: 0.34, body: 0.18, shine: 0.5, breath: 0.0018, warmHz: 1040, rolloff: 4900, low: 52, high: 79, section: 1 },
+  melody: { label: "Mélodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 1.15, sine: 0.4, body: 0.2, shine: 0.48, breath: 0.0012, warmHz: 980, rolloff: 5200, low: 55, high: 79, section: 1 },
+  solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1.2, sine: 0.34, body: 0.18, shine: 0.55, breath: 0.0012, warmHz: 1040, rolloff: 5400, low: 52, high: 79, section: 1 },
   // Chœur de « Soleil de notre matin », voix sans instruments.
   // Femmes aiguës : autour de do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1220 et 2910 Hz.
-  soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 0.95, sine: 0.42, body: 0.2, shine: 0.42, breath: 0.0016, warmHz: 980, rolloff: 4800, low: 63, high: 78, section: 3 },
+  soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 1.15, sine: 0.42, body: 0.2, shine: 0.5, breath: 0.0012, warmHz: 980, rolloff: 5300, low: 63, high: 78, section: 1 },
   // Femmes plus graves du même chœur : autour de fa4, du si bémol 3 au ré5, formants vers 670, 1150 et 2760 Hz.
-  alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.7, sine: 0.5, body: 0.3, shine: 0.3, breath: 0.002, warmHz: 820, rolloff: 4100, low: 58, high: 74, section: 3 },
+  alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.9, sine: 0.5, body: 0.3, shine: 0.36, breath: 0.0014, warmHz: 820, rolloff: 4500, low: 58, high: 74, section: 1 },
   // Hommes du chœur : du si bémol 3 au mi bémol 4 dans l'enregistrement, formants vers 620, 1030 et 2550 Hz.
   // Le ténor garde l'étendue écrite, du do3 au mi5.
-  tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.46, sine: 0.5, body: 0.34, shine: 0.26, breath: 0.0022, warmHz: 660, rolloff: 3400, low: 48, high: 76, section: 3 },
+  tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.7, sine: 0.5, body: 0.34, shine: 0.32, breath: 0.0014, warmHz: 660, rolloff: 3900, low: 48, high: 76, section: 1 },
   // Hommes graves : fondamentale vers mi bémol 3, formants vers 560, 940 et 2340 Hz. Octave écrite, du mi2 au sol4.
-  bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.3, sine: 0.58, body: 0.42, shine: 0.22, breath: 0.002, warmHz: 500, rolloff: 2600, low: 40, high: 67, section: 3 },
+  bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.48, sine: 0.58, body: 0.42, shine: 0.26, breath: 0.0014, warmHz: 500, rolloff: 3100, low: 40, high: 67, section: 1 },
 };
 
 const FORMANTS = {

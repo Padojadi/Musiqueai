@@ -16927,18 +16927,18 @@
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
     // La mélodie reprend le timbre des femmes de « Soleil de notre matin », une seule voix.
-    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 0.9, sine: 0.4, body: 0.2, shine: 0.4, breath: 16e-4, warmHz: 980, rolloff: 4700, low: 55, high: 79, section: 1 },
-    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1, sine: 0.34, body: 0.18, shine: 0.5, breath: 18e-4, warmHz: 1040, rolloff: 4900, low: 52, high: 79, section: 1 },
+    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 1.15, sine: 0.4, body: 0.2, shine: 0.48, breath: 12e-4, warmHz: 980, rolloff: 5200, low: 55, high: 79, section: 1 },
+    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1.2, sine: 0.34, body: 0.18, shine: 0.55, breath: 12e-4, warmHz: 1040, rolloff: 5400, low: 52, high: 79, section: 1 },
     // Chœur de « Soleil de notre matin », voix sans instruments.
     // Femmes aiguës : autour de do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1220 et 2910 Hz.
-    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 0.95, sine: 0.42, body: 0.2, shine: 0.42, breath: 16e-4, warmHz: 980, rolloff: 4800, low: 63, high: 78, section: 3 },
+    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 1.15, sine: 0.42, body: 0.2, shine: 0.5, breath: 12e-4, warmHz: 980, rolloff: 5300, low: 63, high: 78, section: 1 },
     // Femmes plus graves du même chœur : autour de fa4, du si bémol 3 au ré5, formants vers 670, 1150 et 2760 Hz.
-    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.7, sine: 0.5, body: 0.3, shine: 0.3, breath: 2e-3, warmHz: 820, rolloff: 4100, low: 58, high: 74, section: 3 },
+    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.9, sine: 0.5, body: 0.3, shine: 0.36, breath: 14e-4, warmHz: 820, rolloff: 4500, low: 58, high: 74, section: 1 },
     // Hommes du chœur : du si bémol 3 au mi bémol 4 dans l'enregistrement, formants vers 620, 1030 et 2550 Hz.
     // Le ténor garde l'étendue écrite, du do3 au mi5.
-    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.46, sine: 0.5, body: 0.34, shine: 0.26, breath: 22e-4, warmHz: 660, rolloff: 3400, low: 48, high: 76, section: 3 },
+    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.7, sine: 0.5, body: 0.34, shine: 0.32, breath: 14e-4, warmHz: 660, rolloff: 3900, low: 48, high: 76, section: 1 },
     // Hommes graves : fondamentale vers mi bémol 3, formants vers 560, 940 et 2340 Hz. Octave écrite, du mi2 au sol4.
-    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.3, sine: 0.58, body: 0.42, shine: 0.22, breath: 2e-3, warmHz: 500, rolloff: 2600, low: 40, high: 67, section: 3 }
+    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.48, sine: 0.58, body: 0.42, shine: 0.26, breath: 14e-4, warmHz: 500, rolloff: 3100, low: 40, high: 67, section: 1 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -17414,6 +17414,29 @@
       }
     }
     return best;
+  }
+  var SEMI_SPELL = [
+    ["c", null],
+    ["c", "#"],
+    ["d", null],
+    ["d", "#"],
+    ["e", null],
+    ["f", null],
+    ["f", "#"],
+    ["g", null],
+    ["g", "#"],
+    ["a", null],
+    ["a", "#"],
+    ["b", null]
+  ];
+  function stepSemitone(pitch, delta, keySignature = "C") {
+    const midi = Math.max(24, Math.min(96, midiOf(pitch, keySignature) + (delta < 0 ? -1 : 1)));
+    const octave = Math.floor(midi / 12) - 1;
+    const [step, sharp] = SEMI_SPELL[midi % 12];
+    const inKey = signatureMap(keySignature)[step] || null;
+    if (!sharp) return { step, octave, accidental: inKey ? "n" : null };
+    if (inKey === "#") return { step, octave, accidental: null };
+    return { step, octave, accidental: "#" };
   }
   function stepPitch(pitch, delta) {
     let index = STEPS.indexOf(pitch.step);
@@ -18238,6 +18261,8 @@
     for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score2));
     score2.measures.splice(at, 0, ...blanks);
     shiftWritings(score2, at, blanks.length);
+    shiftSpans(score2, at, blanks.length);
+    if (score2.preludeMeasures && at < score2.preludeMeasures) score2.preludeMeasures += blanks.length;
     return at;
   }
   function capturePassage(score2, from, to) {
@@ -18258,6 +18283,315 @@
       }))
     };
   }
+  var BORROW_SYSTEM = 4;
+  function passageSpans(score2) {
+    const total = score2?.measures?.length || 0;
+    const last = Math.max(0, total - 1);
+    const spans = [{ id: "all", label: "Toute la partition", from: 0, to: last }];
+    for (let from = 0, index = 1; from < total; from += BORROW_SYSTEM, index += 1) {
+      const to = Math.min(last, from + BORROW_SYSTEM - 1);
+      spans.push({
+        id: `system:${index}`,
+        label: `Syst\xE8me ${index} \xB7 mesures ${from + 1} \xE0 ${to + 1}`,
+        from,
+        to
+      });
+    }
+    return spans;
+  }
+  function sameBorrowedStave(target, source) {
+    if ((target.part || "") !== (source.part || "")) return false;
+    if (target.clef && source.clef && target.clef !== source.clef) return false;
+    return true;
+  }
+  function looseStave(score2, stave) {
+    const id = uid("s");
+    const copy = {
+      id,
+      clef: stave.clef || "treble",
+      name: stave.name || "Port\xE9e",
+      short: stave.short || "",
+      instrument: stave.instrument || "piano",
+      part: stave.part || "",
+      group: stave.group || "",
+      rank: stave.rank
+    };
+    score2.staves.push(copy);
+    for (const measure of score2.measures) {
+      if (!measure.events) measure.events = {};
+      measure.events[id] = [];
+    }
+    return copy;
+  }
+  function alignBorrowedStaves(target, source) {
+    const used = /* @__PURE__ */ new Set();
+    const map = /* @__PURE__ */ new Map();
+    for (const stave of source.staves || []) {
+      const match = target.staves.find((item) => !used.has(item.id) && sameBorrowedStave(item, stave));
+      if (match) {
+        used.add(match.id);
+        map.set(stave.id, match.id);
+        continue;
+      }
+      const known = PARTS.find((item) => item.id === stave.part);
+      if (known) {
+        const before = new Set(target.staves.map((item) => item.id));
+        addPart(target, known.id);
+        const created2 = target.staves.filter((item) => !before.has(item.id));
+        const chosen = created2.find((item) => !used.has(item.id) && item.clef === stave.clef) || created2.find((item) => !used.has(item.id));
+        if (chosen) {
+          used.add(chosen.id);
+          map.set(stave.id, chosen.id);
+          continue;
+        }
+      }
+      const created = looseStave(target, stave);
+      used.add(created.id);
+      map.set(stave.id, created.id);
+    }
+    return map;
+  }
+  function borrowInto(target, source, { from = 0, to = null, at = 0 } = {}) {
+    if (!isScore(target) || !isScore(source) || target === source || !source.measures?.length) return null;
+    const start = Math.max(0, Math.min(from, source.measures.length - 1));
+    const end = Math.max(start, Math.min(to == null ? source.measures.length - 1 : to, source.measures.length - 1));
+    const map = alignBorrowedStaves(target, source);
+    const atIndex = insertMeasures(target, at, end - start + 1);
+    for (let offset = 0; offset <= end - start; offset += 1) {
+      const origin = source.measures[start + offset];
+      const measure = target.measures[atIndex + offset];
+      measure.startRepeat = Boolean(origin.startRepeat);
+      measure.endRepeat = Boolean(origin.endRepeat);
+      measure.endBar = origin.endBar || "single";
+      measure.volta = origin.volta ?? null;
+      for (const stave of source.staves) {
+        const dest = map.get(stave.id);
+        if (!dest) continue;
+        measure.events[dest] = cloneEvents(origin.events?.[stave.id] || []);
+      }
+    }
+    if (!Array.isArray(target.writings)) target.writings = [];
+    for (const writing of source.writings || []) {
+      const place = Number(writing.measure) || 0;
+      if (place < start || place > end) continue;
+      target.writings.push(clampWriting(target, {
+        id: uid("w"),
+        text: writing.text,
+        measure: atIndex + (place - start),
+        nx: writing.nx,
+        ny: writing.ny
+      }));
+    }
+    return { at: atIndex, count: end - start + 1, staves: map.size };
+  }
+  function systemIndex(measureIndex) {
+    return Math.floor(Math.max(0, measureIndex) / BORROW_SYSTEM) + 1;
+  }
+  function systemCount(score2) {
+    return Math.max(1, Math.ceil((score2?.measures?.length || 0) / BORROW_SYSTEM));
+  }
+  function spansForSystems(systems) {
+    return [...systems].map((number) => ({
+      from: (number - 1) * BORROW_SYSTEM,
+      to: number * BORROW_SYSTEM - 1
+    }));
+  }
+  function staveOnMeasure(stave, measureIndex) {
+    if (!stave?.spans) return true;
+    return stave.spans.some((span) => measureIndex >= span.from && (span.to == null || measureIndex <= span.to));
+  }
+  function spanEnd(span) {
+    return span.to == null ? Number.POSITIVE_INFINITY : span.to;
+  }
+  function mergeSpans(spans) {
+    const ordered = spans.map((span) => ({ from: span.from, to: span.to == null ? null : span.to })).filter((span) => spanEnd(span) >= span.from).sort((a, b) => a.from - b.from || spanEnd(a) - spanEnd(b));
+    const merged = [];
+    for (const span of ordered) {
+      const last = merged[merged.length - 1];
+      if (last && span.from <= spanEnd(last) + 1) {
+        last.to = last.to == null || span.to == null ? null : Math.max(last.to, span.to);
+      } else merged.push({ ...span });
+    }
+    return merged;
+  }
+  function coversSpans(stave, spans) {
+    if (!spans) return !stave.spans;
+    if (!stave.spans) return true;
+    return spans.every((span) => stave.spans.some((have) => have.from <= span.from && spanEnd(have) >= spanEnd(span)));
+  }
+  function instancesOf(score2, partId) {
+    const groups = [];
+    for (const stave of score2.staves.filter((item) => item.part === partId)) {
+      const last = groups[groups.length - 1];
+      if (last && last[0].name === stave.name) last.push(stave);
+      else groups.push([stave]);
+    }
+    return groups;
+  }
+  function placeInstrument(score2, partId, spans, duplicate) {
+    const open = instancesOf(score2, partId).find((group) => !coversSpans(group[0], spans));
+    if (open) {
+      if (!spans) {
+        for (const stave of open) delete stave.spans;
+      } else if (open[0].spans) {
+        const merged = mergeSpans([...open[0].spans, ...spans]);
+        for (const stave of open) stave.spans = merged.map((span) => ({ ...span }));
+      }
+      return open.map((stave) => stave.id);
+    }
+    if (instancesOf(score2, partId).length && !duplicate) return [];
+    const ids = addPart(score2, partId);
+    if (spans) {
+      const copy = spans.map((span) => ({ ...span }));
+      for (const id of ids) {
+        const stave = score2.staves.find((item) => item.id === id);
+        if (stave) stave.spans = copy.map((span) => ({ ...span }));
+      }
+    }
+    return ids;
+  }
+  function addInstruments(score2, choice, systems = null, measureSpan2 = null) {
+    const value = String(choice || "");
+    let partIds = [];
+    let duplicate = true;
+    if (value.startsWith("group:")) {
+      const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+      if (!group || group.choir || group.ensemble) return [];
+      partIds = group.parts;
+      duplicate = false;
+    } else {
+      const part = PARTS.find((item) => item.id === value);
+      if (!part || part.group === "choir" || part.group === "solo") return [];
+      partIds = [part.id];
+    }
+    const wanted = Array.isArray(systems) && systems.length ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))] : null;
+    const spans = measureSpan2 ? [{ from: measureSpan2.from, to: measureSpan2.to }] : wanted ? spansForSystems(wanted) : null;
+    return partIds.flatMap((partId) => placeInstrument(score2, partId, spans, duplicate));
+  }
+  function shiftSpans(score2, at, count) {
+    for (const stave of score2.staves) {
+      if (!stave.spans) continue;
+      for (const span of stave.spans) {
+        if (span.from >= at) {
+          span.from += count;
+          if (span.to != null) span.to += count;
+        } else if (span.to == null || span.to >= at) {
+          if (span.to != null) span.to += count;
+        }
+      }
+    }
+  }
+  function dropSpans(score2, start, count) {
+    const end = start + count;
+    const oldLast = score2.measures.length + count - 1;
+    const newLast = score2.measures.length - 1;
+    for (const stave of score2.staves) {
+      if (!stave.spans) continue;
+      const kept2 = [];
+      let open = false;
+      for (const span of stave.spans) {
+        if (span.to == null) open = true;
+        const until = span.to == null ? oldLast : span.to;
+        for (let index = span.from; index <= until; index += 1) {
+          if (index >= start && index < end) continue;
+          kept2.push(index < start ? index : index - count);
+        }
+      }
+      stave.spans = mergeSpans(kept2.map((index) => ({ from: index, to: index })));
+      const tail = stave.spans[stave.spans.length - 1];
+      if (open && tail && tail.to >= newLast) tail.to = null;
+    }
+  }
+  function preludeParts(choice) {
+    const value = String(choice || "");
+    if (value.startsWith("group:")) {
+      const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+      if (!group || group.choir || group.ensemble) return [];
+      return group.parts;
+    }
+    const part = PARTS.find((item) => item.id === value);
+    if (!part || part.group === "choir" || part.group === "solo") return [];
+    return [part.id];
+  }
+  function clampPreludeLine(value) {
+    const count = Math.round(Number(value) || BORROW_SYSTEM);
+    return Math.max(1, Math.min(8, count));
+  }
+  function scoreLines(score2, songPerLine) {
+    const total = score2?.measures?.length || 0;
+    const prelude = Math.max(0, Math.min(total, Math.round(Number(score2?.preludeMeasures) || 0)));
+    const preludeLine = score2?.preludePerLine ? clampPreludeLine(score2.preludePerLine) : songPerLine;
+    const lines = [];
+    let index = 0;
+    const push = (limit2, per) => {
+      const width = Math.max(1, per || 1);
+      while (index < limit2) {
+        const count = Math.min(width, limit2 - index);
+        lines.push({ from: index, count });
+        index += count;
+      }
+    };
+    if (prelude > 0) push(prelude, preludeLine);
+    push(total, songPerLine);
+    if (!lines.length) lines.push({ from: 0, count: 0 });
+    return lines;
+  }
+  function addPrelude(score2, choice, measures = null, withPiano = false, perLine = BORROW_SYSTEM) {
+    const parts = preludeParts(choice);
+    if (!parts.length && !withPiano) return null;
+    const line = clampPreludeLine(perLine);
+    const count = Math.max(line, Math.round(Number(measures) || BORROW_SYSTEM));
+    const before = Number(score2.preludeMeasures) || 0;
+    insertMeasures(score2, 0, count);
+    score2.preludeMeasures = before + count;
+    score2.preludePerLine = line;
+    for (const stave of score2.staves) {
+      if (!stave.spans) stave.spans = [{ from: count, to: null }];
+    }
+    const span = { from: 0, to: count - 1 };
+    const ids = parts.length ? addInstruments(score2, choice, null, span) : [];
+    const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
+    return { ids, count };
+  }
+  function hideMeasures(stave, from, to) {
+    if (!stave.spans) {
+      const spans = [];
+      if (from > 0) spans.push({ from: 0, to: from - 1 });
+      spans.push({ from: to + 1, to: null });
+      stave.spans = spans;
+      return;
+    }
+    const next = [];
+    for (const span of stave.spans) {
+      const end = span.to == null ? Number.POSITIVE_INFINITY : span.to;
+      if (end < from || span.from > to) {
+        next.push({ from: span.from, to: span.to });
+        continue;
+      }
+      if (span.from < from) next.push({ from: span.from, to: from - 1 });
+      if (end > to) next.push({ from: to + 1, to: span.to });
+    }
+    stave.spans = mergeSpans(next);
+  }
+  function addInterlude(score2, choice, afterSystem = 1, measures = null, withPiano = false) {
+    const parts = preludeParts(choice);
+    if (!parts.length && !withPiano) return null;
+    const systems = systemCount(score2);
+    const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+    const at = Math.min(score2.measures.length, after * BORROW_SYSTEM);
+    const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
+    const known = new Set(score2.staves.map((stave) => stave.id));
+    insertMeasures(score2, at, count);
+    for (const stave of score2.staves) {
+      if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+    }
+    const span = { from: at, to: at + count - 1 };
+    const ids = parts.length ? addInstruments(score2, choice, null, span) : [];
+    const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
+    return { ids, count, at, after };
+  }
   function pastePassage(score2, measureIndex, passage) {
     if (!passage?.measures?.length) return null;
     const at = insertMeasures(score2, measureIndex, passage.measures.length);
@@ -18275,11 +18609,53 @@
     });
     return { at, count: passage.measures.length };
   }
+  function deleteMeasures(score2, from, to) {
+    const start = Math.max(0, Math.min(from, to, score2.measures.length - 1));
+    const end = Math.max(0, Math.min(Math.max(from, to), score2.measures.length - 1));
+    const count = end - start + 1;
+    if (count >= score2.measures.length) {
+      score2.measures.splice(0, score2.measures.length, blankMeasure(score2));
+      score2.writings = [];
+      delete score2.preludeMeasures;
+      delete score2.preludePerLine;
+      return 0;
+    }
+    score2.measures.splice(start, count);
+    dropWritings(score2, start, count);
+    dropSpans(score2, start, count);
+    shrinkPrelude(score2, start, count);
+    return start;
+  }
+  function removeSystems(score2, systems) {
+    const last = (score2?.measures?.length || 0) - 1;
+    if (last < 0) return 0;
+    const ranges = spansForSystems(systems || []).map((span) => ({ from: span.from, to: Math.min(span.to, last) })).filter((span) => span.from <= last && span.to >= span.from).sort((a, b) => b.from - a.from);
+    const doomed = /* @__PURE__ */ new Set();
+    for (const range of ranges) {
+      for (let index = range.from; index <= range.to; index += 1) doomed.add(index);
+    }
+    if (!doomed.size || doomed.size >= score2.measures.length) return 0;
+    let removed = 0;
+    for (const range of ranges) {
+      const before = score2.measures.length;
+      deleteMeasures(score2, range.from, Math.min(range.to, score2.measures.length - 1));
+      removed += before - score2.measures.length;
+    }
+    return removed;
+  }
   function deleteMeasure(score2, measureIndex) {
     if (score2.measures.length < 2) return;
     const index = Math.max(0, Math.min(measureIndex, score2.measures.length - 1));
     score2.measures.splice(index, 1);
     dropWritings(score2, index, 1);
+    dropSpans(score2, index, 1);
+    shrinkPrelude(score2, index, 1);
+  }
+  function shrinkPrelude(score2, start, count) {
+    if (!score2.preludeMeasures || start >= score2.preludeMeasures) return;
+    const cut = Math.min(start + count, score2.preludeMeasures) - start;
+    score2.preludeMeasures = Math.max(0, score2.preludeMeasures - cut);
+    if (!score2.preludeMeasures) delete score2.preludePerLine;
   }
   function clampWriting(score2, item) {
     const last = Math.max(0, (score2.measures || []).length - 1);
@@ -18375,6 +18751,7 @@
       const measure = score2.measures[visit.measureIndex];
       const start = cursor2;
       for (const stave of score2.staves) {
+        if (!staveOnMeasure(stave, visit.measureIndex)) continue;
         const events = measure.events[stave.id] || [];
         const complete = completeTupletGroups(events);
         let upper = start;
@@ -21089,12 +21466,14 @@ ${xml}
     return [...byStave.values()].flat();
   }
   var scheduledAt = /* @__PURE__ */ new WeakMap();
+  var scheduledValue = /* @__PURE__ */ new WeakMap();
   function setAt(param, value, time) {
     const numeric = Number.isFinite(value) ? value : 1e-4;
     const safe = Math.abs(numeric) < 1e-4 ? Math.sign(numeric || 1) * 1e-4 : numeric;
     const previous = scheduledAt.get(param);
     const at = previous === void 0 || time > previous ? time : previous + 0.02;
     scheduledAt.set(param, at);
+    scheduledValue.set(param, safe);
     try {
       if (previous === void 0) param.setValueAtTime(safe, at);
       else param.linearRampToValueAtTime(safe, at);
@@ -21191,7 +21570,7 @@ ${xml}
     if (!list.some((item) => item.kind === "vowel")) list.push({ kind: "vowel", vowel: "a" });
     const vowels = list.filter((item) => item.kind === "vowel");
     const consonants = list.length - vowels.length;
-    const consTime = Math.min(Math.max(0, duration - 0.05), consonants * 0.055);
+    const consTime = Math.min(Math.max(0, duration * 0.48), Math.max(duration - 0.07, 0), consonants * 0.09);
     const each = consonants ? consTime / consonants : 0;
     const vowelTime = Math.max(0.05, duration - consTime);
     const weights = vowels.map((_, index) => index === vowels.length - 1 ? 2.2 : 1);
@@ -21326,46 +21705,59 @@ ${xml}
     noiseFilter.connect(noiseGain);
     noiseGain.connect(master);
     setAt(throat.gain, 0.82, when);
+    const shape = (param, value, time) => {
+      const numeric = Number.isFinite(value) ? value : 1e-4;
+      const safe = Math.abs(numeric) < 1e-4 ? Math.sign(numeric || 1) * 1e-4 : numeric;
+      const previousTime = scheduledAt.get(param);
+      const previousValue = scheduledValue.get(param);
+      const at = Math.max(when, time);
+      const startAt = previousTime === void 0 || at > previousTime ? at : previousTime + 4e-3;
+      scheduledAt.set(param, startAt);
+      scheduledValue.set(param, safe);
+      try {
+        if (previousTime === void 0) param.setValueAtTime(safe, startAt);
+        else {
+          param.setValueAtTime(previousValue ?? safe, startAt);
+          param.linearRampToValueAtTime(safe, startAt + 0.012);
+        }
+      } catch {
+        param.value = safe;
+      }
+    };
     for (const step of phonePlan(pronounce(lyric, language), duration)) {
       const start = when + step.at;
       const phone2 = step.phone;
-      const vowel = phone2.vowel || (phone2.kind === "nasal" || phone2.kind === "uvular" ? "an" : "a");
+      const nasal = phone2.kind === "nasal";
+      const vowel = phone2.vowel || (nasal || phone2.kind === "uvular" ? "an" : phone2.kind === "liquid" ? "eu" : "a");
       const bands = formantsOf(vowel, singer);
       const voice = voicedPhone(phone2);
       const rough = phone2.kind === "uvular" || phone2.id === "r";
-      setAt(throat.gain, voice ? 0.7 : 0.08, start);
-      setAt(fundamentalGain.gain, voice ? singer.sine ?? 0.34 : 0.04, start);
+      const plosive = phone2.kind === "plosive" || phone2.kind === "affricate";
+      if (plosive) {
+        shape(throat.gain, 0.012, start);
+        shape(fundamentalGain.gain, 8e-3, start);
+        shape(noiseGain.gain, 0.01, start);
+      }
+      const heard = plosive ? start + Math.min(0.028, step.dur * 0.4) : start;
+      shape(throat.gain, voice ? nasal ? 0.55 : 0.78 : 0.04, heard);
+      shape(fundamentalGain.gain, voice ? singer.sine ?? 0.34 : 0.015, heard);
       peaks.forEach((band, index) => {
         const row = bands[index] || bands[0];
-        setAt(band.filter.frequency, Math.max(140, row[0]), start);
-        setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-        setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.22) * (0.68 + (row[2] || 0.3)), start);
+        const hz = nasal && index === 0 ? Math.min(row[0], 320) : row[0];
+        shape(band.filter.frequency, Math.max(140, hz), heard);
+        shape(band.filter.Q, Math.min(9, Math.max(4.5, row[1] || 6)), heard);
+        shape(band.gain.gain, (voice ? band.mix : band.mix * 0.1) * (0.72 + (row[2] || 0.3)), heard);
       });
-      const burst = phone2.kind === "plosive" || phone2.kind === "affricate" || phone2.kind === "fricative";
-      const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6400 : phone2.id === "sh" || phone2.id === "ch" ? 3400 : phone2.id === "j" ? 2100 : 4600;
-      setAt(noiseFilter.frequency, color, start);
-      setAt(noiseGain.gain, rough ? 0.03 : burst && !voice ? 0.12 : voice ? singer.breath ?? 6e-3 : 0.06, start);
+      const burst = plosive || phone2.kind === "fricative";
+      const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6800 : phone2.id === "sh" || phone2.id === "ch" ? 3600 : phone2.id === "j" ? 2100 : 4800;
+      const noiseLevel = rough ? 0.05 : burst && !voice ? phone2.id === "s" || phone2.id === "f" ? 0.38 : 0.3 : voice && burst ? 0.24 : voice ? singer.breath ?? 4e-3 : 0.1;
+      shape(noiseFilter.frequency, color, heard);
+      shape(noiseGain.gain, noiseLevel, heard);
     }
     const stop = when + duration + 0.12;
     if (lfo) {
       lfo.start(when);
       lfo.stop(stop);
-    }
-    const section = [];
-    if ((singer.section || 1) > 1) {
-      for (const cents of [-12, 9]) {
-        const twin = ctx.createOscillator();
-        twin.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
-        twin.frequency.setValueAtTime(from, when);
-        if (glide) twin.frequency.exponentialRampToValueAtTime(target, when + glide);
-        twin.detune.setValueAtTime(cents, when);
-        if (depth) depth.connect(twin.detune);
-        const gain = ctx.createGain();
-        gain.gain.value = 0.24;
-        twin.connect(gain);
-        gain.connect(chestPeak);
-        section.push(twin);
-      }
     }
     osc.start(when);
     osc.stop(stop);
@@ -21375,10 +21767,6 @@ ${xml}
     fundamental.stop(stop);
     noise2.start(when);
     noise2.stop(stop);
-    for (const twin of section) {
-      twin.start(when);
-      twin.stop(stop);
-    }
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
     const root = audibleFrequency(ctx, freq);
@@ -51455,18 +51843,35 @@ ${xml}
     host.className = "sheet";
     container.appendChild(host);
     const perLine = width < 560 ? 1 : width < 900 ? 2 : 4;
-    const lines = Math.max(1, Math.ceil(score2.measures.length / perLine));
+    const lineSpans = scoreLines(score2, perLine);
+    const lines = lineSpans.length;
     const look = lyricLook(score2);
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
     const sung = depth > 0;
     const voiceGap = (sung ? 140 : 82) + extraLines * (look.size + 14) * 2;
     const instrumentGap = Math.max(INSTRUMENT_STAVE_GAP, voiceGap);
-    const { offsets, tail, systemHeight } = staveLayout(score2.staves, voiceGap, instrumentGap);
+    const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
     const heading = 72;
-    const height = heading + 12 + lines * (systemHeight + (sung ? 32 : 18) + extraLines * (look.size + 14));
+    const layouts = [];
+    let lineTop = heading;
+    for (let line = 0; line < lines; line += 1) {
+      const from = lineSpans[line].from;
+      const count = lineSpans[line].count;
+      const visible = score2.staves.filter((stave) => {
+        for (let offset = 0; offset < count; offset += 1) {
+          if (staveOnMeasure(stave, from + offset)) return true;
+        }
+        return false;
+      });
+      const staves = visible.length ? visible : score2.staves;
+      const layout = staveLayout(staves, voiceGap, instrumentGap);
+      layouts.push({ from, count, staves, ...layout, top: lineTop });
+      lineTop += layout.systemHeight + SYSTEM_GAP;
+    }
+    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -51474,12 +51879,12 @@ ${xml}
     const frames = [];
     const notes = /* @__PURE__ */ new Map();
     for (let line = 0; line < lines; line += 1) {
-      const from = line * perLine;
-      const count = Math.min(perLine, score2.measures.length - from);
+      const layout = layouts[line];
+      const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop2 } = layout;
       const left = 8 + labelPad;
       const right = Math.max(left + 48, width - 8);
       const slot = (right - left) / count;
-      const system = Array.from({ length: score2.staves.length }, () => []);
+      const system = Array.from({ length: lineStaves.length }, () => []);
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
@@ -51489,9 +51894,9 @@ ${xml}
         const passage = options.passage;
         const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
         const columns = [];
-        for (let staveIndex = 0; staveIndex < score2.staves.length; staveIndex += 1) {
-          const model = score2.staves[staveIndex];
-          const y = heading + line * (systemHeight + SYSTEM_GAP) + offsets[staveIndex];
+        for (let staveIndex = 0; staveIndex < lineStaves.length; staveIndex += 1) {
+          const model = lineStaves[staveIndex];
+          const y = lineTop2 + offsets[staveIndex];
           if (inPassage) {
             const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
             wash.setAttribute("data-passage", "1");
@@ -51523,7 +51928,7 @@ ${xml}
           columns.push({ stave, model });
           system[staveIndex].push(stave);
         }
-        const top = heading + line * (systemHeight + SYSTEM_GAP);
+        const top = lineTop2;
         const frameX = offset === 0 ? 8 : x;
         frames.push({
           measureIndex,
@@ -51652,7 +52057,7 @@ ${xml}
           }))).sort((a, b) => a.x - b.x);
           const cursor2 = options.cursor;
           if (cursor2 && cursor2.staveId === group.column.model.id && cursor2.measureIndex === measureIndex) {
-            const staveIndex = score2.staves.findIndex((item) => item.id === group.column.model.id);
+            const staveIndex = lineStaves.findIndex((item) => item.id === group.column.model.id);
             const lyricY = score2.showLyrics ? lyricLineY(system, staveIndex, tail, group.column.model.clef) + ((Number(score2.lyricLine) || 1) - 1) * (look.size + 10) : null;
             drawCaret(context, stave, staveEvents, staveNotes2, cursor2.eventIndex, lyricY, look.size);
           }
@@ -51676,7 +52081,7 @@ ${xml}
       }
       for (const rest of context.svg.querySelectorAll("[data-rest]")) context.svg.appendChild(rest);
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
-        const model = score2.staves[staveIndex];
+        const model = lineStaves[staveIndex];
         const events = slice.flatMap((item) => item.events[model.id] || []);
         const lines2 = Math.max(
           score2.showLyrics || events.some(hasLyricText) ? 1 : 0,
@@ -51689,8 +52094,8 @@ ${xml}
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
-      const systemTop = line === 0 ? 0 : heading + line * (systemHeight + SYSTEM_GAP);
-      const systemBottom = line + 1 < lines ? heading + (line + 1) * (systemHeight + SYSTEM_GAP) : height;
+      const systemTop = line === 0 ? 0 : lineTop2;
+      const systemBottom = line + 1 < lines ? layouts[line + 1].top : height;
       const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       marker.setAttribute("data-system", String(line));
       marker.setAttribute("data-top", String(systemTop));
@@ -52085,6 +52490,13 @@ ${xml}
   var meterEl = document.querySelector("#meter");
   var staveEl = document.querySelector("#stave");
   var instrumentLineEl = document.querySelector("#instrument-line");
+  var instrumentAddEl = document.querySelector("#instrument-add");
+  var instrumentScopeEl = document.querySelector("#instrument-scope");
+  var instrumentSystemsEl = document.querySelector("#instrument-systems");
+  var systemRemoveEl = document.querySelector("#system-remove");
+  var staffRemoveEl = document.querySelector("#staff-remove");
+  var borrowScoreEl = document.querySelector("#borrow-score");
+  var borrowSpanEl = document.querySelector("#borrow-span");
   var dynamicEl = document.querySelector("#dynamic");
   var lyricEl = document.querySelector("#lyric");
   var writingEl = document.querySelector("#writing");
@@ -52128,6 +52540,7 @@ ${xml}
   fillSelect(meterEl, METERS.map((meter) => [meter, meter]));
   fillSelect(dynamicEl, DYNAMICS.map((mark) => [mark, mark]));
   fillParts();
+  fillInstrumentAdds();
   var durationGlyph = { "w": "\u{1D15D}", "h": "\u{1D15E}", "q": "\u2669", "8": "\u266A", "16": "\u266C", "32": "\u{1D161}", "64": "\u{1D162}", "128": "\u{1D163}" };
   var accidentalGlyph = { "#": "\u266F", "b": "\u266D", "n": "\u266E", "##": "\u{1D12A}", "bb": "\u{1D12B}" };
   buildButtons("#durations", DURATIONS.map((item) => ({ cmd: "duration", value: item.id, label: durationGlyph[item.id], title: item.label })));
@@ -52405,7 +52818,7 @@ ${xml}
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       const step = event.shiftKey ? 7 : 1;
-      nudge(event.key === "ArrowUp" ? step : -step);
+      nudge(event.key === "ArrowUp" ? step : -step, event.altKey);
     }
   });
   writingEl.addEventListener("input", () => {
@@ -52431,6 +52844,27 @@ ${xml}
   fileEl.addEventListener("change", () => receiveFile(fileEl, false));
   pdfFileEl.addEventListener("change", () => receiveFile(pdfFileEl, true));
   mediaFileEl.addEventListener("change", () => receiveMedia(mediaFileEl));
+  instrumentScopeEl?.addEventListener("change", () => {
+    if (!instrumentSystemsEl) return;
+    const picking = instrumentScopeEl.value === "pick";
+    instrumentSystemsEl.hidden = !picking;
+    if (picking) paintInstrumentSystems(true);
+  });
+  document.querySelector("#prelude-per-line")?.addEventListener("change", (event) => {
+    if (!score?.preludeMeasures) return;
+    const next = clampPreludeLine(event.target.value);
+    event.target.value = String(next);
+    if (score.preludePerLine === next) return;
+    commit();
+    score.preludePerLine = next;
+    remember();
+    draw();
+    reportHarmony(`Pr\xE9lude : ${next} mesure${next > 1 ? "s" : ""} par ligne.`);
+  });
+  borrowScoreEl?.addEventListener("change", () => {
+    const source = loadLibrary().find((item) => item.id === borrowScoreEl.value);
+    paintBorrowSpans(source || null);
+  });
   songsEl.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-score-id]");
     if (!tab || tab.dataset.scoreId === score?.id) return;
@@ -52469,6 +52903,29 @@ ${xml}
       select.append(group);
     }
   }
+  function fillInstrumentAdds() {
+    if (!instrumentAddEl) return;
+    instrumentAddEl.replaceChildren();
+    const one = document.createElement("optgroup");
+    one.label = "Un instrument";
+    for (const part of PARTS) {
+      if (part.group !== "orchestra" && part.group !== "accompaniment") continue;
+      const option = partOption(part);
+      if (part.id === "piano") option.textContent = "Piano, cl\xE9 de sol et cl\xE9 de fa";
+      one.append(option);
+    }
+    instrumentAddEl.append(one);
+    const many = document.createElement("optgroup");
+    many.label = "Plusieurs";
+    for (const group of STAFF_GROUPS) {
+      if (group.choir || group.ensemble) continue;
+      const option = document.createElement("option");
+      option.value = `group:${group.id}`;
+      option.textContent = group.label;
+      many.append(option);
+    }
+    instrumentAddEl.append(many);
+  }
   function partOption(part) {
     const option = document.createElement("option");
     option.value = part.id;
@@ -52496,6 +52953,52 @@ ${xml}
       select.appendChild(option);
     }
   }
+  function paintBorrowSpans(source) {
+    if (!borrowSpanEl) return;
+    const previous = borrowSpanEl.value;
+    borrowSpanEl.replaceChildren();
+    const spans = source ? passageSpans(source) : [];
+    if (!spans.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Aucun passage";
+      borrowSpanEl.append(option);
+      borrowSpanEl.disabled = true;
+      return;
+    }
+    borrowSpanEl.disabled = false;
+    for (const span of spans) {
+      const option = document.createElement("option");
+      option.value = span.id;
+      option.textContent = span.label;
+      borrowSpanEl.append(option);
+    }
+    borrowSpanEl.value = spans.some((span) => span.id === previous) ? previous : spans[0].id;
+  }
+  function paintBorrow() {
+    if (!borrowScoreEl) return;
+    const previous = borrowScoreEl.value;
+    const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id);
+    borrowScoreEl.replaceChildren();
+    if (!scores.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Aucun autre chant";
+      borrowScoreEl.append(option);
+      borrowScoreEl.disabled = true;
+      paintBorrowSpans(null);
+      return;
+    }
+    borrowScoreEl.disabled = false;
+    for (const item of scores) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.title || "Sans titre";
+      borrowScoreEl.append(option);
+    }
+    borrowScoreEl.value = scores.some((item) => item.id === previous) ? previous : scores[0].id;
+    paintBorrowSpans(loadLibrary().find((item) => item.id === borrowScoreEl.value) || null);
+  }
   function paintSongs() {
     const scores = loadLibrary();
     songsEl.replaceChildren();
@@ -52508,6 +53011,7 @@ ${xml}
       tab.setAttribute("aria-pressed", String(item.id === score?.id));
       songsEl.appendChild(tab);
     }
+    paintBorrow();
   }
   var accountSync = Promise.resolve();
   function portImportedScores(scores) {
@@ -52628,6 +53132,11 @@ ${xml}
     }
     staveEl.value = staveId;
     paintInstrumentLines();
+    paintInstrumentSystems(false);
+    paintRemovals();
+    paintInterludeAfter();
+    const preludeLineEl = document.querySelector("#prelude-per-line");
+    if (preludeLineEl && score.preludePerLine) setControl(preludeLineEl, String(score.preludePerLine));
     const place = selected();
     setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
     const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -53061,6 +53570,214 @@ ${xml}
     }
     instrumentLineEl.value = lines.some((stave) => stave.id === previous) ? previous : lines[0].id;
   }
+  function paintInstrumentSystems(reset) {
+    if (!instrumentSystemsEl || !score) return;
+    const count = systemCount(score);
+    const same = Number(instrumentSystemsEl.dataset.count) === count && instrumentSystemsEl.childElementCount === count;
+    if (same && !reset) return;
+    const current = systemIndex(cursor?.measureIndex || 0);
+    instrumentSystemsEl.dataset.count = String(count);
+    instrumentSystemsEl.replaceChildren();
+    for (let number = 1; number <= count; number += 1) {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = String(number);
+      box.checked = number === current;
+      label.append(box, document.createTextNode(`Syst\xE8me ${number}`));
+      instrumentSystemsEl.append(label);
+    }
+  }
+  function chosenInstrumentSystems() {
+    const scope = instrumentScopeEl?.value || "all";
+    if (scope === "all") return null;
+    if (scope === "current") return [systemIndex(cursor?.measureIndex || 0)];
+    const picked = [...instrumentSystemsEl?.querySelectorAll("input:checked") || []].map((box) => Number(box.value));
+    return picked;
+  }
+  function systemPhrase(systems) {
+    if (!systems) return "sur tous les syst\xE8mes";
+    if (systems.length === 1) return `sur le syst\xE8me ${systems[0]}`;
+    return `sur les syst\xE8mes ${systems.join(", ")}`;
+  }
+  function addInstrumentChoice() {
+    if (!score || !allows("harmoniser")) return;
+    const systems = chosenInstrumentSystems();
+    if (Array.isArray(systems) && !systems.length) {
+      reportHarmony("Choisissez un ou plusieurs syst\xE8mes.");
+      return;
+    }
+    commit();
+    const ids = addInstruments(score, instrumentAddEl?.value, systems);
+    if (!ids.length) {
+      reportHarmony("Ces instruments sont d\xE9j\xE0 l\xE0. Les voix restent.");
+      return;
+    }
+    staveId = ids[0];
+    remember();
+    draw();
+    const names = ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    const where = systemPhrase(systems);
+    reportHarmony(unique.length > 1 ? `Instruments ajout\xE9s ${where} : ${unique.join(", ")}.` : `Instrument ajout\xE9 ${where} : ${unique[0]}.`);
+  }
+  function paintInterludeAfter() {
+    const select = document.querySelector("#interlude-after");
+    if (!select || !score) return;
+    const previous = select.value;
+    const current = String(systemIndex(cursor?.measureIndex || 0));
+    select.replaceChildren();
+    for (let number = 1; number <= systemCount(score); number += 1) {
+      const option = document.createElement("option");
+      option.value = String(number);
+      option.textContent = `Apr\xE8s le syst\xE8me ${number}`;
+      select.append(option);
+    }
+    const values = [...select.options].map((option) => option.value);
+    select.value = values.includes(previous) ? previous : values.includes(current) ? current : values[0] || "1";
+  }
+  function addInterludeChoice() {
+    if (!score || !allows("harmoniser")) return;
+    commit();
+    const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+    const after = Number(document.querySelector("#interlude-after")?.value) || systemIndex(cursor?.measureIndex || 0);
+    const placed = addInterlude(score, instrumentAddEl?.value, after, 4, withPiano);
+    if (!placed) {
+      past.pop();
+      reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+      return;
+    }
+    staveId = placed.ids[0] || staveId;
+    cursor = { measureIndex: placed.at, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter(Boolean).map((stave) => stave.part === "piano" ? "Piano, cl\xE9 de sol et cl\xE9 de fa" : stave.name);
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    reportHarmony(`Interm\xE8de de ${placed.count} mesures apr\xE8s le syst\xE8me ${placed.after} : ${unique.join(", ")}. Les notes peuvent sortir de l'armure. Le chant reprend apr\xE8s.`);
+  }
+  function addPreludeChoice() {
+    if (!score || !allows("harmoniser")) return;
+    commit();
+    const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+    const perLine = clampPreludeLine(document.querySelector("#prelude-per-line")?.value);
+    const placed = addPrelude(score, instrumentAddEl?.value, null, withPiano, perLine);
+    if (!placed) {
+      past.pop();
+      reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+      return;
+    }
+    staveId = placed.ids[0] || staveId;
+    cursor = { measureIndex: 0, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const piano = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter((stave) => stave?.part === "piano");
+    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter((stave) => stave && stave.part !== "piano").map((stave) => stave.name);
+    if (piano.length) names.push("Piano, cl\xE9 de sol et cl\xE9 de fa");
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    reportHarmony(unique.length > 1 ? `Pr\xE9lude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique.join(", ")}. Le chant commence apr\xE8s.` : `Pr\xE9lude de ${placed.count} mesures, ${score.preludePerLine} par ligne : ${unique[0]}. Le chant commence apr\xE8s.`);
+  }
+  function borrowFromSong() {
+    if (!score || !allows("ecrire")) return;
+    const source = loadLibrary().find((item) => item.id === borrowScoreEl?.value);
+    if (!source || source.id === score.id) {
+      statusEl.textContent = "Choisissez un autre chant.";
+      return;
+    }
+    const span = passageSpans(source).find((item) => item.id === borrowSpanEl?.value) || passageSpans(source)[0];
+    if (!span) {
+      statusEl.textContent = "Ce chant n'a pas de mesures \xE0 copier.";
+      return;
+    }
+    commit();
+    const placed = borrowInto(score, source, { from: span.from, to: span.to, at: cursor.measureIndex || 0 });
+    if (!placed) {
+      past.pop();
+      statusEl.textContent = "Rien \xE0 ins\xE9rer.";
+      return;
+    }
+    cursor = { measureIndex: placed.at, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const title = source.title || "Sans titre";
+    statusEl.textContent = span.id === "all" ? `${title} ins\xE9r\xE9 : ${placed.count} mesures, \xE0 partir de la mesure ${placed.at + 1}.` : `${span.label} de ${title} ins\xE9r\xE9 \xE0 la mesure ${placed.at + 1}.`;
+  }
+  function paintRemovals() {
+    if (!score) return;
+    if (systemRemoveEl) {
+      const previous = systemRemoveEl.value;
+      const current = String(systemIndex(cursor?.measureIndex || 0));
+      systemRemoveEl.replaceChildren();
+      for (const span of passageSpans(score).filter((item) => item.id !== "all")) {
+        const option = document.createElement("option");
+        option.value = span.id.slice("system:".length);
+        option.textContent = span.label;
+        systemRemoveEl.append(option);
+      }
+      const values = [...systemRemoveEl.options].map((option) => option.value);
+      systemRemoveEl.value = values.includes(previous) ? previous : values.includes(current) ? current : values[0] || "";
+      systemRemoveEl.disabled = score.measures.length <= 1;
+    }
+    if (staffRemoveEl) {
+      const previous = staffRemoveEl.value;
+      staffRemoveEl.replaceChildren();
+      for (const stave of score.staves) {
+        const option = document.createElement("option");
+        option.value = stave.id;
+        option.textContent = instrumentLineLabel(stave, score.staves);
+        staffRemoveEl.append(option);
+      }
+      staffRemoveEl.value = score.staves.some((stave) => stave.id === previous) ? previous : staveId || score.staves[0]?.id || "";
+      staffRemoveEl.disabled = score.staves.length < 2;
+    }
+  }
+  function dropSystem() {
+    if (!score || !allows("ecrire")) return;
+    const number = Number(systemRemoveEl?.value);
+    if (!number) {
+      statusEl.textContent = "Choisissez un syst\xE8me.";
+      return;
+    }
+    commit();
+    const removed = removeSystems(score, [number]);
+    if (!removed) {
+      past.pop();
+      statusEl.textContent = "Le chant garde au moins une mesure.";
+      return;
+    }
+    if (cursor.measureIndex >= score.measures.length) cursor.measureIndex = score.measures.length - 1;
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    statusEl.textContent = removed > 1 ? `Syst\xE8me ${number} retir\xE9 : ${removed} mesures.` : `Syst\xE8me ${number} retir\xE9 : 1 mesure.`;
+  }
+  function dropStaffLine() {
+    if (!score || !allows("ecrire")) return;
+    const id = staffRemoveEl?.value;
+    const stave = score.staves.find((item) => item.id === id);
+    if (!stave) {
+      statusEl.textContent = "Choisissez une ligne de port\xE9e.";
+      return;
+    }
+    if (score.staves.length < 2) {
+      statusEl.textContent = "Le chant garde au moins une ligne de port\xE9e.";
+      return;
+    }
+    commit();
+    removeStave(score, stave.id);
+    if (staveId === stave.id) staveId = score.staves[0].id;
+    if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    statusEl.textContent = `Ligne retir\xE9e : ${instrumentLineLabel(stave, [stave])}.`;
+  }
   function dropInstruments(ids) {
     if (!score || !allows("harmoniser")) return;
     const lines = score.staves.filter(isInstrumentStave);
@@ -53282,8 +53999,14 @@ ${xml}
     }
     if (cmd === "harmonize") return runHarmony("harmonize");
     if (cmd === "correct-harmony") return runHarmony("correct");
+    if (cmd === "add-instruments") return addInstrumentChoice();
+    if (cmd === "add-prelude") return addPreludeChoice();
+    if (cmd === "add-interlude") return addInterludeChoice();
+    if (cmd === "borrow") return borrowFromSong();
     if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
     if (cmd === "remove-instruments") return dropInstruments(null);
+    if (cmd === "remove-system") return dropSystem();
+    if (cmd === "remove-staff") return dropStaffLine();
     if (cmd === "clear-chords") return eraseChords();
     if (cmd === "combine") {
       commit();
@@ -53567,12 +54290,12 @@ ${xml}
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      nudge(event.shiftKey ? 7 : 1);
+      nudge(event.shiftKey ? 7 : 1, event.altKey);
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      nudge(event.shiftKey ? -7 : -1);
+      nudge(event.shiftKey ? -7 : -1, event.altKey);
       return;
     }
     if (event.key === "ArrowLeft") {
@@ -53636,6 +54359,12 @@ ${xml}
       } else if (spec) {
         chantPitches = [{ ...pitch }];
       }
+    }
+    const writtenMeasure = measureIndex ?? cursor.measureIndex ?? 0;
+    const writtenStave = score.staves.find((item) => item.id === targetStave);
+    if (writtenStave && !staveOnMeasure(writtenStave, writtenMeasure)) {
+      statusEl.textContent = `Cet instrument n'est pas sur le syst\xE8me ${systemIndex(writtenMeasure)}.`;
+      return;
     }
     const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
     const note = makeEvent({
@@ -54705,17 +55434,18 @@ ${xml}
     suppressScoreClick = drag.moved;
     drag = null;
   }
-  function nudge(delta) {
+  function nudge(delta, chromatic = false) {
     const range = selectedNotes();
     const place = selected();
     const chosen = range.length ? range : place ? [place] : [];
     const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
+    const move = (pitch) => chromatic ? stepSemitone(pitch, delta, score.keySignature) : stepPitch(pitch, delta);
     if (!chosen.length) {
       const base = previousPitch() || { step: entry.step || "c", octave: entry.octave, accidental: null };
-      const next = stepPitch(base, delta);
+      const next = move(base);
       entry.step = next.step;
       entry.octave = next.octave;
-      entry.accidental = null;
+      entry.accidental = chromatic ? next.accidental : null;
       entry.pending = true;
       draw();
       return;
@@ -54723,19 +55453,31 @@ ${xml}
     if (!targets.length) return;
     if (!range.length && place && Number.isInteger(selectedPitch) && place.event.pitches[selectedPitch]) {
       commit();
-      selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
+      if (chromatic) {
+        const pitch2 = place.event.pitches[selectedPitch];
+        const next = stepSemitone(pitch2, delta, score.keySignature);
+        pitch2.step = next.step;
+        pitch2.octave = next.octave;
+        pitch2.accidental = next.accidental;
+      } else selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
       remember();
       draw();
       const pitch = Number.isInteger(selectedPitch) ? place.event.pitches[selectedPitch] : null;
       const name = SOLFEGE.find(([step]) => step === pitch?.step)?.[1];
-      statusEl.textContent = name ? `${name} d\xE9plac\xE9e.` : "Note d\xE9plac\xE9e.";
+      statusEl.textContent = chromatic ? "Note d\xE9plac\xE9e d'un demi-ton, hors armure si besoin." : name ? `${name} d\xE9plac\xE9e.` : "Note d\xE9plac\xE9e.";
       return;
     }
     selectedPitch = null;
     commit();
-    for (const note of targets) shiftEvent(score, note.event.id, delta);
+    for (const note of targets) {
+      if (!chromatic) shiftEvent(score, note.event.id, delta);
+      else {
+        note.event.pitches = note.event.pitches.map((pitch) => stepSemitone(pitch, delta, score.keySignature));
+      }
+    }
     remember();
     draw();
+    if (chromatic) statusEl.textContent = "Notes d\xE9plac\xE9es d'un demi-ton, hors armure si besoin.";
   }
   function moveCursor(direction, extend = false) {
     if (extend) {

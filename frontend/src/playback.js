@@ -42,6 +42,7 @@ function soundPlan(score, timeline) {
 }
 
 const scheduledAt = new WeakMap();
+const scheduledValue = new WeakMap();
 
 function setAt(param, value, time) {
   const numeric = Number.isFinite(value) ? value : 0.0001;
@@ -49,6 +50,7 @@ function setAt(param, value, time) {
   const previous = scheduledAt.get(param);
   const at = previous === undefined || time > previous ? time : previous + 0.02;
   scheduledAt.set(param, at);
+  scheduledValue.set(param, safe);
   try {
     if (previous === undefined) param.setValueAtTime(safe, at);
     else param.linearRampToValueAtTime(safe, at);
@@ -152,7 +154,7 @@ export function phonePlan(phones, duration) {
   if (!list.some((item) => item.kind === "vowel")) list.push({ kind: "vowel", vowel: "a" });
   const vowels = list.filter((item) => item.kind === "vowel");
   const consonants = list.length - vowels.length;
-  const consTime = Math.min(Math.max(0, duration - 0.05), consonants * 0.055);
+  const consTime = Math.min(Math.max(0, duration * 0.48), Math.max(duration - 0.07, 0), consonants * 0.09);
   const each = consonants ? consTime / consonants : 0;
   const vowelTime = Math.max(0.05, duration - consTime);
   const weights = vowels.map((_, index) => (index === vowels.length - 1 ? 2.2 : 1));
@@ -290,46 +292,59 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   noiseFilter.connect(noiseGain);
   noiseGain.connect(master);
   setAt(throat.gain, 0.82, when);
+  const shape = (param, value, time) => {
+    const numeric = Number.isFinite(value) ? value : 0.0001;
+    const safe = Math.abs(numeric) < 0.0001 ? Math.sign(numeric || 1) * 0.0001 : numeric;
+    const previousTime = scheduledAt.get(param);
+    const previousValue = scheduledValue.get(param);
+    const at = Math.max(when, time);
+    const startAt = previousTime === undefined || at > previousTime ? at : previousTime + 0.004;
+    scheduledAt.set(param, startAt);
+    scheduledValue.set(param, safe);
+    try {
+      if (previousTime === undefined) param.setValueAtTime(safe, startAt);
+      else {
+        param.setValueAtTime(previousValue ?? safe, startAt);
+        param.linearRampToValueAtTime(safe, startAt + 0.012);
+      }
+    } catch {
+      param.value = safe;
+    }
+  };
   for (const step of phonePlan(pronounce(lyric, language), duration)) {
     const start = when + step.at;
     const phone = step.phone;
-    const vowel = phone.vowel || (phone.kind === "nasal" || phone.kind === "uvular" ? "an" : "a");
+    const nasal = phone.kind === "nasal";
+    const vowel = phone.vowel || (nasal || phone.kind === "uvular" ? "an" : phone.kind === "liquid" ? "eu" : "a");
     const bands = formantsOf(vowel, singer);
     const voice = voicedPhone(phone);
     const rough = phone.kind === "uvular" || phone.id === "r";
-    setAt(throat.gain, voice ? 0.7 : 0.08, start);
-    setAt(fundamentalGain.gain, voice ? (singer.sine ?? 0.34) : 0.04, start);
+    const plosive = phone.kind === "plosive" || phone.kind === "affricate";
+    if (plosive) {
+      shape(throat.gain, 0.012, start);
+      shape(fundamentalGain.gain, 0.008, start);
+      shape(noiseGain.gain, 0.01, start);
+    }
+    const heard = plosive ? start + Math.min(0.028, step.dur * 0.4) : start;
+    shape(throat.gain, voice ? (nasal ? 0.55 : 0.78) : 0.04, heard);
+    shape(fundamentalGain.gain, voice ? (singer.sine ?? 0.34) : 0.015, heard);
     peaks.forEach((band, index) => {
       const row = bands[index] || bands[0];
-      setAt(band.filter.frequency, Math.max(140, row[0]), start);
-      setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-      setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.22) * (0.68 + (row[2] || 0.3)), start);
+      const hz = nasal && index === 0 ? Math.min(row[0], 320) : row[0];
+      shape(band.filter.frequency, Math.max(140, hz), heard);
+      shape(band.filter.Q, Math.min(9, Math.max(4.5, row[1] || 6)), heard);
+      shape(band.gain.gain, (voice ? band.mix : band.mix * 0.1) * (0.72 + (row[2] || 0.3)), heard);
     });
-    const burst = phone.kind === "plosive" || phone.kind === "affricate" || phone.kind === "fricative";
-    const color = rough ? 1400 : phone.id === "s" || phone.id === "f" ? 6400 : phone.id === "sh" || phone.id === "ch" ? 3400 : phone.id === "j" ? 2100 : 4600;
-    setAt(noiseFilter.frequency, color, start);
-    setAt(noiseGain.gain, rough ? 0.03 : burst && !voice ? 0.12 : voice ? (singer.breath ?? 0.006) : 0.06, start);
+    const burst = plosive || phone.kind === "fricative";
+    const color = rough ? 1400 : phone.id === "s" || phone.id === "f" ? 6800 : phone.id === "sh" || phone.id === "ch" ? 3600 : phone.id === "j" ? 2100 : 4800;
+    const noiseLevel = rough ? 0.05 : burst && !voice ? (phone.id === "s" || phone.id === "f" ? 0.38 : 0.3) : voice && burst ? 0.24 : voice ? (singer.breath ?? 0.004) : 0.1;
+    shape(noiseFilter.frequency, color, heard);
+    shape(noiseGain.gain, noiseLevel, heard);
   }
   const stop = when + duration + 0.12;
   if (lfo) {
     lfo.start(when);
     lfo.stop(stop);
-  }
-  const section = [];
-  if ((singer.section || 1) > 1) {
-    for (const cents of [-12, 9]) {
-      const twin = ctx.createOscillator();
-      twin.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
-      twin.frequency.setValueAtTime(from, when);
-      if (glide) twin.frequency.exponentialRampToValueAtTime(target, when + glide);
-      twin.detune.setValueAtTime(cents, when);
-      if (depth) depth.connect(twin.detune);
-      const gain = ctx.createGain();
-      gain.gain.value = 0.24;
-      twin.connect(gain);
-      gain.connect(chestPeak);
-      section.push(twin);
-    }
   }
   osc.start(when);
   osc.stop(stop);
@@ -339,10 +354,6 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   fundamental.stop(stop);
   noise.start(when);
   noise.stop(stop);
-  for (const twin of section) {
-    twin.start(when);
-    twin.stop(stop);
-  }
 }
 
 function tone(ctx, dest, freq, when, duration, peak, instrument) {

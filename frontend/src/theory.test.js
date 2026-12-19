@@ -14,6 +14,7 @@ import {
   closestPitch,
   signatureMap,
   stepPitch,
+  stepSemitone,
 } from "./theory.js";
 
 test("la noire vaut 96 et la mesure à 4/4 en contient quatre", () => {
@@ -88,6 +89,14 @@ test("la note suivante reste à la hauteur de la précédente", () => {
 test("un pas diatonique et un clic sur la portée retrouvent la même note", () => {
   assert.deepEqual(stepPitch({ step: "b", octave: 4 }, 1), { step: "c", octave: 5, accidental: null });
   assert.deepEqual(stepPitch({ step: "c", octave: 4 }, -1), { step: "b", octave: 3, accidental: null });
+  assert.deepEqual(stepSemitone({ step: "c", octave: 4, accidental: null }, 1, "C"), { step: "c", octave: 4, accidental: "#" });
+  assert.deepEqual(stepSemitone({ step: "f", octave: 4, accidental: null }, 1, "G"), { step: "g", octave: 4, accidental: null });
+  assert.equal(midiOf(stepSemitone({ step: "c", octave: 4 }, 1, "C"), "C"), midiOf({ step: "c", octave: 4 }, "C") + 1);
+  assert.deepEqual(stepSemitone({ step: "c", octave: 4, accidental: null }, 1, "C"), { step: "c", octave: 4, accidental: "#" });
+  assert.deepEqual(stepSemitone({ step: "f", octave: 4, accidental: "n" }, 1, "G"), { step: "f", octave: 4, accidental: null });
+  assert.equal(midiOf(stepSemitone({ step: "f", octave: 4, accidental: "n" }, 1, "G"), "G"), midiOf({ step: "f", octave: 4, accidental: "n" }, "G") + 1);
+  assert.deepEqual(stepSemitone({ step: "f", octave: 4, accidental: null }, 1, "G"), { step: "g", octave: 4, accidental: null });
+  assert.equal(midiOf(stepSemitone({ step: "c", octave: 4 }, 1, "C"), "C"), midiOf({ step: "c", octave: 4 }, "C") + 1);
   for (const clef of ["treble", "bass", "alto", "tenor"]) {
     for (const step of ["c", "d", "e", "f", "g", "a", "b"]) {
       for (const octave of [3, 4, 5]) {

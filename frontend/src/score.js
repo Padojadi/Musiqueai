@@ -947,6 +947,8 @@ export function insertMeasures(score, index, count = 1) {
   for (let step = 0; step < Math.max(1, count); step += 1) blanks.push(blankMeasure(score));
   score.measures.splice(at, 0, ...blanks);
   shiftWritings(score, at, blanks.length);
+  shiftSpans(score, at, blanks.length);
+  if (score.preludeMeasures && at < score.preludeMeasures) score.preludeMeasures += blanks.length;
   return at;
 }
 
@@ -968,6 +970,361 @@ export function capturePassage(score, from, to) {
       ])),
     })),
   };
+}
+
+/** Un système à copier compte quatre mesures, la ligne habituelle. */
+export const BORROW_SYSTEM = 4;
+
+/** Toute la partition, puis chaque système de quatre mesures. */
+export function passageSpans(score) {
+  const total = score?.measures?.length || 0;
+  const last = Math.max(0, total - 1);
+  const spans = [{ id: "all", label: "Toute la partition", from: 0, to: last }];
+  for (let from = 0, index = 1; from < total; from += BORROW_SYSTEM, index += 1) {
+    const to = Math.min(last, from + BORROW_SYSTEM - 1);
+    spans.push({
+      id: `system:${index}`,
+      label: `Système ${index} · mesures ${from + 1} à ${to + 1}`,
+      from,
+      to,
+    });
+  }
+  return spans;
+}
+
+function sameBorrowedStave(target, source) {
+  if ((target.part || "") !== (source.part || "")) return false;
+  if (target.clef && source.clef && target.clef !== source.clef) return false;
+  return true;
+}
+
+function looseStave(score, stave) {
+  const id = uid("s");
+  const copy = {
+    id,
+    clef: stave.clef || "treble",
+    name: stave.name || "Portée",
+    short: stave.short || "",
+    instrument: stave.instrument || "piano",
+    part: stave.part || "",
+    group: stave.group || "",
+    rank: stave.rank,
+  };
+  score.staves.push(copy);
+  for (const measure of score.measures) {
+    if (!measure.events) measure.events = {};
+    measure.events[id] = [];
+  }
+  return copy;
+}
+
+/** Relie chaque portée source à une portée du chant, et crée celles qui manquent. */
+function alignBorrowedStaves(target, source) {
+  const used = new Set();
+  const map = new Map();
+  for (const stave of source.staves || []) {
+    const match = target.staves.find((item) => !used.has(item.id) && sameBorrowedStave(item, stave));
+    if (match) {
+      used.add(match.id);
+      map.set(stave.id, match.id);
+      continue;
+    }
+    const known = PARTS.find((item) => item.id === stave.part);
+    if (known) {
+      const before = new Set(target.staves.map((item) => item.id));
+      addPart(target, known.id);
+      const created = target.staves.filter((item) => !before.has(item.id));
+      const chosen = created.find((item) => !used.has(item.id) && item.clef === stave.clef)
+        || created.find((item) => !used.has(item.id));
+      if (chosen) {
+        used.add(chosen.id);
+        map.set(stave.id, chosen.id);
+        continue;
+      }
+    }
+    const created = looseStave(target, stave);
+    used.add(created.id);
+    map.set(stave.id, created.id);
+  }
+  return map;
+}
+
+/** Insère un autre chant, ou l'un de ses systèmes, dans le chant déjà ouvert. */
+export function borrowInto(target, source, { from = 0, to = null, at = 0 } = {}) {
+  if (!isScore(target) || !isScore(source) || target === source || !source.measures?.length) return null;
+  const start = Math.max(0, Math.min(from, source.measures.length - 1));
+  const end = Math.max(start, Math.min(to == null ? source.measures.length - 1 : to, source.measures.length - 1));
+  const map = alignBorrowedStaves(target, source);
+  const atIndex = insertMeasures(target, at, end - start + 1);
+  for (let offset = 0; offset <= end - start; offset += 1) {
+    const origin = source.measures[start + offset];
+    const measure = target.measures[atIndex + offset];
+    measure.startRepeat = Boolean(origin.startRepeat);
+    measure.endRepeat = Boolean(origin.endRepeat);
+    measure.endBar = origin.endBar || "single";
+    measure.volta = origin.volta ?? null;
+    for (const stave of source.staves) {
+      const dest = map.get(stave.id);
+      if (!dest) continue;
+      measure.events[dest] = cloneEvents(origin.events?.[stave.id] || []);
+    }
+  }
+  if (!Array.isArray(target.writings)) target.writings = [];
+  for (const writing of source.writings || []) {
+    const place = Number(writing.measure) || 0;
+    if (place < start || place > end) continue;
+    target.writings.push(clampWriting(target, {
+      id: uid("w"),
+      text: writing.text,
+      measure: atIndex + (place - start),
+      nx: writing.nx,
+      ny: writing.ny,
+    }));
+  }
+  return { at: atIndex, count: end - start + 1, staves: map.size };
+}
+
+/** Numéro de système d'une mesure. Un système compte quatre mesures. */
+export function systemIndex(measureIndex) {
+  return Math.floor(Math.max(0, measureIndex) / BORROW_SYSTEM) + 1;
+}
+
+export function systemCount(score) {
+  return Math.max(1, Math.ceil((score?.measures?.length || 0) / BORROW_SYSTEM));
+}
+
+export function spansForSystems(systems) {
+  return [...systems].map((number) => ({
+    from: (number - 1) * BORROW_SYSTEM,
+    to: number * BORROW_SYSTEM - 1,
+  }));
+}
+
+/** Une portée sans `spans` est sur tous les systèmes. `to` vide : jusqu'à la fin. */
+export function staveOnMeasure(stave, measureIndex) {
+  if (!stave?.spans) return true;
+  return stave.spans.some((span) => (
+    measureIndex >= span.from && (span.to == null || measureIndex <= span.to)
+  ));
+}
+
+function spanEnd(span) {
+  return span.to == null ? Number.POSITIVE_INFINITY : span.to;
+}
+
+function mergeSpans(spans) {
+  const ordered = spans
+    .map((span) => ({ from: span.from, to: span.to == null ? null : span.to }))
+    .filter((span) => spanEnd(span) >= span.from)
+    .sort((a, b) => a.from - b.from || spanEnd(a) - spanEnd(b));
+  const merged = [];
+  for (const span of ordered) {
+    const last = merged[merged.length - 1];
+    if (last && span.from <= spanEnd(last) + 1) {
+      last.to = last.to == null || span.to == null ? null : Math.max(last.to, span.to);
+    } else merged.push({ ...span });
+  }
+  return merged;
+}
+
+function coversSpans(stave, spans) {
+  if (!spans) return !stave.spans;
+  if (!stave.spans) return true;
+  return spans.every((span) => stave.spans.some((have) => (
+    have.from <= span.from && spanEnd(have) >= spanEnd(span)
+  )));
+}
+
+function instancesOf(score, partId) {
+  const groups = [];
+  for (const stave of score.staves.filter((item) => item.part === partId)) {
+    const last = groups[groups.length - 1];
+    if (last && last[0].name === stave.name) last.push(stave);
+    else groups.push([stave]);
+  }
+  return groups;
+}
+
+function placeInstrument(score, partId, spans, duplicate) {
+  const open = instancesOf(score, partId).find((group) => !coversSpans(group[0], spans));
+  if (open) {
+    if (!spans) {
+      for (const stave of open) delete stave.spans;
+    } else if (open[0].spans) {
+      const merged = mergeSpans([...open[0].spans, ...spans]);
+      for (const stave of open) stave.spans = merged.map((span) => ({ ...span }));
+    }
+    return open.map((stave) => stave.id);
+  }
+  if (instancesOf(score, partId).length && !duplicate) return [];
+  const ids = addPart(score, partId);
+  if (spans) {
+    const copy = spans.map((span) => ({ ...span }));
+    for (const id of ids) {
+      const stave = score.staves.find((item) => item.id === id);
+      if (stave) stave.spans = copy.map((span) => ({ ...span }));
+    }
+  }
+  return ids;
+}
+
+/** Ajoute un instrument, ou un groupe, sur les systèmes demandés. `systems` vide : tous. */
+export function addInstruments(score, choice, systems = null, measureSpan = null) {
+  const value = String(choice || "");
+  let partIds = [];
+  let duplicate = true;
+  if (value.startsWith("group:")) {
+    const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+    if (!group || group.choir || group.ensemble) return [];
+    partIds = group.parts;
+    duplicate = false;
+  } else {
+    const part = PARTS.find((item) => item.id === value);
+    if (!part || part.group === "choir" || part.group === "solo") return [];
+    partIds = [part.id];
+  }
+  const wanted = Array.isArray(systems) && systems.length
+    ? [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1))]
+    : null;
+  const spans = measureSpan
+    ? [{ from: measureSpan.from, to: measureSpan.to }]
+    : wanted ? spansForSystems(wanted) : null;
+  return partIds.flatMap((partId) => placeInstrument(score, partId, spans, duplicate));
+}
+
+function shiftSpans(score, at, count) {
+  for (const stave of score.staves) {
+    if (!stave.spans) continue;
+    for (const span of stave.spans) {
+      if (span.from >= at) {
+        span.from += count;
+        if (span.to != null) span.to += count;
+      } else if (span.to == null || span.to >= at) {
+        if (span.to != null) span.to += count;
+      }
+    }
+  }
+}
+
+function dropSpans(score, start, count) {
+  const end = start + count;
+  const oldLast = score.measures.length + count - 1;
+  const newLast = score.measures.length - 1;
+  for (const stave of score.staves) {
+    if (!stave.spans) continue;
+    const kept = [];
+    let open = false;
+    for (const span of stave.spans) {
+      if (span.to == null) open = true;
+      const until = span.to == null ? oldLast : span.to;
+      for (let index = span.from; index <= until; index += 1) {
+        if (index >= start && index < end) continue;
+        kept.push(index < start ? index : index - count);
+      }
+    }
+    stave.spans = mergeSpans(kept.map((index) => ({ from: index, to: index })));
+    const tail = stave.spans[stave.spans.length - 1];
+    if (open && tail && tail.to >= newLast) tail.to = null;
+  }
+}
+
+function preludeParts(choice) {
+  const value = String(choice || "");
+  if (value.startsWith("group:")) {
+    const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+    if (!group || group.choir || group.ensemble) return [];
+    return group.parts;
+  }
+  const part = PARTS.find((item) => item.id === value);
+  if (!part || part.group === "choir" || part.group === "solo") return [];
+  return [part.id];
+}
+
+export function clampPreludeLine(value) {
+  const count = Math.round(Number(value) || BORROW_SYSTEM);
+  return Math.max(1, Math.min(8, count));
+}
+
+/** Lignes du chant. Le prélude garde son propre nombre de mesures par ligne. */
+export function scoreLines(score, songPerLine) {
+  const total = score?.measures?.length || 0;
+  const prelude = Math.max(0, Math.min(total, Math.round(Number(score?.preludeMeasures) || 0)));
+  const preludeLine = score?.preludePerLine ? clampPreludeLine(score.preludePerLine) : songPerLine;
+  const lines = [];
+  let index = 0;
+  const push = (limit, per) => {
+    const width = Math.max(1, per || 1);
+    while (index < limit) {
+      const count = Math.min(width, limit - index);
+      lines.push({ from: index, count });
+      index += count;
+    }
+  };
+  if (prelude > 0) push(prelude, preludeLine);
+  push(total, songPerLine);
+  if (!lines.length) lines.push({ from: 0, count: 0 });
+  return lines;
+}
+
+/** Insère un prélude au début. Le chant déjà écrit commence après. */
+export function addPrelude(score, choice, measures = null, withPiano = false, perLine = BORROW_SYSTEM) {
+  const parts = preludeParts(choice);
+  if (!parts.length && !withPiano) return null;
+  const line = clampPreludeLine(perLine);
+  const count = Math.max(line, Math.round(Number(measures) || BORROW_SYSTEM));
+  const before = Number(score.preludeMeasures) || 0;
+  insertMeasures(score, 0, count);
+  score.preludeMeasures = before + count;
+  score.preludePerLine = line;
+  for (const stave of score.staves) {
+    if (!stave.spans) stave.spans = [{ from: count, to: null }];
+  }
+  const span = { from: 0, to: count - 1 };
+  const ids = parts.length ? addInstruments(score, choice, null, span) : [];
+  const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", null, span));
+  return { ids, count };
+}
+
+function hideMeasures(stave, from, to) {
+  if (!stave.spans) {
+    const spans = [];
+    if (from > 0) spans.push({ from: 0, to: from - 1 });
+    spans.push({ from: to + 1, to: null });
+    stave.spans = spans;
+    return;
+  }
+  const next = [];
+  for (const span of stave.spans) {
+    const end = span.to == null ? Number.POSITIVE_INFINITY : span.to;
+    if (end < from || span.from > to) {
+      next.push({ from: span.from, to: span.to });
+      continue;
+    }
+    if (span.from < from) next.push({ from: span.from, to: from - 1 });
+    if (end > to) next.push({ from: to + 1, to: span.to });
+  }
+  stave.spans = mergeSpans(next);
+}
+
+/** Insère un intermède d'instruments entre deux systèmes. Le chant reprend après. */
+export function addInterlude(score, choice, afterSystem = 1, measures = null, withPiano = false) {
+  const parts = preludeParts(choice);
+  if (!parts.length && !withPiano) return null;
+  const systems = systemCount(score);
+  const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+  const at = Math.min(score.measures.length, after * BORROW_SYSTEM);
+  const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
+  const known = new Set(score.staves.map((stave) => stave.id));
+  insertMeasures(score, at, count);
+  for (const stave of score.staves) {
+    if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+  }
+  const span = { from: at, to: at + count - 1 };
+  const ids = parts.length ? addInstruments(score, choice, null, span) : [];
+  const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", null, span));
+  return { ids, count, at, after };
 }
 
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
@@ -996,11 +1353,37 @@ export function deleteMeasures(score, from, to) {
   if (count >= score.measures.length) {
     score.measures.splice(0, score.measures.length, blankMeasure(score));
     score.writings = [];
+    delete score.preludeMeasures;
+    delete score.preludePerLine;
     return 0;
   }
   score.measures.splice(start, count);
   dropWritings(score, start, count);
+  dropSpans(score, start, count);
+  shrinkPrelude(score, start, count);
   return start;
+}
+
+/** Retire les mesures des systèmes demandés. Le chant garde au moins une mesure. */
+export function removeSystems(score, systems) {
+  const last = (score?.measures?.length || 0) - 1;
+  if (last < 0) return 0;
+  const ranges = spansForSystems(systems || [])
+    .map((span) => ({ from: span.from, to: Math.min(span.to, last) }))
+    .filter((span) => span.from <= last && span.to >= span.from)
+    .sort((a, b) => b.from - a.from);
+  const doomed = new Set();
+  for (const range of ranges) {
+    for (let index = range.from; index <= range.to; index += 1) doomed.add(index);
+  }
+  if (!doomed.size || doomed.size >= score.measures.length) return 0;
+  let removed = 0;
+  for (const range of ranges) {
+    const before = score.measures.length;
+    deleteMeasures(score, range.from, Math.min(range.to, score.measures.length - 1));
+    removed += before - score.measures.length;
+  }
+  return removed;
 }
 
 export function deleteMeasure(score, measureIndex) {
@@ -1008,6 +1391,15 @@ export function deleteMeasure(score, measureIndex) {
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));
   score.measures.splice(index, 1);
   dropWritings(score, index, 1);
+  dropSpans(score, index, 1);
+  shrinkPrelude(score, index, 1);
+}
+
+function shrinkPrelude(score, start, count) {
+  if (!score.preludeMeasures || start >= score.preludeMeasures) return;
+  const cut = Math.min(start + count, score.preludeMeasures) - start;
+  score.preludeMeasures = Math.max(0, score.preludeMeasures - cut);
+  if (!score.preludeMeasures) delete score.preludePerLine;
 }
 
 function clampWriting(score, item) {
@@ -1118,6 +1510,7 @@ export function buildTimeline(score) {
     const measure = score.measures[visit.measureIndex];
     const start = cursor;
     for (const stave of score.staves) {
+      if (!staveOnMeasure(stave, visit.measureIndex)) continue;
       const events = measure.events[stave.id] || [];
       const complete = completeTupletGroups(events);
       let upper = start;

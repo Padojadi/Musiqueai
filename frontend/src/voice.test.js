@@ -97,10 +97,10 @@ test("chaque chanteur tient une note droite, dans la tessiture de sa voix", () =
   assert.ok(SINGERS.alto.rolloff < SINGERS.soprano.rolloff);
   assert.ok(SINGERS.bass.rolloff < SINGERS.tenor.rolloff);
   assert.ok(SINGERS.soprano.rolloff > SINGERS.tenor.rolloff);
-  assert.equal(SINGERS.soprano.section, 3);
-  assert.equal(SINGERS.alto.section, 3);
-  assert.equal(SINGERS.tenor.section, 3);
-  assert.equal(SINGERS.bass.section, 3);
+  assert.equal(SINGERS.soprano.section, 1);
+  assert.equal(SINGERS.alto.section, 1);
+  assert.equal(SINGERS.tenor.section, 1);
+  assert.equal(SINGERS.bass.section, 1);
   assert.equal(SINGERS.melody.section, 1);
   assert.equal(SINGERS.solo.section, 1);
   assert.equal(SINGERS.bass.label, "Basse");

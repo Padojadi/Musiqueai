@@ -27,6 +27,11 @@ test("les syllabes sont dites dans l'ordre du texte", () => {
   assert.ok(soleil.indexOf("l") < soleil.indexOf("j"));
   const held = phonePlan(pronounce("a"), 0.4).map((step) => step.phone.vowel);
   assert.deepEqual(held, ["a"]);
+  const spoken = phonePlan(pronounce("matin"), 0.5);
+  const consonant = spoken.find((step) => step.phone.kind !== "vowel");
+  const vowel = spoken.find((step) => step.phone.kind === "vowel");
+  assert.ok(consonant.dur >= 0.06);
+  assert.ok(vowel.dur >= 0.08);
 });
 
 test("le chant exporté est un fichier MP3", () => {
