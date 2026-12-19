@@ -17172,6 +17172,10 @@
   }
   var CHOIR = ["soprano", "alto", "tenor", "bass-voice"];
   var CHOIR_VOICE = new Set(CHOIR);
+  function staveOnMeasure(stave, measureIndex) {
+    if (!stave?.spans) return true;
+    return stave.spans.some((span) => measureIndex >= span.from && (span.to == null || measureIndex <= span.to));
+  }
   function expandRepeats(measures) {
     const visits = [];
     const repeatsTaken = /* @__PURE__ */ new Set();
@@ -17210,6 +17214,7 @@
       const measure = score.measures[visit.measureIndex];
       const start = cursor;
       for (const stave of score.staves) {
+        if (!staveOnMeasure(stave, visit.measureIndex)) continue;
         const events = measure.events[stave.id] || [];
         const complete = completeTupletGroups(events);
         let upper = start;

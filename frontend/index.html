@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=97">
+  <link rel="stylesheet" href="styles.css?v=103">
 </head>
 <body>
   <header class="bar">
@@ -97,15 +97,39 @@
     <div class="group" data-module="harmoniser">
       <button type="button" data-cmd="harmonize" title="Harmoniser la mélodie à quatre voix, avec solo, cordes et piano">Harmoniser</button>
       <button type="button" data-cmd="correct-harmony" title="Corriger les fautes des quatre voix">Corriger</button>
+      <select id="instrument-add" aria-label="Instrument à ajouter" title="Un instrument, ou plusieurs d'un coup"></select>
+      <select id="instrument-scope" aria-label="Systèmes" title="Ajouter sur ce système, sur plusieurs systèmes, ou sur tous">
+        <option value="current">Ce système</option>
+        <option value="pick">Plusieurs systèmes</option>
+        <option value="all" selected>Tous les systèmes</option>
+      </select>
+      <span id="instrument-systems" class="instrument-systems" hidden></span>
+      <button type="button" data-cmd="add-instruments" title="Ajouter l'instrument choisi sur les systèmes choisis">Ajouter</button>
+      <label class="prelude-piano" title="Ajouter en même temps le piano, avec la clé de sol et la clé de fa">
+        <input id="prelude-piano" type="checkbox">
+        Piano, clé de sol et clé de fa
+      </label>
+      <label class="prelude-piano" title="Nombre de mesures sur chaque ligne du prélude, indépendant du reste du chant">
+        Mesures par ligne
+        <input id="prelude-per-line" type="number" min="1" max="8" value="4" aria-label="Mesures par ligne du prélude">
+      </label>
+      <button type="button" data-cmd="add-prelude" title="Insérer un prélude au début, avec l'instrument ou le groupe choisi">Prélude</button>
       <select id="instrument-line" aria-label="Ligne d'instrument" title="Ligne d'instrument à retirer"></select>
       <button type="button" data-cmd="remove-instrument" title="Retirer la ligne d'instrument choisie. Les voix restent.">Retirer</button>
       <button type="button" data-cmd="remove-instruments" title="Retirer toutes les lignes d'instruments. Les voix restent.">Sans instruments</button>
+      <select id="system-remove" aria-label="Système à retirer" title="Système à retirer, quatre mesures"></select>
+      <button type="button" data-cmd="remove-system" title="Retirer le système choisi et ses mesures">Retirer le système</button>
+      <select id="staff-remove" aria-label="Ligne de portée à retirer" title="Ligne de portée à retirer"></select>
+      <button type="button" data-cmd="remove-staff" title="Retirer la ligne de portée choisie">Retirer la ligne</button>
       <button type="button" data-cmd="isolate-instruments" title="Mettre chaque instrument sur sa portée. Le piano garde deux portées et toutes ses notes.">Isoler les instruments</button>
       <button type="button" data-cmd="isolate-voices" title="Mettre le soliste, le soprano, l'alto, le ténor et la basse chacun sur sa portée">Isoler les voix</button>
       <button type="button" data-cmd="clear-chords" title="Effacer le chiffrage des harmonisations. Les notes restent.">Effacer le chiffrage</button>
       <span id="harmony-note" class="harmony-note" aria-live="polite"></span>
     </div>
     <div class="group" data-module="ecrire">
+      <select id="borrow-score" aria-label="Autre chant" title="Chant d'où copier une partition ou un système"></select>
+      <select id="borrow-span" aria-label="Passage à copier" title="Toute la partition, ou un système de quatre mesures"></select>
+      <button type="button" data-cmd="borrow" title="Insérer ce passage dans le chant en cours, à la mesure du curseur">Insérer ici</button>
       <button type="button" data-cmd="all-staves" title="Sélectionner ce passage sur toutes les portées (Ctrl+Maj+A)">Toutes les portées</button>
       <button type="button" data-cmd="undo" title="Annuler">↩</button>
       <button type="button" data-cmd="redo" title="Rétablir">↪</button>
@@ -242,6 +266,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=97"></script>
+  <script src="dist/app.js?v=103"></script>
 </body>
 </html>

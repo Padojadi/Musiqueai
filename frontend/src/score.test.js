@@ -5,9 +5,17 @@ import {
   addMeasure,
   addPart,
   addStaffGroup,
+  addInstruments,
+  addPrelude,
+  scoreLines,
+  borrowInto,
+  passageSpans,
+  staveOnMeasure,
+  systemIndex,
   addWriting,
   isInstrumentStave,
   removeInstrumentStaves,
+  removeSystems,
   addStave,
   combineVoices,
   separateVoices,
@@ -484,6 +492,159 @@ test("les portées s'ajoutent une par une, par groupe de chœur, ou toutes ensem
   assert.equal(addStaffGroup(full, "instruments").length, 0);
   assert.equal(addStaffGroup(full, "all").length, 0);
   assert.equal(full.staves.filter((stave) => stave.part === "violin").length, 1);
+});
+
+test("un instrument retiré peut revenir, seul ou avec son groupe", () => {
+  const score = createScore();
+  addPart(score, "violin");
+  addPart(score, "piano");
+  removeInstrumentStaves(score);
+  assert.equal(score.staves.some(isInstrumentStave), false);
+  const violin = addInstruments(score, "violin");
+  assert.equal(violin.length, 1);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 1);
+  assert.equal(addInstruments(score, "violin").length, 1);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 2);
+  const strings = addInstruments(score, "group:strings");
+  assert.equal(strings.length, 3);
+  assert.ok(score.staves.some((stave) => stave.part === "cello"));
+  assert.equal(addInstruments(score, "group:strings").length, 0);
+  assert.equal(addInstruments(score, "group:choir").length, 0);
+  assert.equal(addInstruments(score, "soprano").length, 0);
+});
+
+test("un instrument s'ajoute à un système, à plusieurs, ou à tous", () => {
+  const score = createScore();
+  const one = addInstruments(score, "violin", [1]);
+  const violin = score.staves.find((stave) => stave.id === one[0]);
+  assert.deepEqual(violin.spans, [{ from: 0, to: 3 }]);
+  assert.equal(staveOnMeasure(violin, 0), true);
+  assert.equal(staveOnMeasure(violin, 4), false);
+  assert.equal(systemIndex(4), 2);
+  const several = addInstruments(score, "flute", [2, 4]);
+  const flute = score.staves.find((stave) => stave.id === several[0]);
+  assert.deepEqual(flute.spans, [{ from: 4, to: 7 }, { from: 12, to: 15 }]);
+  const extended = addInstruments(score, "violin", [2]);
+  assert.deepEqual(extended, one);
+  assert.deepEqual(violin.spans, [{ from: 0, to: 7 }]);
+  const second = addInstruments(score, "violin", [1]);
+  assert.notEqual(second[0], one[0]);
+  assert.equal(score.staves.filter((stave) => stave.part === "violin").length, 2);
+  const brass = addInstruments(score, "group:brass", [3]);
+  assert.equal(brass.length, 4);
+  assert.ok(score.staves.filter((stave) => brass.includes(stave.id)).every((stave) => (
+    stave.spans.length === 1 && stave.spans[0].from === 8 && stave.spans[0].to === 11
+  )));
+  const everywhere = addInstruments(score, "oboe");
+  assert.equal(score.staves.find((stave) => stave.id === everywhere[0]).spans, undefined);
+  insertEvent(score, violin.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(score, violin.id, 6, 0, makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "q" }));
+  const before = buildTimeline(score).items.filter((item) => item.staveId === violin.id && !item.event.rest);
+  assert.deepEqual(before.map((item) => item.measureIndex), [0, 6]);
+  violin.spans = [{ from: 4, to: 7 }];
+  const after = buildTimeline(score).items.filter((item) => item.staveId === violin.id && !item.event.rest);
+  assert.deepEqual(after.map((item) => item.measureIndex), [6]);
+  insertMeasures(score, 0, 4);
+  assert.deepEqual(violin.spans, [{ from: 8, to: 11 }]);
+});
+
+test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", () => {
+  const score = createScore();
+  const melody = score.staves[0].id;
+  insertEvent(score, melody, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  const before = score.measures.length;
+  const placed = addPrelude(score, "violin");
+  assert.equal(placed.count, 4);
+  assert.equal(score.measures.length, before + 4);
+  assert.equal(score.measures[4].events[melody][0].lyric, "Au");
+  assert.equal(staveOnMeasure(score.staves[0], 0), false);
+  assert.equal(staveOnMeasure(score.staves[0], 4), true);
+  const violin = score.staves.find((stave) => stave.part === "violin");
+  assert.equal(staveOnMeasure(violin, 0), true);
+  assert.equal(staveOnMeasure(violin, 4), false);
+  const group = createScore();
+  insertEvent(group, group.staves[0].id, 0, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q" }));
+  const strings = addPrelude(group, "group:strings");
+  assert.equal(strings.ids.length, 4);
+  assert.equal(group.measures[4].events[group.staves[0].id][0].pitches[0].step, "d");
+  assert.ok(group.staves.filter((stave) => stave.part === "cello").every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
+  assert.equal(addPrelude(score, "soprano"), null);
+  const together = createScore();
+  const both = addPrelude(together, "violin", 4, true);
+  const piano = together.staves.filter((stave) => stave.part === "piano");
+  assert.equal(piano.length, 2);
+  assert.deepEqual(piano.map((stave) => stave.clef), ["treble", "bass"]);
+  assert.ok(piano.every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
+  assert.ok(together.staves.some((stave) => stave.part === "violin" && staveOnMeasure(stave, 0)));
+  assert.equal(both.ids.length, 3);
+  const lined = createScore();
+  addPrelude(lined, "violin", null, false, 2);
+  assert.equal(lined.preludeMeasures, 4);
+  assert.equal(lined.preludePerLine, 2);
+  assert.deepEqual(scoreLines(lined, 4).slice(0, 3), [
+    { from: 0, count: 2 },
+    { from: 2, count: 2 },
+    { from: 4, count: 4 },
+  ]);
+  const wide = createScore();
+  addPrelude(wide, "violin", null, false, 6);
+  assert.equal(wide.preludeMeasures, 6);
+  assert.deepEqual(scoreLines(wide, 4)[0], { from: 0, count: 6 });
+  assert.deepEqual(scoreLines(wide, 4)[1], { from: 6, count: 4 });
+  const wideViolin = wide.staves.find((stave) => stave.part === "violin");
+  assert.equal(staveOnMeasure(wideViolin, 5), true);
+  assert.equal(staveOnMeasure(wideViolin, 6), false);
+  assert.equal(staveOnMeasure(wide.staves[0], 5), false);
+  assert.equal(staveOnMeasure(wide.staves[0], 6), true);
+  assert.equal(removeSystems(wide, [1]), 4);
+  assert.equal(wide.preludeMeasures, 2);
+  assert.equal(wide.preludePerLine, 6);
+});
+
+test("un système se retire, et le chant garde une mesure", () => {
+  const score = createScore();
+  insertEvent(score, score.staves[0].id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  insertEvent(score, score.staves[0].id, 4, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q", lyric: "clair" }));
+  assert.equal(score.measures.length, 16);
+  assert.equal(removeSystems(score, [1]), 4);
+  assert.equal(score.measures.length, 12);
+  assert.equal(score.measures[0].events[score.staves[0].id][0].lyric, "clair");
+  score.measures = score.measures.slice(0, 4);
+  assert.equal(removeSystems(score, [1]), 0);
+  assert.equal(score.measures.length, 4);
+});
+
+test("un autre chant s'insère en entier ou par système", () => {
+  const target = createScore();
+  target.title = "Déjà écrit";
+  const melody = target.staves[0].id;
+  insertEvent(target, melody, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  const source = createScore();
+  source.title = "Ailleurs";
+  addPart(source, "violin");
+  const violin = source.staves.find((stave) => stave.part === "violin");
+  insertEvent(source, violin.id, 0, 0, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(source, violin.id, 5, 0, makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "q" }));
+  addWriting(source, { text: "Refrain", measure: 0, nx: 0.2, ny: 10 });
+  const spans = passageSpans(source);
+  assert.equal(spans[0].id, "all");
+  assert.equal(spans[1].label, "Système 1 · mesures 1 à 4");
+  const system = borrowInto(target, source, { from: spans[1].from, to: spans[1].to, at: 2 });
+  assert.equal(system.count, 4);
+  assert.equal(system.at, 2);
+  assert.equal(target.title, "Déjà écrit");
+  assert.equal(target.measures[0].events[melody][0].lyric, "Au");
+  const brought = target.staves.find((stave) => stave.part === "violin");
+  assert.equal(target.measures[2].events[brought.id][0].pitches[0].step, "g");
+  assert.equal(target.measures[6].events[brought.id].length, 0);
+  assert.equal(target.writings[0].text, "Refrain");
+  assert.equal(target.writings[0].measure, 2);
+  const before = target.measures.length;
+  const whole = borrowInto(target, source, { at: target.measures.length });
+  assert.equal(whole.count, source.measures.length);
+  assert.equal(target.measures.length, before + source.measures.length);
+  assert.equal(target.measures[whole.at + 5].events[brought.id][0].pitches[0].step, "a");
+  assert.equal(borrowInto(target, target), null);
 });
 
 test("retirer une ligne d'instrument laisse les voix et les autres instruments", () => {
