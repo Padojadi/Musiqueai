@@ -1291,6 +1291,28 @@ export function deleteMeasures(score, from, to) {
   return start;
 }
 
+/** Retire les mesures des systèmes demandés. Le chant garde au moins une mesure. */
+export function removeSystems(score, systems) {
+  const last = (score?.measures?.length || 0) - 1;
+  if (last < 0) return 0;
+  const ranges = spansForSystems(systems || [])
+    .map((span) => ({ from: span.from, to: Math.min(span.to, last) }))
+    .filter((span) => span.from <= last && span.to >= span.from)
+    .sort((a, b) => b.from - a.from);
+  const doomed = new Set();
+  for (const range of ranges) {
+    for (let index = range.from; index <= range.to; index += 1) doomed.add(index);
+  }
+  if (!doomed.size || doomed.size >= score.measures.length) return 0;
+  let removed = 0;
+  for (const range of ranges) {
+    const before = score.measures.length;
+    deleteMeasures(score, range.from, Math.min(range.to, score.measures.length - 1));
+    removed += before - score.measures.length;
+  }
+  return removed;
+}
+
 export function deleteMeasure(score, measureIndex) {
   if (score.measures.length < 2) return;
   const index = Math.max(0, Math.min(measureIndex, score.measures.length - 1));

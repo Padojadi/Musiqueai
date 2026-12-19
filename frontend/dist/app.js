@@ -18524,6 +18524,37 @@
     });
     return { at, count: passage.measures.length };
   }
+  function deleteMeasures(score2, from, to) {
+    const start = Math.max(0, Math.min(from, to, score2.measures.length - 1));
+    const end = Math.max(0, Math.min(Math.max(from, to), score2.measures.length - 1));
+    const count = end - start + 1;
+    if (count >= score2.measures.length) {
+      score2.measures.splice(0, score2.measures.length, blankMeasure(score2));
+      score2.writings = [];
+      return 0;
+    }
+    score2.measures.splice(start, count);
+    dropWritings(score2, start, count);
+    dropSpans(score2, start, count);
+    return start;
+  }
+  function removeSystems(score2, systems) {
+    const last = (score2?.measures?.length || 0) - 1;
+    if (last < 0) return 0;
+    const ranges = spansForSystems(systems || []).map((span) => ({ from: span.from, to: Math.min(span.to, last) })).filter((span) => span.from <= last && span.to >= span.from).sort((a, b) => b.from - a.from);
+    const doomed = /* @__PURE__ */ new Set();
+    for (const range of ranges) {
+      for (let index = range.from; index <= range.to; index += 1) doomed.add(index);
+    }
+    if (!doomed.size || doomed.size >= score2.measures.length) return 0;
+    let removed = 0;
+    for (const range of ranges) {
+      const before = score2.measures.length;
+      deleteMeasures(score2, range.from, Math.min(range.to, score2.measures.length - 1));
+      removed += before - score2.measures.length;
+    }
+    return removed;
+  }
   function deleteMeasure(score2, measureIndex) {
     if (score2.measures.length < 2) return;
     const index = Math.max(0, Math.min(measureIndex, score2.measures.length - 1));
@@ -52355,6 +52386,8 @@ ${xml}
   var instrumentAddEl = document.querySelector("#instrument-add");
   var instrumentScopeEl = document.querySelector("#instrument-scope");
   var instrumentSystemsEl = document.querySelector("#instrument-systems");
+  var systemRemoveEl = document.querySelector("#system-remove");
+  var staffRemoveEl = document.querySelector("#staff-remove");
   var borrowScoreEl = document.querySelector("#borrow-score");
   var borrowSpanEl = document.querySelector("#borrow-span");
   var dynamicEl = document.querySelector("#dynamic");
@@ -52982,6 +53015,7 @@ ${xml}
     staveEl.value = staveId;
     paintInstrumentLines();
     paintInstrumentSystems(false);
+    paintRemovals();
     const place = selected();
     setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
     const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -53515,6 +53549,77 @@ ${xml}
     const title = source.title || "Sans titre";
     statusEl.textContent = span.id === "all" ? `${title} ins\xE9r\xE9 : ${placed.count} mesures, \xE0 partir de la mesure ${placed.at + 1}.` : `${span.label} de ${title} ins\xE9r\xE9 \xE0 la mesure ${placed.at + 1}.`;
   }
+  function paintRemovals() {
+    if (!score) return;
+    if (systemRemoveEl) {
+      const previous = systemRemoveEl.value;
+      const current = String(systemIndex(cursor?.measureIndex || 0));
+      systemRemoveEl.replaceChildren();
+      for (const span of passageSpans(score).filter((item) => item.id !== "all")) {
+        const option = document.createElement("option");
+        option.value = span.id.slice("system:".length);
+        option.textContent = span.label;
+        systemRemoveEl.append(option);
+      }
+      const values = [...systemRemoveEl.options].map((option) => option.value);
+      systemRemoveEl.value = values.includes(previous) ? previous : values.includes(current) ? current : values[0] || "";
+      systemRemoveEl.disabled = score.measures.length <= 1;
+    }
+    if (staffRemoveEl) {
+      const previous = staffRemoveEl.value;
+      staffRemoveEl.replaceChildren();
+      for (const stave of score.staves) {
+        const option = document.createElement("option");
+        option.value = stave.id;
+        option.textContent = instrumentLineLabel(stave, score.staves);
+        staffRemoveEl.append(option);
+      }
+      staffRemoveEl.value = score.staves.some((stave) => stave.id === previous) ? previous : staveId || score.staves[0]?.id || "";
+      staffRemoveEl.disabled = score.staves.length < 2;
+    }
+  }
+  function dropSystem() {
+    if (!score || !allows("ecrire")) return;
+    const number = Number(systemRemoveEl?.value);
+    if (!number) {
+      statusEl.textContent = "Choisissez un syst\xE8me.";
+      return;
+    }
+    commit();
+    const removed = removeSystems(score, [number]);
+    if (!removed) {
+      past.pop();
+      statusEl.textContent = "Le chant garde au moins une mesure.";
+      return;
+    }
+    if (cursor.measureIndex >= score.measures.length) cursor.measureIndex = score.measures.length - 1;
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    statusEl.textContent = removed > 1 ? `Syst\xE8me ${number} retir\xE9 : ${removed} mesures.` : `Syst\xE8me ${number} retir\xE9 : 1 mesure.`;
+  }
+  function dropStaffLine() {
+    if (!score || !allows("ecrire")) return;
+    const id = staffRemoveEl?.value;
+    const stave = score.staves.find((item) => item.id === id);
+    if (!stave) {
+      statusEl.textContent = "Choisissez une ligne de port\xE9e.";
+      return;
+    }
+    if (score.staves.length < 2) {
+      statusEl.textContent = "Le chant garde au moins une ligne de port\xE9e.";
+      return;
+    }
+    commit();
+    removeStave(score, stave.id);
+    if (staveId === stave.id) staveId = score.staves[0].id;
+    if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    statusEl.textContent = `Ligne retir\xE9e : ${instrumentLineLabel(stave, [stave])}.`;
+  }
   function dropInstruments(ids) {
     if (!score || !allows("harmoniser")) return;
     const lines = score.staves.filter(isInstrumentStave);
@@ -53741,6 +53846,8 @@ ${xml}
     if (cmd === "borrow") return borrowFromSong();
     if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
     if (cmd === "remove-instruments") return dropInstruments(null);
+    if (cmd === "remove-system") return dropSystem();
+    if (cmd === "remove-staff") return dropStaffLine();
     if (cmd === "clear-chords") return eraseChords();
     if (cmd === "combine") {
       commit();

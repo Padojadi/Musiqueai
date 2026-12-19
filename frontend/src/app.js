@@ -66,6 +66,7 @@ import {
   neighborNote,
   noteIndexBefore,
   removeStave,
+  removeSystems,
   isInstrumentStave,
   removeInstrumentStaves,
   clearChords,
@@ -138,6 +139,8 @@ const instrumentLineEl = document.querySelector("#instrument-line");
 const instrumentAddEl = document.querySelector("#instrument-add");
 const instrumentScopeEl = document.querySelector("#instrument-scope");
 const instrumentSystemsEl = document.querySelector("#instrument-systems");
+const systemRemoveEl = document.querySelector("#system-remove");
+const staffRemoveEl = document.querySelector("#staff-remove");
 const borrowScoreEl = document.querySelector("#borrow-score");
 const borrowSpanEl = document.querySelector("#borrow-span");
 const dynamicEl = document.querySelector("#dynamic");
@@ -753,6 +756,7 @@ function syncForm() {
   staveEl.value = staveId;
   paintInstrumentLines();
   paintInstrumentSystems(false);
+  paintRemovals();
   const place = selected();
   setControl(lyricEl, place ? readLyric(place.event, activeLyricLine()) : "");
   const writing = (score.writings || []).find((item) => item.id === writingId) || null;
@@ -1290,6 +1294,82 @@ function borrowFromSong() {
     : `${span.label} de ${title} inséré à la mesure ${placed.at + 1}.`;
 }
 
+function paintRemovals() {
+  if (!score) return;
+  if (systemRemoveEl) {
+    const previous = systemRemoveEl.value;
+    const current = String(systemIndex(cursor?.measureIndex || 0));
+    systemRemoveEl.replaceChildren();
+    for (const span of passageSpans(score).filter((item) => item.id !== "all")) {
+      const option = document.createElement("option");
+      option.value = span.id.slice("system:".length);
+      option.textContent = span.label;
+      systemRemoveEl.append(option);
+    }
+    const values = [...systemRemoveEl.options].map((option) => option.value);
+    systemRemoveEl.value = values.includes(previous) ? previous : (values.includes(current) ? current : values[0] || "");
+    systemRemoveEl.disabled = score.measures.length <= 1;
+  }
+  if (staffRemoveEl) {
+    const previous = staffRemoveEl.value;
+    staffRemoveEl.replaceChildren();
+    for (const stave of score.staves) {
+      const option = document.createElement("option");
+      option.value = stave.id;
+      option.textContent = instrumentLineLabel(stave, score.staves);
+      staffRemoveEl.append(option);
+    }
+    staffRemoveEl.value = score.staves.some((stave) => stave.id === previous) ? previous : (staveId || score.staves[0]?.id || "");
+    staffRemoveEl.disabled = score.staves.length < 2;
+  }
+}
+
+function dropSystem() {
+  if (!score || !allows("ecrire")) return;
+  const number = Number(systemRemoveEl?.value);
+  if (!number) {
+    statusEl.textContent = "Choisissez un système.";
+    return;
+  }
+  commit();
+  const removed = removeSystems(score, [number]);
+  if (!removed) {
+    past.pop();
+    statusEl.textContent = "Le chant garde au moins une mesure.";
+    return;
+  }
+  if (cursor.measureIndex >= score.measures.length) cursor.measureIndex = score.measures.length - 1;
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  statusEl.textContent = removed > 1
+    ? `Système ${number} retiré : ${removed} mesures.`
+    : `Système ${number} retiré : 1 mesure.`;
+}
+
+function dropStaffLine() {
+  if (!score || !allows("ecrire")) return;
+  const id = staffRemoveEl?.value;
+  const stave = score.staves.find((item) => item.id === id);
+  if (!stave) {
+    statusEl.textContent = "Choisissez une ligne de portée.";
+    return;
+  }
+  if (score.staves.length < 2) {
+    statusEl.textContent = "Le chant garde au moins une ligne de portée.";
+    return;
+  }
+  commit();
+  removeStave(score, stave.id);
+  if (staveId === stave.id) staveId = score.staves[0].id;
+  if (selectedId && !findLocation(score, selectedId)) selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  statusEl.textContent = `Ligne retirée : ${instrumentLineLabel(stave, [stave])}.`;
+}
+
 function dropInstruments(ids) {
   if (!score || !allows("harmoniser")) return;
   const lines = score.staves.filter(isInstrumentStave);
@@ -1519,6 +1599,8 @@ function onClick(event) {
   if (cmd === "borrow") return borrowFromSong();
   if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
   if (cmd === "remove-instruments") return dropInstruments(null);
+  if (cmd === "remove-system") return dropSystem();
+  if (cmd === "remove-staff") return dropStaffLine();
   if (cmd === "clear-chords") return eraseChords();
   if (cmd === "combine") {
     commit();

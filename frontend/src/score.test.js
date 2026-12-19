@@ -14,6 +14,7 @@ import {
   addWriting,
   isInstrumentStave,
   removeInstrumentStaves,
+  removeSystems,
   addStave,
   combineVoices,
   separateVoices,
@@ -575,6 +576,19 @@ test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", ()
   assert.ok(piano.every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
   assert.ok(together.staves.some((stave) => stave.part === "violin" && staveOnMeasure(stave, 0)));
   assert.equal(both.ids.length, 3);
+});
+
+test("un système se retire, et le chant garde une mesure", () => {
+  const score = createScore();
+  insertEvent(score, score.staves[0].id, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  insertEvent(score, score.staves[0].id, 4, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q", lyric: "clair" }));
+  assert.equal(score.measures.length, 16);
+  assert.equal(removeSystems(score, [1]), 4);
+  assert.equal(score.measures.length, 12);
+  assert.equal(score.measures[0].events[score.staves[0].id][0].lyric, "clair");
+  score.measures = score.measures.slice(0, 4);
+  assert.equal(removeSystems(score, [1]), 0);
+  assert.equal(score.measures.length, 4);
 });
 
 test("un autre chant s'insère en entier ou par système", () => {
