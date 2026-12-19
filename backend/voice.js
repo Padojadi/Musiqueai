@@ -31,8 +31,24 @@ export function createVoiceService({
   cache = process.env.LUTRIN_VOICE_CACHE || "",
   speak = runPiper,
 } = {}) {
-  let queue = Promise.resolve();
+  let active = 0;
+  const waiting = [];
+  const limit = 2;
   const ready = () => voiceReady({ LUTRIN_PIPER: piper, LUTRIN_PIPER_VOICES: voices });
+
+  function acquire() {
+    if (active < limit) {
+      active += 1;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => waiting.push(resolve));
+  }
+
+  function release() {
+    const next = waiting.shift();
+    if (next) next();
+    else active = Math.max(0, active - 1);
+  }
 
   function cachedPath(voice, text) {
     if (!cache) return "";
@@ -55,18 +71,22 @@ export function createVoiceService({
     }
     const file = cachedPath(voice.id, speech);
     if (file && existsSync(file)) return readFileSync(file);
-    const job = queue.then(() => speak({
-      piper,
-      model: join(voices, voice.model),
-      text: speech,
-    }));
-    queue = job.catch(() => {});
-    const wav = await job;
-    if (file) {
-      mkdirSync(cache, { recursive: true, mode: 0o700 });
-      writeFileSync(file, wav);
+    await acquire();
+    try {
+      if (file && existsSync(file)) return readFileSync(file);
+      const wav = await speak({
+        piper,
+        model: join(voices, voice.model),
+        text: speech,
+      });
+      if (file) {
+        mkdirSync(cache, { recursive: true, mode: 0o700 });
+        writeFileSync(file, wav);
+      }
+      return wav;
+    } finally {
+      release();
     }
-    return wav;
   }
 
   return {

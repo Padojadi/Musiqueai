@@ -17926,6 +17926,12 @@
   function sortPitches(pitches, keySignature) {
     return [...pitches].sort((a, b) => midiOf(a, keySignature) - midiOf(b, keySignature));
   }
+  function removeChordPitch(event, index) {
+    if (!event || event.rest || !Array.isArray(event.pitches) || event.pitches.length < 2) return false;
+    if (!Number.isInteger(index) || index < 0 || index >= event.pitches.length) return false;
+    event.pitches.splice(index, 1);
+    return true;
+  }
   function togglePitch(event, pitch, keySignature) {
     const same = event.pitches.findIndex((item) => item.step === pitch.step && item.octave === pitch.octave && (item.accidental || null) === (pitch.accidental || null));
     if (same >= 0) {
@@ -21982,6 +21988,20 @@ ${xml}
     source.start(when);
     source.stop(when + buffer.duration + 0.02);
   }
+  function pauseFrame() {
+    return new Promise((resolve) => window.setTimeout(resolve, 0));
+  }
+  async function runPool(items, limit2, worker) {
+    let next = 0;
+    const runners = Array.from({ length: Math.min(limit2, items.length) }, async () => {
+      while (next < items.length) {
+        const item = items[next];
+        next += 1;
+        await worker(item);
+      }
+    });
+    await Promise.all(runners);
+  }
   async function decodeClip(wav) {
     const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Context) return null;
@@ -22127,6 +22147,9 @@ ${xml}
       };
       this.onstop = () => {
       };
+      this.onprogress = () => {
+      };
+      this.spoken = /* @__PURE__ */ new Map();
     }
     level() {
       return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
@@ -22185,6 +22208,23 @@ ${xml}
           if (output.paused || output.error) direct();
         }).catch(direct);
       } else if (output.paused) direct();
+    }
+    async wakeOutput() {
+      if (this.context?.state === "suspended") {
+        try {
+          await this.context.resume();
+        } catch {
+          this.blocked = true;
+        }
+      }
+      if (!this.output || !this.liveStream) return;
+      if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
+      if (!this.output.paused) return;
+      try {
+        await this.output.play();
+      } catch {
+        this.hearDirect();
+      }
     }
     hearDirect() {
       if (this.direct || !this.sink || !this.context) return;
@@ -22292,6 +22332,7 @@ ${xml}
       if (!score2?.neuralVoices || (score2.language || "fr") !== "fr") return;
       const listed = await loadNeuralVoices();
       if (!listed?.available) return;
+      this.onprogress("Pr\xE9paration des voix neuronales\u2026");
       let plan;
       try {
         plan = soundPlan(score2, buildTimeline(score2));
@@ -22331,15 +22372,26 @@ ${xml}
         }
       }
       const raw = /* @__PURE__ */ new Map();
-      for (const job of jobs) {
+      let done = 0;
+      await runPool(jobs, 4, async (job) => {
         try {
+          const kept2 = this.spoken.get(job.id);
+          if (kept2) {
+            raw.set(job.id, kept2);
+            return;
+          }
           const wav = await fetchNeuralClip(job.lyric, job.voice);
-          if (!wav) continue;
+          if (!wav) return;
           const decoded = await decodeClip(wav);
-          if (decoded) raw.set(job.id, decoded);
+          if (!decoded) return;
+          this.spoken.set(job.id, decoded);
+          raw.set(job.id, decoded);
         } catch {
+        } finally {
+          done += 1;
+          this.onprogress(`Pr\xE9paration des voix neuronales\u2026 ${done}/${jobs.length}`);
         }
-      }
+      });
       if (!raw.size) return;
       for (const item of plan) {
         if (item.skip || !item?.event || item.event.rest) continue;
@@ -22362,6 +22414,7 @@ ${xml}
               samples: fitVoice(clip.samples, clip.sampleRate, placed, moment.length),
               sampleRate: clip.sampleRate
             });
+            if (this.neural.size % 6 === 0) await pauseFrame();
           }
         }
       }
@@ -22379,14 +22432,13 @@ ${xml}
       this.score = score2;
       this.fromSeconds = fromSeconds;
       this.prepare();
-      await this.prepareNeural(score2);
-      if (this.context?.state === "suspended") {
-        try {
-          await this.context.resume();
-        } catch {
-          this.blocked = true;
-        }
+      try {
+        await this.prepareNeural(score2);
+      } catch {
+        this.neural = /* @__PURE__ */ new Map();
       }
+      if (this.generation !== generation) return;
+      await this.wakeOutput();
       if (this.context?.state === "suspended") this.hearDirect();
       if (!this.context || !this.output) return;
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
@@ -52879,6 +52931,9 @@ ${xml}
       statusEl.textContent = "Touchez Jouer encore.";
     }
   };
+  player.onprogress = (text2) => {
+    if (text2) statusEl.textContent = text2;
+  };
   player.onstop = () => {
     activeMidis = /* @__PURE__ */ new Set();
     paintPlaying([], activeMidis);
@@ -55417,6 +55472,17 @@ ${xml}
     }
     const place = selected();
     if (!place) return;
+    const chordNote = pitchFocus();
+    if (chordNote && chordNote.id === place.event.id && place.event.pitches.length > 1) {
+      player.stop(false);
+      commit();
+      removeChordPitch(place.event, chordNote.index);
+      selectedPitch = place.event.pitches.length > 1 ? Math.min(chordNote.index, place.event.pitches.length - 1) : null;
+      remember();
+      draw();
+      statusEl.textContent = "Note retir\xE9e. L'autre note de l'accord reste en place.";
+      return;
+    }
     player.stop(false);
     commit();
     restEvents(score, place.staveId, [place.event.id]);

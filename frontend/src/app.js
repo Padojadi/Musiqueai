@@ -64,6 +64,7 @@ import {
   pastePassage,
   reflowFrom,
   restEvents,
+  removeChordPitch,
   restMeasures,
   hideRests,
   neighborNote,
@@ -214,6 +215,9 @@ player.onready = () => {
   if (player.state === "playing" && player.mode !== "file" && player.output?.paused) {
     statusEl.textContent = "Touchez Jouer encore.";
   }
+};
+player.onprogress = (text) => {
+  if (text) statusEl.textContent = text;
 };
 player.onstop = () => {
   activeMidis = new Set();
@@ -2777,6 +2781,17 @@ function removeSelected() {
   }
   const place = selected();
   if (!place) return;
+  const chordNote = pitchFocus();
+  if (chordNote && chordNote.id === place.event.id && place.event.pitches.length > 1) {
+    player.stop(false);
+    commit();
+    removeChordPitch(place.event, chordNote.index);
+    selectedPitch = place.event.pitches.length > 1 ? Math.min(chordNote.index, place.event.pitches.length - 1) : null;
+    remember();
+    draw();
+    statusEl.textContent = "Note retirée. L'autre note de l'accord reste en place.";
+    return;
+  }
   player.stop(false);
   commit();
   restEvents(score, place.staveId, [place.event.id]);

@@ -561,6 +561,14 @@ export function sortPitches(pitches, keySignature) {
   return [...pitches].sort((a, b) => midiOf(a, keySignature) - midiOf(b, keySignature));
 }
 
+/** Retire une seule note d'un accord et laisse les autres. */
+export function removeChordPitch(event, index) {
+  if (!event || event.rest || !Array.isArray(event.pitches) || event.pitches.length < 2) return false;
+  if (!Number.isInteger(index) || index < 0 || index >= event.pitches.length) return false;
+  event.pitches.splice(index, 1);
+  return true;
+}
+
 export function togglePitch(event, pitch, keySignature) {
   const same = event.pitches.findIndex((item) => (
     item.step === pitch.step
