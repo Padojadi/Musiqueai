@@ -16927,18 +16927,18 @@
   var SINGER_ORDER = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
   var SINGERS = {
     // La mélodie reprend le timbre des femmes de « Soleil de notre matin », une seule voix.
-    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 0.9, sine: 0.4, body: 0.2, shine: 0.4, breath: 16e-4, warmHz: 980, rolloff: 4700, low: 55, high: 79, section: 1 },
-    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1, sine: 0.34, body: 0.18, shine: 0.5, breath: 18e-4, warmHz: 1040, rolloff: 4900, low: 52, high: 79, section: 1 },
+    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 1.15, sine: 0.4, body: 0.2, shine: 0.48, breath: 12e-4, warmHz: 980, rolloff: 5200, low: 55, high: 79, section: 1 },
+    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1.2, sine: 0.34, body: 0.18, shine: 0.55, breath: 12e-4, warmHz: 1040, rolloff: 5400, low: 52, high: 79, section: 1 },
     // Chœur de « Soleil de notre matin », voix sans instruments.
     // Femmes aiguës : autour de do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1220 et 2910 Hz.
-    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 0.95, sine: 0.42, body: 0.2, shine: 0.42, breath: 16e-4, warmHz: 980, rolloff: 4800, low: 63, high: 78, section: 3 },
+    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 1.15, sine: 0.42, body: 0.2, shine: 0.5, breath: 12e-4, warmHz: 980, rolloff: 5300, low: 63, high: 78, section: 1 },
     // Femmes plus graves du même chœur : autour de fa4, du si bémol 3 au ré5, formants vers 670, 1150 et 2760 Hz.
-    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.7, sine: 0.5, body: 0.3, shine: 0.3, breath: 2e-3, warmHz: 820, rolloff: 4100, low: 58, high: 74, section: 3 },
+    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.9, sine: 0.5, body: 0.3, shine: 0.36, breath: 14e-4, warmHz: 820, rolloff: 4500, low: 58, high: 74, section: 1 },
     // Hommes du chœur : du si bémol 3 au mi bémol 4 dans l'enregistrement, formants vers 620, 1030 et 2550 Hz.
     // Le ténor garde l'étendue écrite, du do3 au mi5.
-    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.46, sine: 0.5, body: 0.34, shine: 0.26, breath: 22e-4, warmHz: 660, rolloff: 3400, low: 48, high: 76, section: 3 },
+    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.7, sine: 0.5, body: 0.34, shine: 0.32, breath: 14e-4, warmHz: 660, rolloff: 3900, low: 48, high: 76, section: 1 },
     // Hommes graves : fondamentale vers mi bémol 3, formants vers 560, 940 et 2340 Hz. Octave écrite, du mi2 au sol4.
-    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.3, sine: 0.58, body: 0.42, shine: 0.22, breath: 2e-3, warmHz: 500, rolloff: 2600, low: 40, high: 67, section: 3 }
+    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.48, sine: 0.58, body: 0.42, shine: 0.26, breath: 14e-4, warmHz: 500, rolloff: 3100, low: 40, high: 67, section: 1 }
   };
   var FORMANTS = {
     a: [[800, 6, 1], [1200, 8, 0.62], [2600, 7, 0.28], [3400, 6, 0.12]],
@@ -17414,6 +17414,29 @@
       }
     }
     return best;
+  }
+  var SEMI_SPELL = [
+    ["c", null],
+    ["c", "#"],
+    ["d", null],
+    ["d", "#"],
+    ["e", null],
+    ["f", null],
+    ["f", "#"],
+    ["g", null],
+    ["g", "#"],
+    ["a", null],
+    ["a", "#"],
+    ["b", null]
+  ];
+  function stepSemitone(pitch, delta, keySignature = "C") {
+    const midi = Math.max(24, Math.min(96, midiOf(pitch, keySignature) + (delta < 0 ? -1 : 1)));
+    const octave = Math.floor(midi / 12) - 1;
+    const [step, sharp] = SEMI_SPELL[midi % 12];
+    const inKey = signatureMap(keySignature)[step] || null;
+    if (!sharp) return { step, octave, accidental: inKey ? "n" : null };
+    if (inKey === "#") return { step, octave, accidental: null };
+    return { step, octave, accidental: "#" };
   }
   function stepPitch(pitch, delta) {
     let index = STEPS.indexOf(pitch.step);
@@ -18530,6 +18553,44 @@
     const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
     if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
     return { ids, count };
+  }
+  function hideMeasures(stave, from, to) {
+    if (!stave.spans) {
+      const spans = [];
+      if (from > 0) spans.push({ from: 0, to: from - 1 });
+      spans.push({ from: to + 1, to: null });
+      stave.spans = spans;
+      return;
+    }
+    const next = [];
+    for (const span of stave.spans) {
+      const end = span.to == null ? Number.POSITIVE_INFINITY : span.to;
+      if (end < from || span.from > to) {
+        next.push({ from: span.from, to: span.to });
+        continue;
+      }
+      if (span.from < from) next.push({ from: span.from, to: from - 1 });
+      if (end > to) next.push({ from: to + 1, to: span.to });
+    }
+    stave.spans = mergeSpans(next);
+  }
+  function addInterlude(score2, choice, afterSystem = 1, measures = null, withPiano = false) {
+    const parts = preludeParts(choice);
+    if (!parts.length && !withPiano) return null;
+    const systems = systemCount(score2);
+    const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+    const at = Math.min(score2.measures.length, after * BORROW_SYSTEM);
+    const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
+    const known = new Set(score2.staves.map((stave) => stave.id));
+    insertMeasures(score2, at, count);
+    for (const stave of score2.staves) {
+      if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+    }
+    const span = { from: at, to: at + count - 1 };
+    const ids = parts.length ? addInstruments(score2, choice, null, span) : [];
+    const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+    if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
+    return { ids, count, at, after };
   }
   function pastePassage(score2, measureIndex, passage) {
     if (!passage?.measures?.length) return null;
@@ -21405,12 +21466,14 @@ ${xml}
     return [...byStave.values()].flat();
   }
   var scheduledAt = /* @__PURE__ */ new WeakMap();
+  var scheduledValue = /* @__PURE__ */ new WeakMap();
   function setAt(param, value, time) {
     const numeric = Number.isFinite(value) ? value : 1e-4;
     const safe = Math.abs(numeric) < 1e-4 ? Math.sign(numeric || 1) * 1e-4 : numeric;
     const previous = scheduledAt.get(param);
     const at = previous === void 0 || time > previous ? time : previous + 0.02;
     scheduledAt.set(param, at);
+    scheduledValue.set(param, safe);
     try {
       if (previous === void 0) param.setValueAtTime(safe, at);
       else param.linearRampToValueAtTime(safe, at);
@@ -21507,7 +21570,7 @@ ${xml}
     if (!list.some((item) => item.kind === "vowel")) list.push({ kind: "vowel", vowel: "a" });
     const vowels = list.filter((item) => item.kind === "vowel");
     const consonants = list.length - vowels.length;
-    const consTime = Math.min(Math.max(0, duration - 0.05), consonants * 0.055);
+    const consTime = Math.min(Math.max(0, duration * 0.48), Math.max(duration - 0.07, 0), consonants * 0.09);
     const each = consonants ? consTime / consonants : 0;
     const vowelTime = Math.max(0.05, duration - consTime);
     const weights = vowels.map((_, index) => index === vowels.length - 1 ? 2.2 : 1);
@@ -21642,46 +21705,59 @@ ${xml}
     noiseFilter.connect(noiseGain);
     noiseGain.connect(master);
     setAt(throat.gain, 0.82, when);
+    const shape = (param, value, time) => {
+      const numeric = Number.isFinite(value) ? value : 1e-4;
+      const safe = Math.abs(numeric) < 1e-4 ? Math.sign(numeric || 1) * 1e-4 : numeric;
+      const previousTime = scheduledAt.get(param);
+      const previousValue = scheduledValue.get(param);
+      const at = Math.max(when, time);
+      const startAt = previousTime === void 0 || at > previousTime ? at : previousTime + 4e-3;
+      scheduledAt.set(param, startAt);
+      scheduledValue.set(param, safe);
+      try {
+        if (previousTime === void 0) param.setValueAtTime(safe, startAt);
+        else {
+          param.setValueAtTime(previousValue ?? safe, startAt);
+          param.linearRampToValueAtTime(safe, startAt + 0.012);
+        }
+      } catch {
+        param.value = safe;
+      }
+    };
     for (const step of phonePlan(pronounce(lyric, language), duration)) {
       const start = when + step.at;
       const phone2 = step.phone;
-      const vowel = phone2.vowel || (phone2.kind === "nasal" || phone2.kind === "uvular" ? "an" : "a");
+      const nasal = phone2.kind === "nasal";
+      const vowel = phone2.vowel || (nasal || phone2.kind === "uvular" ? "an" : phone2.kind === "liquid" ? "eu" : "a");
       const bands = formantsOf(vowel, singer);
       const voice = voicedPhone(phone2);
       const rough = phone2.kind === "uvular" || phone2.id === "r";
-      setAt(throat.gain, voice ? 0.7 : 0.08, start);
-      setAt(fundamentalGain.gain, voice ? singer.sine ?? 0.34 : 0.04, start);
+      const plosive = phone2.kind === "plosive" || phone2.kind === "affricate";
+      if (plosive) {
+        shape(throat.gain, 0.012, start);
+        shape(fundamentalGain.gain, 8e-3, start);
+        shape(noiseGain.gain, 0.01, start);
+      }
+      const heard = plosive ? start + Math.min(0.028, step.dur * 0.4) : start;
+      shape(throat.gain, voice ? nasal ? 0.55 : 0.78 : 0.04, heard);
+      shape(fundamentalGain.gain, voice ? singer.sine ?? 0.34 : 0.015, heard);
       peaks.forEach((band, index) => {
         const row = bands[index] || bands[0];
-        setAt(band.filter.frequency, Math.max(140, row[0]), start);
-        setAt(band.filter.Q, Math.min(8.5, Math.max(4.2, row[1] || 6)), start);
-        setAt(band.gain.gain, (voice ? band.mix : band.mix * 0.22) * (0.68 + (row[2] || 0.3)), start);
+        const hz = nasal && index === 0 ? Math.min(row[0], 320) : row[0];
+        shape(band.filter.frequency, Math.max(140, hz), heard);
+        shape(band.filter.Q, Math.min(9, Math.max(4.5, row[1] || 6)), heard);
+        shape(band.gain.gain, (voice ? band.mix : band.mix * 0.1) * (0.72 + (row[2] || 0.3)), heard);
       });
-      const burst = phone2.kind === "plosive" || phone2.kind === "affricate" || phone2.kind === "fricative";
-      const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6400 : phone2.id === "sh" || phone2.id === "ch" ? 3400 : phone2.id === "j" ? 2100 : 4600;
-      setAt(noiseFilter.frequency, color, start);
-      setAt(noiseGain.gain, rough ? 0.03 : burst && !voice ? 0.12 : voice ? singer.breath ?? 6e-3 : 0.06, start);
+      const burst = plosive || phone2.kind === "fricative";
+      const color = rough ? 1400 : phone2.id === "s" || phone2.id === "f" ? 6800 : phone2.id === "sh" || phone2.id === "ch" ? 3600 : phone2.id === "j" ? 2100 : 4800;
+      const noiseLevel = rough ? 0.05 : burst && !voice ? phone2.id === "s" || phone2.id === "f" ? 0.38 : 0.3 : voice && burst ? 0.24 : voice ? singer.breath ?? 4e-3 : 0.1;
+      shape(noiseFilter.frequency, color, heard);
+      shape(noiseGain.gain, noiseLevel, heard);
     }
     const stop = when + duration + 0.12;
     if (lfo) {
       lfo.start(when);
       lfo.stop(stop);
-    }
-    const section = [];
-    if ((singer.section || 1) > 1) {
-      for (const cents of [-12, 9]) {
-        const twin = ctx.createOscillator();
-        twin.setPeriodicWave(glottalWave(ctx, singer.tilt || 6, singer.chest || 0));
-        twin.frequency.setValueAtTime(from, when);
-        if (glide) twin.frequency.exponentialRampToValueAtTime(target, when + glide);
-        twin.detune.setValueAtTime(cents, when);
-        if (depth) depth.connect(twin.detune);
-        const gain = ctx.createGain();
-        gain.gain.value = 0.24;
-        twin.connect(gain);
-        gain.connect(chestPeak);
-        section.push(twin);
-      }
     }
     osc.start(when);
     osc.stop(stop);
@@ -21691,10 +21767,6 @@ ${xml}
     fundamental.stop(stop);
     noise2.start(when);
     noise2.stop(stop);
-    for (const twin of section) {
-      twin.start(when);
-      twin.stop(stop);
-    }
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
     const root = audibleFrequency(ctx, freq);
@@ -52746,7 +52818,7 @@ ${xml}
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       const step = event.shiftKey ? 7 : 1;
-      nudge(event.key === "ArrowUp" ? step : -step);
+      nudge(event.key === "ArrowUp" ? step : -step, event.altKey);
     }
   });
   writingEl.addEventListener("input", () => {
@@ -53062,6 +53134,7 @@ ${xml}
     paintInstrumentLines();
     paintInstrumentSystems(false);
     paintRemovals();
+    paintInterludeAfter();
     const preludeLineEl = document.querySelector("#prelude-per-line");
     if (preludeLineEl && score.preludePerLine) setControl(preludeLineEl, String(score.preludePerLine));
     const place = selected();
@@ -53548,6 +53621,42 @@ ${xml}
     const where = systemPhrase(systems);
     reportHarmony(unique.length > 1 ? `Instruments ajout\xE9s ${where} : ${unique.join(", ")}.` : `Instrument ajout\xE9 ${where} : ${unique[0]}.`);
   }
+  function paintInterludeAfter() {
+    const select = document.querySelector("#interlude-after");
+    if (!select || !score) return;
+    const previous = select.value;
+    const current = String(systemIndex(cursor?.measureIndex || 0));
+    select.replaceChildren();
+    for (let number = 1; number <= systemCount(score); number += 1) {
+      const option = document.createElement("option");
+      option.value = String(number);
+      option.textContent = `Apr\xE8s le syst\xE8me ${number}`;
+      select.append(option);
+    }
+    const values = [...select.options].map((option) => option.value);
+    select.value = values.includes(previous) ? previous : values.includes(current) ? current : values[0] || "1";
+  }
+  function addInterludeChoice() {
+    if (!score || !allows("harmoniser")) return;
+    commit();
+    const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+    const after = Number(document.querySelector("#interlude-after")?.value) || systemIndex(cursor?.measureIndex || 0);
+    const placed = addInterlude(score, instrumentAddEl?.value, after, 4, withPiano);
+    if (!placed) {
+      past.pop();
+      reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+      return;
+    }
+    staveId = placed.ids[0] || staveId;
+    cursor = { measureIndex: placed.at, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter(Boolean).map((stave) => stave.part === "piano" ? "Piano, cl\xE9 de sol et cl\xE9 de fa" : stave.name);
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    reportHarmony(`Interm\xE8de de ${placed.count} mesures apr\xE8s le syst\xE8me ${placed.after} : ${unique.join(", ")}. Les notes peuvent sortir de l'armure. Le chant reprend apr\xE8s.`);
+  }
   function addPreludeChoice() {
     if (!score || !allows("harmoniser")) return;
     commit();
@@ -53892,6 +54001,7 @@ ${xml}
     if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "add-instruments") return addInstrumentChoice();
     if (cmd === "add-prelude") return addPreludeChoice();
+    if (cmd === "add-interlude") return addInterludeChoice();
     if (cmd === "borrow") return borrowFromSong();
     if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
     if (cmd === "remove-instruments") return dropInstruments(null);
@@ -54180,12 +54290,12 @@ ${xml}
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      nudge(event.shiftKey ? 7 : 1);
+      nudge(event.shiftKey ? 7 : 1, event.altKey);
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      nudge(event.shiftKey ? -7 : -1);
+      nudge(event.shiftKey ? -7 : -1, event.altKey);
       return;
     }
     if (event.key === "ArrowLeft") {
@@ -55324,17 +55434,18 @@ ${xml}
     suppressScoreClick = drag.moved;
     drag = null;
   }
-  function nudge(delta) {
+  function nudge(delta, chromatic = false) {
     const range = selectedNotes();
     const place = selected();
     const chosen = range.length ? range : place ? [place] : [];
     const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
+    const move = (pitch) => chromatic ? stepSemitone(pitch, delta, score.keySignature) : stepPitch(pitch, delta);
     if (!chosen.length) {
       const base = previousPitch() || { step: entry.step || "c", octave: entry.octave, accidental: null };
-      const next = stepPitch(base, delta);
+      const next = move(base);
       entry.step = next.step;
       entry.octave = next.octave;
-      entry.accidental = null;
+      entry.accidental = chromatic ? next.accidental : null;
       entry.pending = true;
       draw();
       return;
@@ -55342,19 +55453,31 @@ ${xml}
     if (!targets.length) return;
     if (!range.length && place && Number.isInteger(selectedPitch) && place.event.pitches[selectedPitch]) {
       commit();
-      selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
+      if (chromatic) {
+        const pitch2 = place.event.pitches[selectedPitch];
+        const next = stepSemitone(pitch2, delta, score.keySignature);
+        pitch2.step = next.step;
+        pitch2.octave = next.octave;
+        pitch2.accidental = next.accidental;
+      } else selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
       remember();
       draw();
       const pitch = Number.isInteger(selectedPitch) ? place.event.pitches[selectedPitch] : null;
       const name = SOLFEGE.find(([step]) => step === pitch?.step)?.[1];
-      statusEl.textContent = name ? `${name} d\xE9plac\xE9e.` : "Note d\xE9plac\xE9e.";
+      statusEl.textContent = chromatic ? "Note d\xE9plac\xE9e d'un demi-ton, hors armure si besoin." : name ? `${name} d\xE9plac\xE9e.` : "Note d\xE9plac\xE9e.";
       return;
     }
     selectedPitch = null;
     commit();
-    for (const note of targets) shiftEvent(score, note.event.id, delta);
+    for (const note of targets) {
+      if (!chromatic) shiftEvent(score, note.event.id, delta);
+      else {
+        note.event.pitches = note.event.pitches.map((pitch) => stepSemitone(pitch, delta, score.keySignature));
+      }
+    }
     remember();
     draw();
+    if (chromatic) statusEl.textContent = "Notes d\xE9plac\xE9es d'un demi-ton, hors armure si besoin.";
   }
   function moveCursor(direction, extend = false) {
     if (extend) {

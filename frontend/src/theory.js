@@ -347,6 +347,22 @@ export function closestPitch(step, accidental, anchor, keySignature = "C") {
   return best;
 }
 
+const SEMI_SPELL = [
+  ["c", null], ["c", "#"], ["d", null], ["d", "#"], ["e", null], ["f", null],
+  ["f", "#"], ["g", null], ["g", "#"], ["a", null], ["a", "#"], ["b", null],
+];
+
+/** Monte ou descend d'un demi-ton, y compris hors de l'armure. */
+export function stepSemitone(pitch, delta, keySignature = "C") {
+  const midi = Math.max(24, Math.min(96, midiOf(pitch, keySignature) + (delta < 0 ? -1 : 1)));
+  const octave = Math.floor(midi / 12) - 1;
+  const [step, sharp] = SEMI_SPELL[midi % 12];
+  const inKey = signatureMap(keySignature)[step] || null;
+  if (!sharp) return { step, octave, accidental: inKey ? "n" : null };
+  if (inKey === "#") return { step, octave, accidental: null };
+  return { step, octave, accidental: "#" };
+}
+
 export function stepPitch(pitch, delta) {
   let index = STEPS.indexOf(pitch.step);
   let octave = pitch.octave;

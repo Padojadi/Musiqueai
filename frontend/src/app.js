@@ -22,6 +22,7 @@ import {
   addStaffGroup,
   addInstruments,
   addPrelude,
+  addInterlude,
   clampPreludeLine,
   borrowInto,
   passageSpans,
@@ -100,6 +101,7 @@ import {
   closestPitch,
   pitchFromNoteLine,
   stepPitch,
+  stepSemitone,
 } from "./theory.js";
 
 const LIBRARY = "lutrin.library.v1";
@@ -439,7 +441,7 @@ lyricEl.addEventListener("keydown", (event) => {
   if (event.key === "ArrowUp" || event.key === "ArrowDown") {
     event.preventDefault();
     const step = event.shiftKey ? 7 : 1;
-    nudge(event.key === "ArrowUp" ? step : -step);
+    nudge(event.key === "ArrowUp" ? step : -step, event.altKey);
   }
 });
 writingEl.addEventListener("input", () => {
@@ -769,6 +771,7 @@ function syncForm() {
   paintInstrumentLines();
   paintInstrumentSystems(false);
   paintRemovals();
+  paintInterludeAfter();
   const preludeLineEl = document.querySelector("#prelude-per-line");
   if (preludeLineEl && score.preludePerLine) setControl(preludeLineEl, String(score.preludePerLine));
   const place = selected();
@@ -1248,6 +1251,47 @@ function addInstrumentChoice() {
     : `Instrument ajouté ${where} : ${unique[0]}.`);
 }
 
+function paintInterludeAfter() {
+  const select = document.querySelector("#interlude-after");
+  if (!select || !score) return;
+  const previous = select.value;
+  const current = String(systemIndex(cursor?.measureIndex || 0));
+  select.replaceChildren();
+  for (let number = 1; number <= systemCount(score); number += 1) {
+    const option = document.createElement("option");
+    option.value = String(number);
+    option.textContent = `Après le système ${number}`;
+    select.append(option);
+  }
+  const values = [...select.options].map((option) => option.value);
+  select.value = values.includes(previous) ? previous : (values.includes(current) ? current : values[0] || "1");
+}
+
+function addInterludeChoice() {
+  if (!score || !allows("harmoniser")) return;
+  commit();
+  const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+  const after = Number(document.querySelector("#interlude-after")?.value) || systemIndex(cursor?.measureIndex || 0);
+  const placed = addInterlude(score, instrumentAddEl?.value, after, 4, withPiano);
+  if (!placed) {
+    past.pop();
+    reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+    return;
+  }
+  staveId = placed.ids[0] || staveId;
+  cursor = { measureIndex: placed.at, eventIndex: 0 };
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  const names = placed.ids
+    .map((id) => score.staves.find((stave) => stave.id === id))
+    .filter(Boolean)
+    .map((stave) => (stave.part === "piano" ? "Piano, clé de sol et clé de fa" : stave.name));
+  const unique = names.filter((name, index) => names.indexOf(name) === index);
+  reportHarmony(`Intermède de ${placed.count} mesures après le système ${placed.after} : ${unique.join(", ")}. Les notes peuvent sortir de l'armure. Le chant reprend après.`);
+}
+
 function addPreludeChoice() {
   if (!score || !allows("harmoniser")) return;
   commit();
@@ -1611,6 +1655,7 @@ function onClick(event) {
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "add-instruments") return addInstrumentChoice();
   if (cmd === "add-prelude") return addPreludeChoice();
+  if (cmd === "add-interlude") return addInterludeChoice();
   if (cmd === "borrow") return borrowFromSong();
   if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
   if (cmd === "remove-instruments") return dropInstruments(null);
@@ -1868,8 +1913,8 @@ function onKey(event) {
   const digits = { 1: "w", 2: "h", 3: "q", 4: "8", 5: "16", 6: "32", 7: "64", 8: "128" };
   if (digits[event.key]) { event.preventDefault(); setDuration(digits[event.key]); return; }
   if (letter === "r") { event.preventDefault(); write({ rest: true }); return; }
-  if (event.key === "ArrowUp") { event.preventDefault(); nudge(event.shiftKey ? 7 : 1); return; }
-  if (event.key === "ArrowDown") { event.preventDefault(); nudge(event.shiftKey ? -7 : -1); return; }
+  if (event.key === "ArrowUp") { event.preventDefault(); nudge(event.shiftKey ? 7 : 1, event.altKey); return; }
+  if (event.key === "ArrowDown") { event.preventDefault(); nudge(event.shiftKey ? -7 : -1, event.altKey); return; }
   if (event.key === "ArrowLeft") { event.preventDefault(); moveCursor(-1, event.shiftKey); return; }
   if (event.key === "ArrowRight") { event.preventDefault(); moveCursor(1, event.shiftKey); return; }
   if (event.key === "Backspace" || event.key === "Delete") { event.preventDefault(); removeSelected(); return; }
@@ -3098,17 +3143,18 @@ function onPointerUp() {
   drag = null;
 }
 
-function nudge(delta) {
+function nudge(delta, chromatic = false) {
   const range = selectedNotes();
   const place = selected();
   const chosen = range.length ? range : (place ? [place] : []);
   const targets = chosen.filter((note) => !note.event.rest && note.event.pitches.length);
+  const move = (pitch) => (chromatic ? stepSemitone(pitch, delta, score.keySignature) : stepPitch(pitch, delta));
   if (!chosen.length) {
     const base = previousPitch() || { step: entry.step || "c", octave: entry.octave, accidental: null };
-    const next = stepPitch(base, delta);
+    const next = move(base);
     entry.step = next.step;
     entry.octave = next.octave;
-    entry.accidental = null;
+    entry.accidental = chromatic ? next.accidental : null;
     entry.pending = true;
     draw();
     return;
@@ -3116,19 +3162,31 @@ function nudge(delta) {
   if (!targets.length) return;
   if (!range.length && place && Number.isInteger(selectedPitch) && place.event.pitches[selectedPitch]) {
     commit();
-    selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
+    if (chromatic) {
+      const pitch = place.event.pitches[selectedPitch];
+      const next = stepSemitone(pitch, delta, score.keySignature);
+      pitch.step = next.step;
+      pitch.octave = next.octave;
+      pitch.accidental = next.accidental;
+    } else selectedPitch = shiftPitch(place.event, selectedPitch, delta, score.keySignature);
     remember();
     draw();
     const pitch = Number.isInteger(selectedPitch) ? place.event.pitches[selectedPitch] : null;
     const name = SOLFEGE.find(([step]) => step === pitch?.step)?.[1];
-    statusEl.textContent = name ? `${name} déplacée.` : "Note déplacée.";
+    statusEl.textContent = chromatic ? "Note déplacée d'un demi-ton, hors armure si besoin." : (name ? `${name} déplacée.` : "Note déplacée.");
     return;
   }
   selectedPitch = null;
   commit();
-  for (const note of targets) shiftEvent(score, note.event.id, delta);
+  for (const note of targets) {
+    if (!chromatic) shiftEvent(score, note.event.id, delta);
+    else {
+      note.event.pitches = note.event.pitches.map((pitch) => stepSemitone(pitch, delta, score.keySignature));
+    }
+  }
   remember();
   draw();
+  if (chromatic) statusEl.textContent = "Notes déplacées d'un demi-ton, hors armure si besoin.";
 }
 
 function moveCursor(direction, extend = false) {

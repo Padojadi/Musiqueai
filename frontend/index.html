@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=103">
+  <link rel="stylesheet" href="styles.css?v=104">
 </head>
 <body>
   <header class="bar">
@@ -114,6 +114,8 @@
         <input id="prelude-per-line" type="number" min="1" max="8" value="4" aria-label="Mesures par ligne du prélude">
       </label>
       <button type="button" data-cmd="add-prelude" title="Insérer un prélude au début, avec l'instrument ou le groupe choisi">Prélude</button>
+      <select id="interlude-after" aria-label="Intermède après le système" title="Insérer l'intermède après ce système"></select>
+      <button type="button" data-cmd="add-interlude" title="Insérer un intermède d'instruments après le système choisi. Les notes peuvent sortir de l'armure.">Intermède</button>
       <select id="instrument-line" aria-label="Ligne d'instrument" title="Ligne d'instrument à retirer"></select>
       <button type="button" data-cmd="remove-instrument" title="Retirer la ligne d'instrument choisie. Les voix restent.">Retirer</button>
       <button type="button" data-cmd="remove-instruments" title="Retirer toutes les lignes d'instruments. Les voix restent.">Sans instruments</button>
@@ -266,6 +268,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=103"></script>
+  <script src="dist/app.js?v=104"></script>
 </body>
 </html>

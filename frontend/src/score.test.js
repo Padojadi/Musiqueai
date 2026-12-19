@@ -7,6 +7,7 @@ import {
   addStaffGroup,
   addInstruments,
   addPrelude,
+  addInterlude,
   scoreLines,
   borrowInto,
   passageSpans,
@@ -599,6 +600,30 @@ test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", ()
   assert.equal(removeSystems(wide, [1]), 4);
   assert.equal(wide.preludeMeasures, 2);
   assert.equal(wide.preludePerLine, 6);
+});
+
+test("un intermède d'instruments s'insère entre deux systèmes", () => {
+  const score = createScore();
+  const melody = score.staves[0].id;
+  insertEvent(score, melody, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  insertEvent(score, melody, 4, 0, makeEvent({ pitches: [{ step: "d", octave: 4, accidental: "#" }], duration: "q", lyric: "clair" }));
+  const placed = addInterlude(score, "violin", 1, 4, true);
+  assert.equal(placed.at, 4);
+  assert.equal(placed.count, 4);
+  assert.equal(score.measures.length, 20);
+  assert.equal(score.measures[0].events[melody][0].lyric, "Au");
+  assert.equal(score.measures[8].events[melody][0].lyric, "clair");
+  assert.equal(score.measures[8].events[melody][0].pitches[0].accidental, "#");
+  assert.equal(staveOnMeasure(score.staves[0], 3), true);
+  assert.equal(staveOnMeasure(score.staves[0], 4), false);
+  assert.equal(staveOnMeasure(score.staves[0], 8), true);
+  const violin = score.staves.find((stave) => stave.part === "violin");
+  assert.equal(staveOnMeasure(violin, 4), true);
+  assert.equal(staveOnMeasure(violin, 8), false);
+  const piano = score.staves.filter((stave) => stave.part === "piano");
+  assert.equal(piano.length, 2);
+  assert.ok(piano.every((stave) => staveOnMeasure(stave, 4) && !staveOnMeasure(stave, 8)));
+  assert.equal(addInterlude(score, "soprano", 1), null);
 });
 
 test("un système se retire, et le chant garde une mesure", () => {

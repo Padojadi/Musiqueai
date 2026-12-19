@@ -1286,6 +1286,47 @@ export function addPrelude(score, choice, measures = null, withPiano = false, pe
   return { ids, count };
 }
 
+function hideMeasures(stave, from, to) {
+  if (!stave.spans) {
+    const spans = [];
+    if (from > 0) spans.push({ from: 0, to: from - 1 });
+    spans.push({ from: to + 1, to: null });
+    stave.spans = spans;
+    return;
+  }
+  const next = [];
+  for (const span of stave.spans) {
+    const end = span.to == null ? Number.POSITIVE_INFINITY : span.to;
+    if (end < from || span.from > to) {
+      next.push({ from: span.from, to: span.to });
+      continue;
+    }
+    if (span.from < from) next.push({ from: span.from, to: from - 1 });
+    if (end > to) next.push({ from: to + 1, to: span.to });
+  }
+  stave.spans = mergeSpans(next);
+}
+
+/** Insère un intermède d'instruments entre deux systèmes. Le chant reprend après. */
+export function addInterlude(score, choice, afterSystem = 1, measures = null, withPiano = false) {
+  const parts = preludeParts(choice);
+  if (!parts.length && !withPiano) return null;
+  const systems = systemCount(score);
+  const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+  const at = Math.min(score.measures.length, after * BORROW_SYSTEM);
+  const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
+  const known = new Set(score.staves.map((stave) => stave.id));
+  insertMeasures(score, at, count);
+  for (const stave of score.staves) {
+    if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+  }
+  const span = { from: at, to: at + count - 1 };
+  const ids = parts.length ? addInstruments(score, choice, null, span) : [];
+  const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
+  if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", null, span));
+  return { ids, count, at, after };
+}
+
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
 export function pastePassage(score, measureIndex, passage) {
   if (!passage?.measures?.length) return null;
