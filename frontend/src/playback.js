@@ -3,6 +3,7 @@ import { buildTimeline, lyricAt } from "./score.js";
 import { DYNAMIC_VELOCITY, chantMoments, frequencyOf, midiOf } from "./theory.js";
 import { instrumentGain } from "./isolate.js";
 import { SINGERS, activeSingers, formantsOf, placePitch, playedInstrument, pronounce, singerGain, voiceProfile, vowelOf } from "./voice.js";
+import { fetchNeuralClip, fitVoice, loadNeuralVoices, neuralVoiceFor } from "./neural.js";
 
 function articulationGate(event) {
   const marks = event.articulations || [];
@@ -356,6 +357,31 @@ export function sing(ctx, dest, freq, when, duration, peak, singerId, lyric, fro
   noise.stop(stop);
 }
 
+function playNeural(ctx, dest, clip, when, peak) {
+  const buffer = ctx.createBuffer(1, clip.samples.length, clip.sampleRate);
+  buffer.getChannelData(0).set(clip.samples);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const gain = ctx.createGain();
+  const level = Math.max(0.0001, peak);
+  gain.gain.setValueAtTime(0.0001, when);
+  gain.gain.linearRampToValueAtTime(level, when + 0.012);
+  gain.gain.setValueAtTime(level, when + Math.max(0.02, buffer.duration - 0.03));
+  gain.gain.linearRampToValueAtTime(0.0001, when + buffer.duration);
+  source.connect(gain);
+  gain.connect(dest);
+  source.start(when);
+  source.stop(when + buffer.duration + 0.02);
+}
+
+async function decodeClip(wav) {
+  const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Context) return null;
+  const context = new Context(1, 1, 22050);
+  const buffer = await context.decodeAudioData(wav.slice(0));
+  return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
+}
+
 function tone(ctx, dest, freq, when, duration, peak, instrument) {
   const root = audibleFrequency(ctx, freq);
   if (!root || !Number.isFinite(when)) return;
@@ -473,6 +499,8 @@ function stampOf(score) {
     score.keySignature || "",
     score.instrument || "",
     score.metronome ? 1 : 0,
+    score.neuralVoices ? 1 : 0,
+    score.language || "",
   ].join("|");
   for (const stave of score.staves || []) {
     text += `#${stave.id}:${stave.instrument || ""}:${stave.clef || ""}`;
@@ -666,6 +694,93 @@ export class Performance {
     }
   }
 
+  neuralClip(singer, syllable, freq, duration) {
+    if (!this.neural?.size || !syllable || !freq) return null;
+    const key = `${neuralVoiceFor(voiceProfile(this.score, singer))}:${syllable}:${Math.round(freq * 10)}:${Math.round(duration * 100)}`;
+    return this.neural.get(key) || null;
+  }
+
+  async prepareNeural(score) {
+    this.neural = new Map();
+    if (!score?.neuralVoices || (score.language || "fr") !== "fr") return;
+    const listed = await loadNeuralVoices();
+    if (!listed?.available) return;
+    let plan;
+    try {
+      plan = soundPlan(score, buildTimeline(score));
+    } catch {
+      return;
+    }
+    const tempo = Math.min(240, Math.max(36, Number(score.tempo) || 96));
+    const unit = (60 / tempo) / 96;
+    const lyricOf = (item) => {
+      const others = [];
+      for (const other of plan) {
+        if (other === item || other.start !== item.start || other.event?.rest) continue;
+        others.push(other.event);
+      }
+      return String(lyricAt(score, item.event, others) || "").trim();
+    };
+    const sungLength = (item) => {
+      const seconds = Math.max(0.05, (item.soundEnd - item.start) * unit);
+      const gate = articulationGate(item.event);
+      const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
+      const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+      return seconds * gate.gate * fermata + join;
+    };
+    const jobs = [];
+    const seen = new Set();
+    for (const item of plan) {
+      if (item.skip || !item?.event || item.event.rest) continue;
+      const stave = score.staves.find((entry) => entry.id === item.staveId) || {};
+      const lyric = lyricOf(item);
+      if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+      for (const singer of activeSingers(score, stave, item.event)) {
+        const voice = neuralVoiceFor(voiceProfile(score, singer));
+        const id = `${voice}:${lyric}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        jobs.push({ voice, lyric, id });
+      }
+    }
+    const raw = new Map();
+    for (const job of jobs) {
+      try {
+        const wav = await fetchNeuralClip(job.lyric, job.voice);
+        if (!wav) continue;
+        const decoded = await decodeClip(wav);
+        if (decoded) raw.set(job.id, decoded);
+      } catch {
+        /* une syllabe absente laisse la voix de synthèse */
+      }
+    }
+    if (!raw.size) return;
+    for (const item of plan) {
+      if (item.skip || !item?.event || item.event.rest) continue;
+      const stave = score.staves.find((entry) => entry.id === item.staveId) || {};
+      const lyric = lyricOf(item);
+      if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+      const seconds = sungLength(item);
+      for (const moment of chantMoments(item.event, 0, seconds)) {
+        const freq = frequencyOf(midiOf(moment.pitch, score.keySignature));
+        if (!freq) continue;
+        for (const singer of activeSingers(score, stave, item.event)) {
+          const tone = voiceProfile(score, singer);
+          const placed = placePitch(freq, tone);
+          const voice = neuralVoiceFor(tone);
+          const clip = raw.get(`${voice}:${lyric}`);
+          if (!clip) continue;
+          const key = `${voice}:${lyric}:${Math.round(placed * 10)}:${Math.round(moment.length * 100)}`;
+          if (this.neural.has(key)) continue;
+          this.neural.set(key, {
+            samples: fitVoice(clip.samples, clip.sampleRate, placed, moment.length),
+            sampleRate: clip.sampleRate,
+          });
+        }
+      }
+    }
+  }
+
   async play(score, fromSeconds = 0) {
     const stamp = stampOf(score);
     if (fromSeconds === 0 && this.warmUrl && this.warmStamp === stamp) {
@@ -679,6 +794,7 @@ export class Performance {
     this.score = score;
     this.fromSeconds = fromSeconds;
     this.prepare();
+    await this.prepareNeural(score);
     if (this.context?.state === "suspended") {
       try {
         await this.context.resume();
@@ -844,6 +960,7 @@ export class Performance {
     if (!(total > 0) || !Number.isFinite(total)) return null;
     const seconds = offlineSeconds(total, full);
     if (!seconds) return null;
+    await this.prepareNeural(score);
     const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
     const master = offline.createGain();
     master.gain.value = 1;
@@ -1023,7 +1140,16 @@ export class Performance {
             const voices = singer === "solo" || singer === "melody" ? 1 : 0;
             memory.set(key, { freq: placePitch(freq, tone), end: start + moment.length, slur: item.event.slur || item.event.tie || Boolean(item.event.neume) });
             if (gain <= 0.001) return;
-            const syllable = moment.lyric ? (sung.get(singer) || "") : "";
+            const syllable = moment.lyric ? String(sung.get(singer) || "").trim() : "";
+            const neural = this.neuralClip(singer, syllable, placePitch(freq, tone), moment.length);
+            if (neural) {
+              try {
+                playNeural(context, this.master, neural, moment.when, share * gain * (moment.index === 0 ? 1 : 0.7));
+                return;
+              } catch {
+                /* la voix de synthèse reste disponible */
+              }
+            }
             try {
               sing(
                 context,
