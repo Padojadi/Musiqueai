@@ -18374,22 +18374,26 @@
   }
   function staveOnMeasure(stave, measureIndex) {
     if (!stave?.spans) return true;
-    return stave.spans.some((span) => measureIndex >= span.from && measureIndex <= span.to);
+    return stave.spans.some((span) => measureIndex >= span.from && (span.to == null || measureIndex <= span.to));
+  }
+  function spanEnd(span) {
+    return span.to == null ? Number.POSITIVE_INFINITY : span.to;
   }
   function mergeSpans(spans) {
-    const ordered = spans.map((span) => ({ from: span.from, to: span.to })).filter((span) => span.to >= span.from).sort((a, b) => a.from - b.from || a.to - b.to);
+    const ordered = spans.map((span) => ({ from: span.from, to: span.to == null ? null : span.to })).filter((span) => spanEnd(span) >= span.from).sort((a, b) => a.from - b.from || spanEnd(a) - spanEnd(b));
     const merged = [];
     for (const span of ordered) {
       const last = merged[merged.length - 1];
-      if (last && span.from <= last.to + 1) last.to = Math.max(last.to, span.to);
-      else merged.push({ ...span });
+      if (last && span.from <= spanEnd(last) + 1) {
+        last.to = last.to == null || span.to == null ? null : Math.max(last.to, span.to);
+      } else merged.push({ ...span });
     }
     return merged;
   }
   function coversSpans(stave, spans) {
     if (!spans) return !stave.spans;
     if (!stave.spans) return true;
-    return spans.every((span) => stave.spans.some((have) => have.from <= span.from && have.to >= span.to));
+    return spans.every((span) => stave.spans.some((have) => have.from <= span.from && spanEnd(have) >= spanEnd(span)));
   }
   function instancesOf(score2, partId) {
     const groups = [];
@@ -18446,24 +18450,59 @@
       for (const span of stave.spans) {
         if (span.from >= at) {
           span.from += count;
-          span.to += count;
-        } else if (span.to >= at) span.to += count;
+          if (span.to != null) span.to += count;
+        } else if (span.to == null || span.to >= at) {
+          if (span.to != null) span.to += count;
+        }
       }
     }
   }
   function dropSpans(score2, start, count) {
     const end = start + count;
+    const oldLast = score2.measures.length + count - 1;
+    const newLast = score2.measures.length - 1;
     for (const stave of score2.staves) {
       if (!stave.spans) continue;
       const kept2 = [];
+      let open = false;
       for (const span of stave.spans) {
-        for (let index = span.from; index <= span.to; index += 1) {
+        if (span.to == null) open = true;
+        const until = span.to == null ? oldLast : span.to;
+        for (let index = span.from; index <= until; index += 1) {
           if (index >= start && index < end) continue;
           kept2.push(index < start ? index : index - count);
         }
       }
       stave.spans = mergeSpans(kept2.map((index) => ({ from: index, to: index })));
+      const tail = stave.spans[stave.spans.length - 1];
+      if (open && tail && tail.to >= newLast) tail.to = null;
     }
+  }
+  function preludeParts(choice) {
+    const value = String(choice || "");
+    if (value.startsWith("group:")) {
+      const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+      if (!group || group.choir || group.ensemble) return [];
+      return group.parts;
+    }
+    const part = PARTS.find((item) => item.id === value);
+    if (!part || part.group === "choir" || part.group === "solo") return [];
+    return [part.id];
+  }
+  function addPrelude(score2, choice, measures = BORROW_SYSTEM) {
+    if (!preludeParts(choice).length) return null;
+    const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
+    insertMeasures(score2, 0, count);
+    for (const stave of score2.staves) {
+      if (!stave.spans) stave.spans = [{ from: count, to: null }];
+    }
+    const systems = [];
+    for (let index = 0; index < count; index += 1) {
+      const number = systemIndex(index);
+      if (!systems.includes(number)) systems.push(number);
+    }
+    const ids = addInstruments(score2, choice, systems);
+    return { ids, count };
   }
   function pastePassage(score2, measureIndex, passage) {
     if (!passage?.measures?.length) return null;
@@ -53422,6 +53461,25 @@ ${xml}
     const where = systemPhrase(systems);
     reportHarmony(unique.length > 1 ? `Instruments ajout\xE9s ${where} : ${unique.join(", ")}.` : `Instrument ajout\xE9 ${where} : ${unique[0]}.`);
   }
+  function addPreludeChoice() {
+    if (!score || !allows("harmoniser")) return;
+    commit();
+    const placed = addPrelude(score, instrumentAddEl?.value);
+    if (!placed) {
+      past.pop();
+      reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+      return;
+    }
+    staveId = placed.ids[0] || staveId;
+    cursor = { measureIndex: 0, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    reportHarmony(unique.length > 1 ? `Pr\xE9lude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence apr\xE8s.` : `Pr\xE9lude de ${placed.count} mesures : ${unique[0]}. Le chant commence apr\xE8s.`);
+  }
   function borrowFromSong() {
     if (!score || !allows("ecrire")) return;
     const source = loadLibrary().find((item) => item.id === borrowScoreEl?.value);
@@ -53671,6 +53729,7 @@ ${xml}
     if (cmd === "harmonize") return runHarmony("harmonize");
     if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "add-instruments") return addInstrumentChoice();
+    if (cmd === "add-prelude") return addPreludeChoice();
     if (cmd === "borrow") return borrowFromSong();
     if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
     if (cmd === "remove-instruments") return dropInstruments(null);

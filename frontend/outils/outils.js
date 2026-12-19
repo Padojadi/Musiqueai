@@ -17174,7 +17174,7 @@
   var CHOIR_VOICE = new Set(CHOIR);
   function staveOnMeasure(stave, measureIndex) {
     if (!stave?.spans) return true;
-    return stave.spans.some((span) => measureIndex >= span.from && measureIndex <= span.to);
+    return stave.spans.some((span) => measureIndex >= span.from && (span.to == null || measureIndex <= span.to));
   }
   function expandRepeats(measures) {
     const visits = [];

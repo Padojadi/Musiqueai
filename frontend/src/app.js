@@ -21,6 +21,7 @@ import {
   addPart,
   addStaffGroup,
   addInstruments,
+  addPrelude,
   borrowInto,
   passageSpans,
   staveOnMeasure,
@@ -1227,6 +1228,28 @@ function addInstrumentChoice() {
     : `Instrument ajouté ${where} : ${unique[0]}.`);
 }
 
+function addPreludeChoice() {
+  if (!score || !allows("harmoniser")) return;
+  commit();
+  const placed = addPrelude(score, instrumentAddEl?.value);
+  if (!placed) {
+    past.pop();
+    reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+    return;
+  }
+  staveId = placed.ids[0] || staveId;
+  cursor = { measureIndex: 0, eventIndex: 0 };
+  selectedId = null;
+  selection = null;
+  remember();
+  draw();
+  const names = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)?.name).filter(Boolean);
+  const unique = names.filter((name, index) => names.indexOf(name) === index);
+  reportHarmony(unique.length > 1
+    ? `Prélude de ${placed.count} mesures : ${unique.join(", ")}. Le chant commence après.`
+    : `Prélude de ${placed.count} mesures : ${unique[0]}. Le chant commence après.`);
+}
+
 function borrowFromSong() {
   if (!score || !allows("ecrire")) return;
   const source = loadLibrary().find((item) => item.id === borrowScoreEl?.value);
@@ -1482,6 +1505,7 @@ function onClick(event) {
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "add-instruments") return addInstrumentChoice();
+  if (cmd === "add-prelude") return addPreludeChoice();
   if (cmd === "borrow") return borrowFromSong();
   if (cmd === "remove-instrument") return dropInstruments(instrumentLineEl?.value ? [instrumentLineEl.value] : []);
   if (cmd === "remove-instruments") return dropInstruments(null);

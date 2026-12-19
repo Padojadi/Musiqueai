@@ -6,6 +6,7 @@ import {
   addPart,
   addStaffGroup,
   addInstruments,
+  addPrelude,
   borrowInto,
   passageSpans,
   staveOnMeasure,
@@ -543,6 +544,29 @@ test("un instrument s'ajoute à un système, à plusieurs, ou à tous", () => {
   assert.deepEqual(after.map((item) => item.measureIndex), [6]);
   insertMeasures(score, 0, 4);
   assert.deepEqual(violin.spans, [{ from: 8, to: 11 }]);
+});
+
+test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", () => {
+  const score = createScore();
+  const melody = score.staves[0].id;
+  insertEvent(score, melody, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "Au" }));
+  const before = score.measures.length;
+  const placed = addPrelude(score, "violin");
+  assert.equal(placed.count, 4);
+  assert.equal(score.measures.length, before + 4);
+  assert.equal(score.measures[4].events[melody][0].lyric, "Au");
+  assert.equal(staveOnMeasure(score.staves[0], 0), false);
+  assert.equal(staveOnMeasure(score.staves[0], 4), true);
+  const violin = score.staves.find((stave) => stave.part === "violin");
+  assert.equal(staveOnMeasure(violin, 0), true);
+  assert.equal(staveOnMeasure(violin, 4), false);
+  const group = createScore();
+  insertEvent(group, group.staves[0].id, 0, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q" }));
+  const strings = addPrelude(group, "group:strings");
+  assert.equal(strings.ids.length, 4);
+  assert.equal(group.measures[4].events[group.staves[0].id][0].pitches[0].step, "d");
+  assert.ok(group.staves.filter((stave) => stave.part === "cello").every((stave) => staveOnMeasure(stave, 0) && !staveOnMeasure(stave, 4)));
+  assert.equal(addPrelude(score, "soprano"), null);
 });
 
 test("un autre chant s'insère en entier ou par système", () => {

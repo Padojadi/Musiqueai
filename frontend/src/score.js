@@ -1099,22 +1099,29 @@ export function spansForSystems(systems) {
   }));
 }
 
-/** Une portée sans `spans` est sur tous les systèmes. */
+/** Une portée sans `spans` est sur tous les systèmes. `to` vide : jusqu'à la fin. */
 export function staveOnMeasure(stave, measureIndex) {
   if (!stave?.spans) return true;
-  return stave.spans.some((span) => measureIndex >= span.from && measureIndex <= span.to);
+  return stave.spans.some((span) => (
+    measureIndex >= span.from && (span.to == null || measureIndex <= span.to)
+  ));
+}
+
+function spanEnd(span) {
+  return span.to == null ? Number.POSITIVE_INFINITY : span.to;
 }
 
 function mergeSpans(spans) {
   const ordered = spans
-    .map((span) => ({ from: span.from, to: span.to }))
-    .filter((span) => span.to >= span.from)
-    .sort((a, b) => a.from - b.from || a.to - b.to);
+    .map((span) => ({ from: span.from, to: span.to == null ? null : span.to }))
+    .filter((span) => spanEnd(span) >= span.from)
+    .sort((a, b) => a.from - b.from || spanEnd(a) - spanEnd(b));
   const merged = [];
   for (const span of ordered) {
     const last = merged[merged.length - 1];
-    if (last && span.from <= last.to + 1) last.to = Math.max(last.to, span.to);
-    else merged.push({ ...span });
+    if (last && span.from <= spanEnd(last) + 1) {
+      last.to = last.to == null || span.to == null ? null : Math.max(last.to, span.to);
+    } else merged.push({ ...span });
   }
   return merged;
 }
@@ -1122,7 +1129,9 @@ function mergeSpans(spans) {
 function coversSpans(stave, spans) {
   if (!spans) return !stave.spans;
   if (!stave.spans) return true;
-  return spans.every((span) => stave.spans.some((have) => have.from <= span.from && have.to >= span.to));
+  return spans.every((span) => stave.spans.some((have) => (
+    have.from <= span.from && spanEnd(have) >= spanEnd(span)
+  )));
 }
 
 function instancesOf(score, partId) {
@@ -1186,25 +1195,63 @@ function shiftSpans(score, at, count) {
     for (const span of stave.spans) {
       if (span.from >= at) {
         span.from += count;
-        span.to += count;
-      } else if (span.to >= at) span.to += count;
+        if (span.to != null) span.to += count;
+      } else if (span.to == null || span.to >= at) {
+        if (span.to != null) span.to += count;
+      }
     }
   }
 }
 
 function dropSpans(score, start, count) {
   const end = start + count;
+  const oldLast = score.measures.length + count - 1;
+  const newLast = score.measures.length - 1;
   for (const stave of score.staves) {
     if (!stave.spans) continue;
     const kept = [];
+    let open = false;
     for (const span of stave.spans) {
-      for (let index = span.from; index <= span.to; index += 1) {
+      if (span.to == null) open = true;
+      const until = span.to == null ? oldLast : span.to;
+      for (let index = span.from; index <= until; index += 1) {
         if (index >= start && index < end) continue;
         kept.push(index < start ? index : index - count);
       }
     }
     stave.spans = mergeSpans(kept.map((index) => ({ from: index, to: index })));
+    const tail = stave.spans[stave.spans.length - 1];
+    if (open && tail && tail.to >= newLast) tail.to = null;
   }
+}
+
+function preludeParts(choice) {
+  const value = String(choice || "");
+  if (value.startsWith("group:")) {
+    const group = STAFF_GROUPS.find((item) => item.id === value.slice("group:".length));
+    if (!group || group.choir || group.ensemble) return [];
+    return group.parts;
+  }
+  const part = PARTS.find((item) => item.id === value);
+  if (!part || part.group === "choir" || part.group === "solo") return [];
+  return [part.id];
+}
+
+/** Insère un prélude au début. Le chant déjà écrit commence après. */
+export function addPrelude(score, choice, measures = BORROW_SYSTEM) {
+  if (!preludeParts(choice).length) return null;
+  const count = Math.max(1, Math.round(Number(measures) || BORROW_SYSTEM));
+  insertMeasures(score, 0, count);
+  for (const stave of score.staves) {
+    if (!stave.spans) stave.spans = [{ from: count, to: null }];
+  }
+  const systems = [];
+  for (let index = 0; index < count; index += 1) {
+    const number = systemIndex(index);
+    if (!systems.includes(number)) systems.push(number);
+  }
+  const ids = addInstruments(score, choice, systems);
+  return { ids, count };
 }
 
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */
