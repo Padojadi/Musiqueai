@@ -374,6 +374,22 @@ function playNeural(ctx, dest, clip, when, peak) {
   source.stop(when + buffer.duration + 0.02);
 }
 
+function pauseFrame() {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
+async function runPool(items, limit, worker) {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next];
+      next += 1;
+      await worker(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
 async function decodeClip(wav) {
   const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!Context) return null;
@@ -529,6 +545,8 @@ export class Performance {
     this.score = null;
     this.onframe = () => {};
     this.onstop = () => {};
+    this.onprogress = () => {};
+    this.spoken = new Map();
   }
 
   level() {
@@ -591,6 +609,24 @@ export class Performance {
         if (output.paused || output.error) direct();
       }).catch(direct);
     } else if (output.paused) direct();
+  }
+
+  async wakeOutput() {
+    if (this.context?.state === "suspended") {
+      try {
+        await this.context.resume();
+      } catch {
+        this.blocked = true;
+      }
+    }
+    if (!this.output || !this.liveStream) return;
+    if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
+    if (!this.output.paused) return;
+    try {
+      await this.output.play();
+    } catch {
+      this.hearDirect();
+    }
   }
 
   hearDirect() {
@@ -705,6 +741,7 @@ export class Performance {
     if (!score?.neuralVoices || (score.language || "fr") !== "fr") return;
     const listed = await loadNeuralVoices();
     if (!listed?.available) return;
+    this.onprogress("Préparation des voix neuronales…");
     let plan;
     try {
       plan = soundPlan(score, buildTimeline(score));
@@ -744,16 +781,27 @@ export class Performance {
       }
     }
     const raw = new Map();
-    for (const job of jobs) {
+    let done = 0;
+    await runPool(jobs, 4, async (job) => {
       try {
+        const kept = this.spoken.get(job.id);
+        if (kept) {
+          raw.set(job.id, kept);
+          return;
+        }
         const wav = await fetchNeuralClip(job.lyric, job.voice);
-        if (!wav) continue;
+        if (!wav) return;
         const decoded = await decodeClip(wav);
-        if (decoded) raw.set(job.id, decoded);
+        if (!decoded) return;
+        this.spoken.set(job.id, decoded);
+        raw.set(job.id, decoded);
       } catch {
         /* une syllabe absente laisse la voix de synthèse */
+      } finally {
+        done += 1;
+        this.onprogress(`Préparation des voix neuronales… ${done}/${jobs.length}`);
       }
-    }
+    });
     if (!raw.size) return;
     for (const item of plan) {
       if (item.skip || !item?.event || item.event.rest) continue;
@@ -776,6 +824,7 @@ export class Performance {
             samples: fitVoice(clip.samples, clip.sampleRate, placed, moment.length),
             sampleRate: clip.sampleRate,
           });
+          if (this.neural.size % 6 === 0) await pauseFrame();
         }
       }
     }
@@ -794,14 +843,13 @@ export class Performance {
     this.score = score;
     this.fromSeconds = fromSeconds;
     this.prepare();
-    await this.prepareNeural(score);
-    if (this.context?.state === "suspended") {
-      try {
-        await this.context.resume();
-      } catch {
-        this.blocked = true;
-      }
+    try {
+      await this.prepareNeural(score);
+    } catch {
+      this.neural = new Map();
     }
+    if (this.generation !== generation) return;
+    await this.wakeOutput();
     if (this.context?.state === "suspended") this.hearDirect();
     if (!this.context || !this.output) return;
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));

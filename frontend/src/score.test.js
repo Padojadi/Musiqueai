@@ -42,6 +42,7 @@ import {
   makeEvent,
   moveWriting,
   restEvents,
+  removeChordPitch,
   hideRests,
   restMeasures,
   mergeScores,
@@ -334,6 +335,21 @@ test("un double clic ajoute une note sur la même voix", () => {
   addChordPitch(chord, { step: "c", octave: 4, accidental: null }, "C");
   assert.equal(chord.pitches[0].step, "b");
   assert.equal(chord.pitches[0].octave, 3);
+});
+
+test("une note d'accord s'efface seule", () => {
+  const event = makeEvent({
+    pitches: [
+      { step: "c", octave: 4, accidental: null },
+      { step: "e", octave: 4, accidental: null },
+    ],
+    lyric: "Au",
+  });
+  assert.equal(removeChordPitch(event, 1), true);
+  assert.deepEqual(event.pitches.map((pitch) => pitch.step), ["c"]);
+  assert.equal(event.lyric, "Au");
+  assert.equal(removeChordPitch(event, 0), false);
+  assert.equal(event.pitches.length, 1);
 });
 
 test("une note de l'accord monte seule", () => {
