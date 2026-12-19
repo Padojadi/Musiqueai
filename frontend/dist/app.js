@@ -1969,7 +1969,7 @@
       var FFT = require_FFT();
       var Encoder = require_Encoder();
       function PsyModel() {
-        var fft = new FFT();
+        var fft2 = new FFT();
         var LOG10 = 2.302585092994046;
         var rpelev = 2;
         var rpelev2 = 16;
@@ -1999,8 +1999,8 @@
         function compute_ffts(gfp, fftenergy, fftenergy_s, wsamp_l, wsamp_lPos, wsamp_s, wsamp_sPos, gr_out, chn, buffer, bufPos) {
           var gfc = gfp.internal_flags;
           if (chn < 2) {
-            fft.fft_long(gfc, wsamp_l[wsamp_lPos], chn, buffer, bufPos);
-            fft.fft_short(gfc, wsamp_s[wsamp_sPos], chn, buffer, bufPos);
+            fft2.fft_long(gfc, wsamp_l[wsamp_lPos], chn, buffer, bufPos);
+            fft2.fft_short(gfc, wsamp_s[wsamp_sPos], chn, buffer, bufPos);
           } else if (chn == 2) {
             for (var j = Encoder.BLKSIZE - 1; j >= 0; --j) {
               var l = wsamp_l[wsamp_lPos + 0][j];
@@ -2935,7 +2935,7 @@
         function vbrpsy_compute_fft_l(gfp, buffer, bufPos, chn, gr_out, fftenergy, wsamp_l, wsamp_lPos) {
           var gfc = gfp.internal_flags;
           if (chn < 2) {
-            fft.fft_long(gfc, wsamp_l[wsamp_lPos], chn, buffer, bufPos);
+            fft2.fft_long(gfc, wsamp_l[wsamp_lPos], chn, buffer, bufPos);
           } else if (chn == 2) {
             for (var j = Encoder.BLKSIZE - 1; j >= 0; --j) {
               var l = wsamp_l[wsamp_lPos + 0][j];
@@ -2968,7 +2968,7 @@
         function vbrpsy_compute_fft_s(gfp, buffer, bufPos, chn, sblock, fftenergy_s, wsamp_s, wsamp_sPos) {
           var gfc = gfp.internal_flags;
           if (sblock == 0 && chn < 2) {
-            fft.fft_short(gfc, wsamp_s[wsamp_sPos], chn, buffer, bufPos);
+            fft2.fft_short(gfc, wsamp_s[wsamp_sPos], chn, buffer, bufPos);
           }
           if (chn == 2) {
             for (var j = Encoder.BLKSIZE_s - 1; j >= 0; --j) {
@@ -4032,7 +4032,7 @@
             useOldS3
           );
           init_mask_add_max_values();
-          fft.init_fft(gfc);
+          fft2.init_fft(gfc);
           gfc.decay = Math.exp(-1 * LOG10 / (temporalmask_sustain_sec * sfreq / 192));
           {
             var msfix;
@@ -21429,6 +21429,204 @@ ${xml}
     }
   }
 
+  // src/neural.js
+  function neuralVoiceFor(singerId) {
+    return singerId === "tenor" || singerId === "bass" ? "homme" : "femme";
+  }
+  function pitchIn(samples, sampleRate, start, size) {
+    const minLag = Math.max(2, Math.floor(sampleRate / 400));
+    const maxLag = Math.min(size - 2, Math.floor(sampleRate / 80));
+    let best = 0;
+    let lag = 0;
+    const corr = new Float64Array(maxLag + 2);
+    for (let step = minLag; step <= maxLag; step += 1) {
+      let sum = 0;
+      let left = 0;
+      let right = 0;
+      for (let index = 0; index < size - step; index += 1) {
+        const a = samples[start + index];
+        const b = samples[start + index + step];
+        sum += a * b;
+        left += a * a;
+        right += b * b;
+      }
+      const norm = Math.sqrt(left * right) || 1;
+      corr[step] = sum / norm;
+      if (corr[step] > best) {
+        best = corr[step];
+        lag = step;
+      }
+    }
+    if (!lag || best < 0.3) return 0;
+    const before = corr[lag - 1] || best;
+    const after = corr[lag + 1] || best;
+    const denom = before - 2 * best + after;
+    const shift = denom ? (before - after) / (2 * denom) : 0;
+    return sampleRate / (lag + Math.max(-1, Math.min(1, shift)));
+  }
+  function estimatePitch(samples, sampleRate) {
+    if (!samples?.length || !(sampleRate > 0)) return 0;
+    const size = Math.min(2048, samples.length);
+    if (size < 512) return 0;
+    let loudest = 0;
+    let start = 0;
+    const hop = Math.max(1, Math.floor(size / 4));
+    for (let at = 0; at + size <= samples.length; at += hop) {
+      let energy = 0;
+      for (let index = 0; index < size; index += 1) energy += samples[at + index] * samples[at + index];
+      if (energy > loudest) {
+        loudest = energy;
+        start = at;
+      }
+    }
+    if (start + size > samples.length) start = Math.max(0, samples.length - size);
+    return pitchIn(samples, sampleRate, start, size);
+  }
+  function resample(samples, ratio) {
+    const length = Math.max(1, Math.round(samples.length / ratio));
+    const out = new Float32Array(length);
+    for (let index = 0; index < length; index += 1) {
+      const at = index * ratio;
+      const left = Math.floor(at);
+      const frac = at - left;
+      const a = samples[Math.min(samples.length - 1, left)] || 0;
+      const b = samples[Math.min(samples.length - 1, left + 1)] || 0;
+      out[index] = a + (b - a) * frac;
+    }
+    return out;
+  }
+  function fft(real, imag, inverse) {
+    const n = real.length;
+    for (let i = 1, j = 0; i < n; i += 1) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        [real[i], real[j]] = [real[j], real[i]];
+        [imag[i], imag[j]] = [imag[j], imag[i]];
+      }
+    }
+    for (let size = 2; size <= n; size <<= 1) {
+      const angle = (inverse ? 2 : -2) * Math.PI / size;
+      const wReal = Math.cos(angle);
+      const wImag = Math.sin(angle);
+      for (let start = 0; start < n; start += size) {
+        let curReal = 1;
+        let curImag = 0;
+        for (let offset = 0; offset < size / 2; offset += 1) {
+          const even = start + offset;
+          const odd = even + size / 2;
+          const tReal = curReal * real[odd] - curImag * imag[odd];
+          const tImag = curReal * imag[odd] + curImag * real[odd];
+          real[odd] = real[even] - tReal;
+          imag[odd] = imag[even] - tImag;
+          real[even] += tReal;
+          imag[even] += tImag;
+          const nextReal = curReal * wReal - curImag * wImag;
+          curImag = curReal * wImag + curImag * wReal;
+          curReal = nextReal;
+        }
+      }
+    }
+    if (!inverse) return;
+    for (let i = 0; i < n; i += 1) {
+      real[i] /= n;
+      imag[i] /= n;
+    }
+  }
+  function wrapPhase(phase) {
+    const tau = Math.PI * 2;
+    return phase - tau * Math.round(phase / tau);
+  }
+  function stretch(samples, length) {
+    const out = new Float32Array(length);
+    if (!samples.length || length < 1) return out;
+    if (samples.length === length) {
+      out.set(samples);
+      return out;
+    }
+    const size = 1024;
+    const hop = 256;
+    const stretchRatio = length / samples.length;
+    const analysisHop = hop / stretchRatio;
+    const window2 = Float32Array.from({ length: size }, (_, index) => 0.5 - 0.5 * Math.cos(2 * Math.PI * index / size));
+    const previous = new Float32Array(size);
+    const sumPhase = new Float32Array(size);
+    const norm = new Float32Array(length);
+    const real = new Float32Array(size);
+    const imag = new Float32Array(size);
+    const frames = Math.ceil(length / hop) + 1;
+    for (let frame = 0; frame < frames; frame += 1) {
+      const inAt = frame * analysisHop;
+      real.fill(0);
+      imag.fill(0);
+      for (let index = 0; index < size; index += 1) {
+        const source = inAt + index;
+        const left = Math.floor(source);
+        const frac = source - left;
+        const a = samples[Math.min(samples.length - 1, Math.max(0, left))] || 0;
+        const b = samples[Math.min(samples.length - 1, Math.max(0, left + 1))] || 0;
+        real[index] = (a + (b - a) * frac) * window2[index];
+      }
+      fft(real, imag, false);
+      for (let bin = 0; bin < size; bin += 1) {
+        const magnitude = Math.hypot(real[bin], imag[bin]);
+        const phase = Math.atan2(imag[bin], real[bin]);
+        const freqBin = bin <= size / 2 ? bin : bin - size;
+        const omega = 2 * Math.PI * freqBin / size;
+        const delta = wrapPhase(phase - previous[bin] - omega * analysisHop);
+        previous[bin] = phase;
+        sumPhase[bin] = frame === 0 ? phase : sumPhase[bin] + omega * hop + delta;
+        real[bin] = magnitude * Math.cos(sumPhase[bin]);
+        imag[bin] = magnitude * Math.sin(sumPhase[bin]);
+      }
+      fft(real, imag, true);
+      const outAt = frame * hop;
+      for (let index = 0; index < size && outAt + index < length; index += 1) {
+        out[outAt + index] += real[index] * window2[index];
+        norm[outAt + index] += window2[index] * window2[index];
+      }
+    }
+    for (let index = 0; index < length; index += 1) {
+      if (norm[index] > 1e-6) out[index] /= norm[index];
+    }
+    return out;
+  }
+  function fitVoice(samples, sampleRate, targetHz, durationSec) {
+    const source = samples instanceof Float32Array ? samples : Float32Array.from(samples || []);
+    const frames = Math.max(1, Math.round(Math.max(0.05, durationSec) * sampleRate));
+    if (!source.length) return new Float32Array(frames);
+    const heard = estimatePitch(source, sampleRate) || 180;
+    const ratio = Math.min(3, Math.max(0.4, (targetHz || heard) / heard));
+    const fitted = stretch(resample(source, ratio), frames);
+    let peak = 0;
+    for (const value of fitted) peak = Math.max(peak, Math.abs(value));
+    if (peak > 0.98) {
+      const scale = 0.98 / peak;
+      for (let index = 0; index < fitted.length; index += 1) fitted[index] *= scale;
+    }
+    return fitted;
+  }
+  async function loadNeuralVoices() {
+    try {
+      const response = await fetch("/api/voice", { credentials: "same-origin" });
+      if (!response.ok) return { available: false, voices: [] };
+      return await response.json();
+    } catch {
+      return { available: false, voices: [] };
+    }
+  }
+  async function fetchNeuralClip(text2, voice) {
+    const response = await fetch("/api/voice", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text2, voice })
+    });
+    if (!response.ok) return null;
+    return response.arrayBuffer();
+  }
+
   // src/playback.js
   function articulationGate(event) {
     const marks = event.articulations || [];
@@ -21768,6 +21966,29 @@ ${xml}
     noise2.start(when);
     noise2.stop(stop);
   }
+  function playNeural(ctx, dest, clip, when, peak) {
+    const buffer = ctx.createBuffer(1, clip.samples.length, clip.sampleRate);
+    buffer.getChannelData(0).set(clip.samples);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    const level = Math.max(1e-4, peak);
+    gain.gain.setValueAtTime(1e-4, when);
+    gain.gain.linearRampToValueAtTime(level, when + 0.012);
+    gain.gain.setValueAtTime(level, when + Math.max(0.02, buffer.duration - 0.03));
+    gain.gain.linearRampToValueAtTime(1e-4, when + buffer.duration);
+    source.connect(gain);
+    gain.connect(dest);
+    source.start(when);
+    source.stop(when + buffer.duration + 0.02);
+  }
+  async function decodeClip(wav) {
+    const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Context) return null;
+    const context = new Context(1, 1, 22050);
+    const buffer = await context.decodeAudioData(wav.slice(0));
+    return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
+  }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
     const root = audibleFrequency(ctx, freq);
     if (!root || !Number.isFinite(when)) return;
@@ -21874,7 +22095,9 @@ ${xml}
       Object.entries(score2.instrumentMix || {}).map(([id, value]) => `${id}:${value}`).join(","),
       score2.keySignature || "",
       score2.instrument || "",
-      score2.metronome ? 1 : 0
+      score2.metronome ? 1 : 0,
+      score2.neuralVoices ? 1 : 0,
+      score2.language || ""
     ].join("|");
     for (const stave of score2.staves || []) {
       text2 += `#${stave.id}:${stave.instrument || ""}:${stave.clef || ""}`;
@@ -22059,6 +22282,90 @@ ${xml}
         }
       }
     }
+    neuralClip(singer, syllable, freq, duration) {
+      if (!this.neural?.size || !syllable || !freq) return null;
+      const key = `${neuralVoiceFor(voiceProfile(this.score, singer))}:${syllable}:${Math.round(freq * 10)}:${Math.round(duration * 100)}`;
+      return this.neural.get(key) || null;
+    }
+    async prepareNeural(score2) {
+      this.neural = /* @__PURE__ */ new Map();
+      if (!score2?.neuralVoices || (score2.language || "fr") !== "fr") return;
+      const listed = await loadNeuralVoices();
+      if (!listed?.available) return;
+      let plan;
+      try {
+        plan = soundPlan(score2, buildTimeline(score2));
+      } catch {
+        return;
+      }
+      const tempo = Math.min(240, Math.max(36, Number(score2.tempo) || 96));
+      const unit = 60 / tempo / 96;
+      const lyricOf = (item) => {
+        const others = [];
+        for (const other of plan) {
+          if (other === item || other.start !== item.start || other.event?.rest) continue;
+          others.push(other.event);
+        }
+        return String(lyricAt(score2, item.event, others) || "").trim();
+      };
+      const sungLength = (item) => {
+        const seconds = Math.max(0.05, (item.soundEnd - item.start) * unit);
+        const gate2 = articulationGate(item.event);
+        const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
+        const join = gate2.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+        return seconds * gate2.gate * fermata + join;
+      };
+      const jobs = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const item of plan) {
+        if (item.skip || !item?.event || item.event.rest) continue;
+        const stave = score2.staves.find((entry2) => entry2.id === item.staveId) || {};
+        const lyric = lyricOf(item);
+        if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+        for (const singer of activeSingers(score2, stave, item.event)) {
+          const voice = neuralVoiceFor(voiceProfile(score2, singer));
+          const id = `${voice}:${lyric}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          jobs.push({ voice, lyric, id });
+        }
+      }
+      const raw = /* @__PURE__ */ new Map();
+      for (const job of jobs) {
+        try {
+          const wav = await fetchNeuralClip(job.lyric, job.voice);
+          if (!wav) continue;
+          const decoded = await decodeClip(wav);
+          if (decoded) raw.set(job.id, decoded);
+        } catch {
+        }
+      }
+      if (!raw.size) return;
+      for (const item of plan) {
+        if (item.skip || !item?.event || item.event.rest) continue;
+        const stave = score2.staves.find((entry2) => entry2.id === item.staveId) || {};
+        const lyric = lyricOf(item);
+        if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+        const seconds = sungLength(item);
+        for (const moment of chantMoments(item.event, 0, seconds)) {
+          const freq = frequencyOf(midiOf(moment.pitch, score2.keySignature));
+          if (!freq) continue;
+          for (const singer of activeSingers(score2, stave, item.event)) {
+            const tone2 = voiceProfile(score2, singer);
+            const placed = placePitch(freq, tone2);
+            const voice = neuralVoiceFor(tone2);
+            const clip = raw.get(`${voice}:${lyric}`);
+            if (!clip) continue;
+            const key = `${voice}:${lyric}:${Math.round(placed * 10)}:${Math.round(moment.length * 100)}`;
+            if (this.neural.has(key)) continue;
+            this.neural.set(key, {
+              samples: fitVoice(clip.samples, clip.sampleRate, placed, moment.length),
+              sampleRate: clip.sampleRate
+            });
+          }
+        }
+      }
+    }
     async play(score2, fromSeconds = 0) {
       const stamp = stampOf(score2);
       if (fromSeconds === 0 && this.warmUrl && this.warmStamp === stamp) {
@@ -22072,6 +22379,7 @@ ${xml}
       this.score = score2;
       this.fromSeconds = fromSeconds;
       this.prepare();
+      await this.prepareNeural(score2);
       if (this.context?.state === "suspended") {
         try {
           await this.context.resume();
@@ -22227,6 +22535,7 @@ ${xml}
       if (!(total > 0) || !Number.isFinite(total)) return null;
       const seconds = offlineSeconds(total, full);
       if (!seconds) return null;
+      await this.prepareNeural(score2);
       const offline = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
       const master = offline.createGain();
       master.gain.value = 1;
@@ -22402,7 +22711,15 @@ ${xml}
               const voices = singer === "solo" || singer === "melody" ? 1 : 0;
               memory.set(key, { freq: placePitch(freq, tone2), end: start + moment.length, slur: item.event.slur || item.event.tie || Boolean(item.event.neume) });
               if (gain <= 1e-3) return;
-              const syllable = moment.lyric ? sung.get(singer) || "" : "";
+              const syllable = moment.lyric ? String(sung.get(singer) || "").trim() : "";
+              const neural = this.neuralClip(singer, syllable, placePitch(freq, tone2), moment.length);
+              if (neural) {
+                try {
+                  playNeural(context, this.master, neural, moment.when, share * gain * (moment.index === 0 ? 1 : 0.7));
+                  return;
+                } catch {
+                }
+              }
               try {
                 sing(
                   context,
@@ -52474,6 +52791,8 @@ ${xml}
   var instrumentEl = document.querySelector("#instrument");
   var choirEl = document.querySelector("#choir");
   var voicesOnlyEl = document.querySelector("#voices-only");
+  var neuralVoicesEl = document.querySelector("#neural-voices");
+  var neuralAvailable = false;
   var voiceLevelsEl = document.querySelector("#voice-levels");
   var voiceMixEl = document.querySelector("#voice-mix");
   var voiceRowsEl = document.querySelector("#voice-rows");
@@ -52649,6 +52968,26 @@ ${xml}
     player.stop(false);
     paintSingers();
     remember();
+  });
+  neuralVoicesEl?.addEventListener("click", () => {
+    if (!score || !allows("ecouter")) return;
+    if (!neuralAvailable) {
+      statusEl.textContent = "Les voix neuronales ne sont pas encore pr\xEAtes sur ce serveur.";
+      return;
+    }
+    score.neuralVoices = !score.neuralVoices;
+    player.stop(false);
+    paintSingers();
+    remember();
+    statusEl.textContent = score.neuralVoices ? "Voix neuronales : les paroles sont dites, puis plac\xE9es sur les notes." : "Voix de synth\xE8se.";
+  });
+  loadNeuralVoices().then((listed) => {
+    neuralAvailable = Boolean(listed?.available);
+    if (score && neuralAvailable && score.neuralVoices == null) {
+      score.neuralVoices = true;
+      remember();
+    }
+    paintSingers();
   });
   voiceLevelsEl.addEventListener("click", () => {
     if (!score || !allows("instruments")) return;
@@ -53109,6 +53448,7 @@ ${xml}
     instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
     if (languageEl.value !== score.language) languageEl.value = score.language;
     if (soloGenderEl.value !== (score.soloGender === "m" ? "m" : "f")) soloGenderEl.value = score.soloGender === "m" ? "m" : "f";
+    if (neuralAvailable && score.neuralVoices == null) score.neuralVoices = true;
     paintSingers();
     lyricEl.hidden = !score.showLyrics;
     paintLyricStyle();
@@ -54643,6 +54983,10 @@ ${xml}
       button.setAttribute("aria-pressed", String(on));
     });
     voicesOnlyEl.setAttribute("aria-pressed", String(Boolean(score?.voicesOnly)));
+    if (neuralVoicesEl) {
+      neuralVoicesEl.disabled = !neuralAvailable;
+      neuralVoicesEl.setAttribute("aria-pressed", String(Boolean(neuralAvailable && score?.neuralVoices)));
+    }
     paintVoiceMix();
   }
   function ensureVoiceRows() {
@@ -56027,6 +56371,7 @@ ${xml}
   document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
     player.prime();
+    if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Pr\xE9paration des voix neuronales\u2026";
     const job = player.state === "paused" ? player.resume() : player.play(score, 0);
     Promise.resolve(job).then(() => {
       if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";

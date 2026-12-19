@@ -7,6 +7,8 @@ ExecStart=/usr/bin/node /opt/lutrin/backend/server.js
 Environment=LUTRIN_DATA=/var/lib/lutrin
 Environment=LUTRIN_HOST=127.0.0.1
 Environment=LUTRIN_PORT=8791
+Environment=LUTRIN_PIPER=/opt/lutrin/piper/piper
+Environment=LUTRIN_PIPER_VOICES=/opt/lutrin/voices
 EnvironmentFile=-/etc/lutrin/auth.env
 Restart=on-failure
 User=www-data

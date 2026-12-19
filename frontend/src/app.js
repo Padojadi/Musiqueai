@@ -13,6 +13,7 @@ import {
 } from "./isolate.js";
 import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
+import { loadNeuralVoices } from "./neural.js";
 import { transcribe } from "./sing.js";
 import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
@@ -123,6 +124,8 @@ const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const choirEl = document.querySelector("#choir");
 const voicesOnlyEl = document.querySelector("#voices-only");
+const neuralVoicesEl = document.querySelector("#neural-voices");
+let neuralAvailable = false;
 const voiceLevelsEl = document.querySelector("#voice-levels");
 const voiceMixEl = document.querySelector("#voice-mix");
 const voiceRowsEl = document.querySelector("#voice-rows");
@@ -290,6 +293,28 @@ voicesOnlyEl.addEventListener("click", () => {
   player.stop(false);
   paintSingers();
   remember();
+});
+neuralVoicesEl?.addEventListener("click", () => {
+  if (!score || !allows("ecouter")) return;
+  if (!neuralAvailable) {
+    statusEl.textContent = "Les voix neuronales ne sont pas encore prêtes sur ce serveur.";
+    return;
+  }
+  score.neuralVoices = !score.neuralVoices;
+  player.stop(false);
+  paintSingers();
+  remember();
+  statusEl.textContent = score.neuralVoices
+    ? "Voix neuronales : les paroles sont dites, puis placées sur les notes."
+    : "Voix de synthèse.";
+});
+loadNeuralVoices().then((listed) => {
+  neuralAvailable = Boolean(listed?.available);
+  if (score && neuralAvailable && score.neuralVoices == null) {
+    score.neuralVoices = true;
+    remember();
+  }
+  paintSingers();
 });
 voiceLevelsEl.addEventListener("click", () => {
   if (!score || !allows("instruments")) return;
@@ -746,6 +771,7 @@ function syncForm() {
   instrumentEl.value = [...instrumentEl.options].some((option) => option.value === playback) ? playback : "";
   if (languageEl.value !== score.language) languageEl.value = score.language;
   if (soloGenderEl.value !== (score.soloGender === "m" ? "m" : "f")) soloGenderEl.value = score.soloGender === "m" ? "m" : "f";
+  if (neuralAvailable && score.neuralVoices == null) score.neuralVoices = true;
   paintSingers();
   lyricEl.hidden = !score.showLyrics;
   paintLyricStyle();
@@ -2271,6 +2297,10 @@ function paintSingers() {
     button.setAttribute("aria-pressed", String(on));
   });
   voicesOnlyEl.setAttribute("aria-pressed", String(Boolean(score?.voicesOnly)));
+  if (neuralVoicesEl) {
+    neuralVoicesEl.disabled = !neuralAvailable;
+    neuralVoicesEl.setAttribute("aria-pressed", String(Boolean(neuralAvailable && score?.neuralVoices)));
+  }
   paintVoiceMix();
 }
 
@@ -3796,6 +3826,7 @@ function clamp(value, min, max) {
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
   player.prime();
+  if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Préparation des voix neuronales…";
   const job = player.state === "paused" ? player.resume() : player.play(score, 0);
   Promise.resolve(job).then(() => {
     if (player.muted) statusEl.textContent = "Le volume est à zéro.";

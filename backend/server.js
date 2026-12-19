@@ -3,6 +3,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { createStore } from "./accounts.js";
 import { createLibrary } from "./scores.js";
+import { createVoiceService } from "./voice.js";
 
 const HOST = process.env.LUTRIN_HOST || "127.0.0.1";
 const PORT = Number(process.env.LUTRIN_PORT || 8791);
@@ -10,6 +11,7 @@ const failures = new Map();
 
 let store;
 let library;
+let voices;
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -36,6 +38,7 @@ export function start(port = PORT) {
   const data = process.env.LUTRIN_DATA || "/var/lib/lutrin";
   store = createStore(data, { adminPassword: process.env.LUTRIN_ADMIN_PASSWORD });
   library = createLibrary(data);
+  voices = createVoiceService({ cache: join(data, "voice-cache") });
   const server = createServer((req, res) => {
     handle(req, res).catch((error) => {
       console.error(error);
@@ -64,9 +67,30 @@ async function handle(req, res) {
   const groupId = path.match(/^\/api\/groups\/([^/]+)$/);
   if (groupId && req.method === "PATCH") return privileged(res, user, ["groupes"], async () => sendResult(res, store.updateGroup(decodeURIComponent(groupId[1]), await body(req))));
   if (groupId && req.method === "DELETE") return privileged(res, user, ["groupes"], () => sendResult(res, store.deleteGroup(decodeURIComponent(groupId[1]))));
+  if (path === "/api/voice") return voice(req, res, user);
   if (path === "/api/scores" || path.startsWith("/api/scores/")) return scores(req, res, user, path);
   if (req.method === "GET" && process.env.LUTRIN_STATIC) return serveStatic(req, res, path);
   send(res, 404, { error: "Introuvable." });
+}
+
+async function voice(req, res, user) {
+  if (!user) return send(res, 401, { error: "Connexion requise." });
+  if (!user.modules.includes("ecouter")) return send(res, 403, { error: "Fonction non ouverte." });
+  if (req.method === "GET") return send(res, 200, voices.list());
+  if (req.method !== "POST") return send(res, 405, { error: "Méthode refusée." });
+  if (!sameOrigin(req)) return send(res, 403, { error: "Origine refusée." });
+  const input = await body(req, 2000);
+  try {
+    const wav = await voices.render(input.voice, input.text);
+    res.writeHead(200, {
+      "Content-Type": "audio/wav",
+      "Content-Length": wav.length,
+      "Cache-Control": "no-store",
+    });
+    res.end(wav);
+  } catch (error) {
+    send(res, error.status || 503, { error: error.message || "Voix neuronales indisponibles." });
+  }
 }
 
 async function scores(req, res, user, path) {
