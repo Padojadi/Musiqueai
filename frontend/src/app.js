@@ -3720,10 +3720,10 @@ async function download(kind) {
   if (kind === "pdf") {
     const host = document.createElement("div");
     host.setAttribute("aria-hidden", "true");
-    host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
+    host.style.cssText = "position:fixed;left:-12000px;top:0;width:1120px;";
     document.body.append(host);
     try {
-      renderScore(host, score, { width: 400 });
+      renderScore(host, score, { width: 1120, compact: true });
       const svg = host.querySelector("svg");
       if (!svg) {
         statusEl.textContent = "PDF impossible";
@@ -3731,7 +3731,7 @@ async function download(kind) {
       }
       const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
       saveFile(file, "application/pdf", `${base}.pdf`);
-      statusEl.textContent = "PDF enregistré en portrait. Il pourra être réimporté, modifié et écouté.";
+      statusEl.textContent = "PDF enregistré en portrait, avec quatre mesures par ligne. Il pourra être réimporté, modifié et écouté.";
     } catch {
       statusEl.textContent = "PDF impossible";
     } finally {

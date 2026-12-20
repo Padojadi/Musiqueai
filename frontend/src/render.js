@@ -79,13 +79,14 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-function buildNote(event, clef, selectedIds, pitchFocus) {
+function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphScale = 28) {
+  const restScale = Math.max(16, Math.round(glyphScale * 34 / 28));
   const note = new StaveNote({
     keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
     duration: event.rest ? `${event.duration}r` : event.duration,
     clef,
     auto_stem: !event.rest,
-    ...(event.rest ? { glyph_font_scale: 64 } : {}),
+    ...(event.rest ? { glyph_font_scale: compact ? restScale : 64 } : compact ? { glyph_font_scale: glyphScale } : {}),
   });
   if (!event.rest) {
     event.pitches.forEach((pitch, index) => {
@@ -103,7 +104,7 @@ function buildNote(event, clef, selectedIds, pitchFocus) {
     note.addModifier(
       new Annotation(event.chord)
         .setVerticalJustification(Annotation.VerticalJustify.TOP)
-        .setFont("Georgia", 13, "bold"),
+        .setFont("Georgia", compact ? 10 : 13, "bold"),
       0,
     );
   }
@@ -111,7 +112,7 @@ function buildNote(event, clef, selectedIds, pitchFocus) {
     note.addModifier(
       new Annotation(event.dynamic)
         .setVerticalJustification(Annotation.VerticalJustify.BOTTOM)
-        .setFont("Georgia", 15, "italic"),
+        .setFont("Georgia", compact ? 11 : 15, "italic"),
       0,
     );
   }
@@ -292,7 +293,13 @@ export function renderScore(container, score, options = {}) {
   const previousStem = Flow.STEM_HEIGHT;
   Flow.STEM_HEIGHT = previousStem * 0.85;
   try {
-    return paintScore(container, score, options);
+    if (!options.compact) return paintScore(container, score, options);
+    let hits = [];
+    for (const glyphScale of [28, 24, 20, 16, 14]) {
+      hits = paintScore(container, score, { ...options, glyphScale });
+      if (!container.querySelector("[data-overflow]")) return hits;
+    }
+    return hits;
   } finally {
     Flow.STEM_HEIGHT = previousStem;
   }
@@ -312,6 +319,7 @@ function paintScore(container, score, options = {}) {
   const lineSpans = scoreLines(score, perLine);
   const lines = lineSpans.length;
   const look = lyricLook(score);
+  if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.64));
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
@@ -414,8 +422,8 @@ function paintScore(container, score, options = {}) {
         const layers = layersOf(events);
         for (const layer of layers) {
           const tickables = layer.events.length
-            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus))
-            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
+            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, options.compact, options.glyphScale || 28))
+            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: options.compact ? Math.max(16, Math.round((options.glyphScale || 28) * 34 / 28)) : 64 })];
           layer.events.forEach((event, index) => {
             notes.set(event.id, tickables[index]);
           });
@@ -459,6 +467,7 @@ function paintScore(container, score, options = {}) {
             if (head) head.setAttribute("transform", "translate(0 12)");
           }
         }
+        el.setAttribute("data-measure", String(measureIndex));
         if (item.event) {
           el.setAttribute("data-note-id", item.event.id);
           if (item.event.correction) el.setAttribute("data-correction", "1");
@@ -574,6 +583,8 @@ function paintScore(container, score, options = {}) {
     const systemBottom = line + 1 < lines ? layouts[line + 1].top : height;
     const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     marker.setAttribute("data-system", String(line));
+    marker.setAttribute("data-from", String(from));
+    marker.setAttribute("data-count", String(count));
     marker.setAttribute("data-top", String(systemTop));
     marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
     marker.setAttribute("x", "0");
@@ -586,7 +597,11 @@ function paintScore(container, score, options = {}) {
   }
 
   drawCurves(context, score, notes);
-  drawHeading(context, score, width);
+  drawHeading(context, score, width, options.compact);
+  if (options.compact) {
+    containInMeasures(context.svg);
+    markMeasureOverflow(context.svg);
+  }
   const svg = host.querySelector("svg");
   if (svg) {
     // Safari ignore une hauteur « auto » et n'affiche plus le chant. La taille en pixels reste visible partout.
@@ -645,9 +660,133 @@ function drawWritings(context, score, frames, hits, writingId) {
   }
 }
 
-function drawHeading(context, score, width) {
+function measureSystems(svg) {
+  const bars = [...svg.querySelectorAll(".vf-stavebarline")].map((el) => {
+    try {
+      const box = el.getBBox();
+      return { x: box.x + box.width / 2, y: box.y, bottom: box.y + box.height };
+    } catch {
+      return null;
+    }
+  }).filter((bar) => bar && bar.x > 8);
+  const systems = [];
+  for (const bar of bars.sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const system = systems.find((item) => Math.abs(item.y - bar.y) < 28);
+    if (system) system.xs.push(bar.x);
+    else systems.push({ y: bar.y, bottom: bar.bottom, xs: [bar.x] });
+  }
+  return systems.map((system) => ({
+    y: system.y,
+    bottom: system.bottom,
+    xs: [...new Set(system.xs.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b),
+  })).filter((system) => system.xs.length >= 2);
+}
+
+function boxOf(el) {
+  try {
+    const box = el.getBBox();
+    if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.width)) return null;
+    return { x: box.x, right: box.x + box.width, y: box.y, width: box.width };
+  } catch {
+    return null;
+  }
+}
+
+function slotOf(systems, box) {
+  const midY = box.y;
+  const system = systems.reduce((best, item) => {
+    const bestGap = Math.min(Math.abs(midY - best.y), Math.abs(midY - best.bottom));
+    const gap = Math.min(Math.abs(midY - item.y), Math.abs(midY - item.bottom));
+    return gap < bestGap ? item : best;
+  }, systems[0]);
+  if (!system) return null;
+  const mid = (box.x + box.right) / 2;
+  for (let index = 0; index < system.xs.length - 1; index += 1) {
+    if (mid >= system.xs[index] - 1 && mid <= system.xs[index + 1] + 1) {
+      return { left: system.xs[index], right: system.xs[index + 1] };
+    }
+  }
+  return null;
+}
+
+function markMeasureOverflow(svg) {
+  const systems = [...svg.querySelectorAll("[data-system]")].map((marker) => {
+    const top = Number(marker.getAttribute("data-top")) || 0;
+    const height = Number(marker.getAttribute("data-height")) || 0;
+    const from = Number(marker.getAttribute("data-from")) || 0;
+    const bars = [...svg.querySelectorAll(".vf-stavebarline")].map((el) => boxOf(el)).filter((box) => box && box.y >= top - 8 && box.y <= top + height);
+    const xs = [...new Set(bars.map((box) => Math.round((box.x + box.right) * 5) / 10))].filter((x) => x > 8).sort((a, b) => a - b);
+    return { from, xs };
+  });
+  let overflow = false;
+  for (const note of svg.querySelectorAll("[data-measure]")) {
+    const measure = Number(note.getAttribute("data-measure"));
+    const head = note.querySelector(".vf-notehead") || note;
+    const box = boxOf(head);
+    if (!box) continue;
+    const system = systems.find((item) => measure >= item.from && measure < item.from + item.xs.length - 1);
+    if (!system || system.xs.length < 2) continue;
+    const slot = measure - system.from;
+    const left = system.xs[slot];
+    const right = system.xs[slot + 1];
+    if (box.x < left - 1 || box.right > right + 1) overflow = true;
+  }
+  if (overflow) svg.setAttribute("data-overflow", "1");
+  else svg.removeAttribute("data-overflow");
+}
+
+function containInMeasures(svg) {
+  const systems = measureSystems(svg);
+  if (!systems.length) return;
+  for (const text of svg.querySelectorAll("[data-lyric]")) {
+    const noteId = String(text.getAttribute("data-note-id") || "").replace(/"/g, "");
+    const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`)
+      || svg.querySelector(`[data-note-id="${noteId}"]`);
+    const anchor = note ? boxOf(note) : boxOf(text);
+    const slot = anchor ? slotOf(systems, anchor) : null;
+    if (!slot) continue;
+    const inset = 3;
+    for (let step = 0; step < 8; step += 1) {
+      const box = boxOf(text);
+      if (!box) break;
+      if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
+      const size = Number(text.getAttribute("font-size")) || 12;
+      if (size > 10) {
+        text.setAttribute("font-size", String(Math.max(10, size - 1)));
+        continue;
+      }
+      const width = box.width;
+      let x = Number(text.getAttribute("x")) || (box.x + box.right) / 2;
+      if (box.x < slot.left + inset) x += slot.left + inset - box.x;
+      if (box.right > slot.right - inset) x -= box.right - (slot.right - inset);
+      const half = width / 2;
+      x = Math.max(slot.left + inset + half, Math.min(slot.right - inset - half, x));
+      text.setAttribute("x", String(x));
+      break;
+    }
+  }
+  const lyrics = [...svg.querySelectorAll("[data-lyric]")];
+  for (let step = 0; step < 6; step += 1) {
+    let tight = false;
+    for (let index = 0; index < lyrics.length; index += 1) {
+      const box = boxOf(lyrics[index]);
+      const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
+      if (!box || !next) continue;
+      if (Math.abs(box.y - next.y) > 8) continue;
+      if (box.right + 2 <= next.x) continue;
+      tight = true;
+      for (const text of [lyrics[index], lyrics[index + 1]]) {
+        const size = Number(text.getAttribute("font-size")) || 12;
+        if (size > 9) text.setAttribute("font-size", String(size - 1));
+      }
+    }
+    if (!tight) break;
+  }
+}
+
+function drawHeading(context, score, width, compact = false) {
   const svg = context.svg;
-  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", "22");
+  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "16" : "22");
   title.setAttribute("data-heading", "title");
   svg.appendChild(title);
   const credits = [
@@ -655,7 +794,7 @@ function drawHeading(context, score, width) {
     ["arranger", score.arranger, 40],
   ];
   for (const [kind, value, y] of credits) {
-    const text = svgText(value || "", width - 16, y, "end", "13");
+    const text = svgText(value || "", width - 16, y, "end", compact ? "11" : "13");
     text.setAttribute("data-heading", kind);
     svg.appendChild(text);
   }
