@@ -316,8 +316,8 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   assert.equal(host.querySelector("[data-heading='title']")?.getAttribute("font-size"), "22");
   renderScore(host, printed, { width: 1120, compact: true });
   assert.equal(host.querySelectorAll("[data-system]").length, 2);
-  assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "18");
-  assert.equal(host.querySelector("[data-heading='title']")?.getAttribute("font-size"), "20");
+  assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "23");
+  assert.equal(host.querySelector("[data-heading='title']")?.getAttribute("font-size"), "25");
   assert.equal(host.querySelector("[data-rest]") != null, true);
 });
 
