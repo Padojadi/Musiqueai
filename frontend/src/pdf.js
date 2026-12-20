@@ -1,5 +1,5 @@
-export const PAGE_WIDTH = 842;
-export const PAGE_HEIGHT = 595;
+export const PAGE_WIDTH = 595;
+export const PAGE_HEIGHT = 842;
 const MARGIN = 18;
 
 function concat(parts) {

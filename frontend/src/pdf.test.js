@@ -2,11 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { pageBreaks } from "./pdf.js";
 
-test("la page PDF est en paysage", async () => {
-  const { PAGE_HEIGHT, PAGE_WIDTH } = await import("./pdf.js");
-  assert.ok(PAGE_WIDTH > PAGE_HEIGHT);
-});
-
 test("les pages du PDF coupent entre les systèmes", () => {
   const spans = [
     { top: 0, height: 400 },

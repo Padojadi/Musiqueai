@@ -21266,8 +21266,8 @@
   }
 
   // src/pdf.js
-  var PAGE_WIDTH = 842;
-  var PAGE_HEIGHT = 595;
+  var PAGE_WIDTH = 595;
+  var PAGE_HEIGHT = 842;
   var MARGIN = 18;
   function concat(parts) {
     const size = parts.reduce((sum, part) => sum + part.length, 0);
@@ -56555,10 +56555,10 @@ ${xml}
     if (kind === "pdf") {
       const host = document.createElement("div");
       host.setAttribute("aria-hidden", "true");
-      host.style.cssText = "position:fixed;left:-12000px;top:0;width:1120px;";
+      host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
       document.body.append(host);
       try {
-        renderScore(host, score, { width: 1120 });
+        renderScore(host, score, { width: 400 });
         const svg = host.querySelector("svg");
         if (!svg) {
           statusEl.textContent = "PDF impossible";
@@ -56566,7 +56566,7 @@ ${xml}
         }
         const file2 = attachScore(await renderScorePdf(svg), exportMusicXml(score));
         saveFile(file2, "application/pdf", `${base}.pdf`);
-        statusEl.textContent = "PDF enregistr\xE9 en paysage, avec quatre mesures par ligne. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
+        statusEl.textContent = "PDF enregistr\xE9 en portrait. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
       } catch {
         statusEl.textContent = "PDF impossible";
       } finally {
