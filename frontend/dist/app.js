@@ -52569,8 +52569,20 @@ ${xml}
         }
         for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
         const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
-        new Formatter().joinVoices(voices).format(voices, noteWidth);
-        if (options.compact) spreadVoicesEvenly(voices, noteWidth);
+        if (options.compact) {
+          const byStaff = /* @__PURE__ */ new Map();
+          groups.forEach((group, index) => {
+            const id = group.column.model.id;
+            if (!byStaff.has(id)) byStaff.set(id, []);
+            byStaff.get(id).push(voices[index]);
+          });
+          for (const staffVoices of byStaff.values()) {
+            new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
+          }
+          spreadVoicesEvenly(groups, noteWidth);
+        } else {
+          new Formatter().joinVoices(voices).format(voices, noteWidth);
+        }
         const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
         voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
         const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
@@ -52825,30 +52837,37 @@ ${xml}
     }
     return null;
   }
-  function spreadVoicesEvenly(voices, noteWidth) {
-    const contexts = [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const voice of voices) {
-      for (const tickable of voice.getTickables()) {
+  function spreadVoicesEvenly(groups, noteWidth) {
+    const byOnset = /* @__PURE__ */ new Map();
+    for (const group of groups) {
+      const complete = completeTupletGroups(group.events);
+      let onset = 0;
+      group.tickables.forEach((tickable, index) => {
         const context = tickable.getTickContext();
-        if (!context || seen.has(context)) continue;
-        seen.add(context);
-        contexts.push(context);
-      }
+        if (context) {
+          const key = onset.toFixed(3);
+          if (!byOnset.has(key)) byOnset.set(key, []);
+          const slot = byOnset.get(key);
+          if (!slot.includes(context)) slot.push(context);
+        }
+        const event = group.events[index];
+        if (event) onset += eventUnits(event, complete.has(event.tupletGroup));
+        else {
+          const ticks = tickable.getTicks?.();
+          onset += ticks && typeof ticks.value === "function" ? ticks.value() : 0;
+        }
+      });
     }
-    contexts.sort((left, right) => left.getX() - right.getX());
-    if (!contexts.length) return;
+    const onsets2 = [...byOnset.keys()].map(Number).sort((left, right) => left - right);
+    if (!onsets2.length) return;
     const inset = 10;
     const head = 22;
     const first2 = inset;
     const last = Math.max(first2, noteWidth - inset - head);
-    if (contexts.length === 1) {
-      contexts[0].setX((first2 + last) / 2);
-      return;
-    }
-    const step = (last - first2) / (contexts.length - 1);
-    contexts.forEach((context, index) => {
-      context.setX(first2 + step * index);
+    const step = onsets2.length === 1 ? 0 : (last - first2) / (onsets2.length - 1);
+    onsets2.forEach((onset, index) => {
+      const x = onsets2.length === 1 ? (first2 + last) / 2 : first2 + step * index;
+      for (const context of byOnset.get(onset.toFixed(3))) context.setX(x);
     });
   }
   function markMeasureOverflow(svg) {
