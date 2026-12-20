@@ -52241,13 +52241,14 @@ ${xml}
     if (next !== value) return Volta.type.END;
     return Volta.type.MID;
   }
-  function buildNote(event, clef, selectedIds, pitchFocus2) {
+  function buildNote(event, clef, selectedIds, pitchFocus2, compact = false, glyphScale = 28) {
+    const restScale = Math.max(16, Math.round(glyphScale * 34 / 28));
     const note = new StaveNote({
       keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
       duration: event.rest ? `${event.duration}r` : event.duration,
       clef,
       auto_stem: !event.rest,
-      ...event.rest ? { glyph_font_scale: 64 } : {}
+      ...event.rest ? { glyph_font_scale: compact ? restScale : 64 } : compact ? { glyph_font_scale: glyphScale } : {}
     });
     if (!event.rest) {
       event.pitches.forEach((pitch, index) => {
@@ -52263,13 +52264,13 @@ ${xml}
     if (event.ornament) note.addModifier(new Ornament(event.ornament), 0);
     if (event.chord) {
       note.addModifier(
-        new Annotation(event.chord).setVerticalJustification(Annotation.VerticalJustify.TOP).setFont("Georgia", 13, "bold"),
+        new Annotation(event.chord).setVerticalJustification(Annotation.VerticalJustify.TOP).setFont("Georgia", compact ? 10 : 13, "bold"),
         0
       );
     }
     if (event.dynamic) {
       note.addModifier(
-        new Annotation(event.dynamic).setVerticalJustification(Annotation.VerticalJustify.BOTTOM).setFont("Georgia", 15, "italic"),
+        new Annotation(event.dynamic).setVerticalJustification(Annotation.VerticalJustify.BOTTOM).setFont("Georgia", compact ? 11 : 15, "italic"),
         0
       );
     }
@@ -52427,7 +52428,13 @@ ${xml}
     const previousStem = Flow.STEM_HEIGHT;
     Flow.STEM_HEIGHT = previousStem * 0.85;
     try {
-      return paintScore(container, score2, options);
+      if (!options.compact) return paintScore(container, score2, options);
+      let hits2 = [];
+      for (const glyphScale of [28, 24, 20, 16, 14]) {
+        hits2 = paintScore(container, score2, { ...options, glyphScale });
+        if (!container.querySelector("[data-overflow]")) return hits2;
+      }
+      return hits2;
     } finally {
       Flow.STEM_HEIGHT = previousStem;
     }
@@ -52443,6 +52450,7 @@ ${xml}
     const lineSpans = scoreLines(score2, perLine);
     const lines = lineSpans.length;
     const look = lyricLook(score2);
+    if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.64));
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
     const sung = depth > 0;
@@ -52542,7 +52550,7 @@ ${xml}
           const events = measure.events[column.model.id] || [];
           const layers = layersOf(events);
           for (const layer of layers) {
-            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: 64 })];
+            const tickables = layer.events.length ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, options.compact, options.glyphScale || 28)) : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: options.compact ? Math.max(16, Math.round((options.glyphScale || 28) * 34 / 28)) : 64 })];
             layer.events.forEach((event, index) => {
               notes.set(event.id, tickables[index]);
             });
@@ -52586,6 +52594,7 @@ ${xml}
               if (head) head.setAttribute("transform", "translate(0 12)");
             }
           }
+          el.setAttribute("data-measure", String(measureIndex));
           if (item.event) {
             el.setAttribute("data-note-id", item.event.id);
             if (item.event.correction) el.setAttribute("data-correction", "1");
@@ -52695,6 +52704,8 @@ ${xml}
       const systemBottom = line + 1 < lines ? layouts[line + 1].top : height;
       const marker = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       marker.setAttribute("data-system", String(line));
+      marker.setAttribute("data-from", String(from));
+      marker.setAttribute("data-count", String(count));
       marker.setAttribute("data-top", String(systemTop));
       marker.setAttribute("data-height", String(Math.max(1, systemBottom - systemTop)));
       marker.setAttribute("x", "0");
@@ -52706,7 +52717,11 @@ ${xml}
       context.svg.appendChild(marker);
     }
     drawCurves(context, score2, notes);
-    drawHeading(context, score2, width);
+    drawHeading(context, score2, width, options.compact);
+    if (options.compact) {
+      containInMeasures(context.svg);
+      markMeasureOverflow(context.svg);
+    }
     const svg = host.querySelector("svg");
     if (svg) {
       svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -52762,9 +52777,127 @@ ${xml}
       });
     }
   }
-  function drawHeading(context, score2, width) {
+  function measureSystems(svg) {
+    const bars = [...svg.querySelectorAll(".vf-stavebarline")].map((el) => {
+      try {
+        const box = el.getBBox();
+        return { x: box.x + box.width / 2, y: box.y, bottom: box.y + box.height };
+      } catch {
+        return null;
+      }
+    }).filter((bar) => bar && bar.x > 8);
+    const systems = [];
+    for (const bar of bars.sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const system = systems.find((item) => Math.abs(item.y - bar.y) < 28);
+      if (system) system.xs.push(bar.x);
+      else systems.push({ y: bar.y, bottom: bar.bottom, xs: [bar.x] });
+    }
+    return systems.map((system) => ({
+      y: system.y,
+      bottom: system.bottom,
+      xs: [...new Set(system.xs.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b)
+    })).filter((system) => system.xs.length >= 2);
+  }
+  function boxOf(el) {
+    try {
+      const box = el.getBBox();
+      if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.width)) return null;
+      return { x: box.x, right: box.x + box.width, y: box.y, width: box.width };
+    } catch {
+      return null;
+    }
+  }
+  function slotOf(systems, box) {
+    const midY = box.y;
+    const system = systems.reduce((best, item) => {
+      const bestGap = Math.min(Math.abs(midY - best.y), Math.abs(midY - best.bottom));
+      const gap = Math.min(Math.abs(midY - item.y), Math.abs(midY - item.bottom));
+      return gap < bestGap ? item : best;
+    }, systems[0]);
+    if (!system) return null;
+    const mid = (box.x + box.right) / 2;
+    for (let index = 0; index < system.xs.length - 1; index += 1) {
+      if (mid >= system.xs[index] - 1 && mid <= system.xs[index + 1] + 1) {
+        return { left: system.xs[index], right: system.xs[index + 1] };
+      }
+    }
+    return null;
+  }
+  function markMeasureOverflow(svg) {
+    const systems = [...svg.querySelectorAll("[data-system]")].map((marker) => {
+      const top = Number(marker.getAttribute("data-top")) || 0;
+      const height = Number(marker.getAttribute("data-height")) || 0;
+      const from = Number(marker.getAttribute("data-from")) || 0;
+      const bars = [...svg.querySelectorAll(".vf-stavebarline")].map((el) => boxOf(el)).filter((box) => box && box.y >= top - 8 && box.y <= top + height);
+      const xs = [...new Set(bars.map((box) => Math.round((box.x + box.right) * 5) / 10))].filter((x) => x > 8).sort((a, b) => a - b);
+      return { from, xs };
+    });
+    let overflow = false;
+    for (const note of svg.querySelectorAll("[data-measure]")) {
+      const measure = Number(note.getAttribute("data-measure"));
+      const head = note.querySelector(".vf-notehead") || note;
+      const box = boxOf(head);
+      if (!box) continue;
+      const system = systems.find((item) => measure >= item.from && measure < item.from + item.xs.length - 1);
+      if (!system || system.xs.length < 2) continue;
+      const slot = measure - system.from;
+      const left = system.xs[slot];
+      const right = system.xs[slot + 1];
+      if (box.x < left - 1 || box.right > right + 1) overflow = true;
+    }
+    if (overflow) svg.setAttribute("data-overflow", "1");
+    else svg.removeAttribute("data-overflow");
+  }
+  function containInMeasures(svg) {
+    const systems = measureSystems(svg);
+    if (!systems.length) return;
+    for (const text2 of svg.querySelectorAll("[data-lyric]")) {
+      const noteId = String(text2.getAttribute("data-note-id") || "").replace(/"/g, "");
+      const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`) || svg.querySelector(`[data-note-id="${noteId}"]`);
+      const anchor = note ? boxOf(note) : boxOf(text2);
+      const slot = anchor ? slotOf(systems, anchor) : null;
+      if (!slot) continue;
+      const inset = 3;
+      for (let step = 0; step < 8; step += 1) {
+        const box = boxOf(text2);
+        if (!box) break;
+        if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
+        const size = Number(text2.getAttribute("font-size")) || 12;
+        if (size > 10) {
+          text2.setAttribute("font-size", String(Math.max(10, size - 1)));
+          continue;
+        }
+        const width = box.width;
+        let x = Number(text2.getAttribute("x")) || (box.x + box.right) / 2;
+        if (box.x < slot.left + inset) x += slot.left + inset - box.x;
+        if (box.right > slot.right - inset) x -= box.right - (slot.right - inset);
+        const half = width / 2;
+        x = Math.max(slot.left + inset + half, Math.min(slot.right - inset - half, x));
+        text2.setAttribute("x", String(x));
+        break;
+      }
+    }
+    const lyrics = [...svg.querySelectorAll("[data-lyric]")];
+    for (let step = 0; step < 6; step += 1) {
+      let tight = false;
+      for (let index = 0; index < lyrics.length; index += 1) {
+        const box = boxOf(lyrics[index]);
+        const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
+        if (!box || !next) continue;
+        if (Math.abs(box.y - next.y) > 8) continue;
+        if (box.right + 2 <= next.x) continue;
+        tight = true;
+        for (const text2 of [lyrics[index], lyrics[index + 1]]) {
+          const size = Number(text2.getAttribute("font-size")) || 12;
+          if (size > 9) text2.setAttribute("font-size", String(size - 1));
+        }
+      }
+      if (!tight) break;
+    }
+  }
+  function drawHeading(context, score2, width, compact = false) {
     const svg = context.svg;
-    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", "22");
+    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", compact ? "16" : "22");
     title.setAttribute("data-heading", "title");
     svg.appendChild(title);
     const credits = [
@@ -52772,7 +52905,7 @@ ${xml}
       ["arranger", score2.arranger, 40]
     ];
     for (const [kind, value, y] of credits) {
-      const text2 = svgText(value || "", width - 16, y, "end", "13");
+      const text2 = svgText(value || "", width - 16, y, "end", compact ? "11" : "13");
       text2.setAttribute("data-heading", kind);
       svg.appendChild(text2);
     }
@@ -56555,10 +56688,10 @@ ${xml}
     if (kind === "pdf") {
       const host = document.createElement("div");
       host.setAttribute("aria-hidden", "true");
-      host.style.cssText = "position:fixed;left:-12000px;top:0;width:400px;";
+      host.style.cssText = "position:fixed;left:-12000px;top:0;width:1120px;";
       document.body.append(host);
       try {
-        renderScore(host, score, { width: 400 });
+        renderScore(host, score, { width: 1120, compact: true });
         const svg = host.querySelector("svg");
         if (!svg) {
           statusEl.textContent = "PDF impossible";
@@ -56566,7 +56699,7 @@ ${xml}
         }
         const file2 = attachScore(await renderScorePdf(svg), exportMusicXml(score));
         saveFile(file2, "application/pdf", `${base}.pdf`);
-        statusEl.textContent = "PDF enregistr\xE9 en portrait. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
+        statusEl.textContent = "PDF enregistr\xE9 en portrait, avec quatre mesures par ligne. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
       } catch {
         statusEl.textContent = "PDF impossible";
       } finally {

@@ -274,7 +274,7 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   globalThis.document = dom.window.document;
   globalThis.SVGElement = dom.window.SVGElement;
   dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
-  const { addPart, createScore } = await import("./score.js");
+  const { addPart, createExample, createScore } = await import("./score.js");
   const { renderScore } = await import("./render.js");
   const host = document.getElementById("score");
   const score = createScore();
@@ -308,6 +308,17 @@ test("les portées d'instruments s'écartent, les voix gardent leur écart", asy
   prelude.preludePerLine = 2;
   renderScore(host, prelude, { width: 1100 });
   assert.equal(host.querySelectorAll("[data-system]").length, 5);
+
+  const printed = createExample();
+  renderScore(host, printed, { width: 1120 });
+  assert.equal(host.querySelectorAll("[data-system]").length, 2);
+  assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "22");
+  assert.equal(host.querySelector("[data-heading='title']")?.getAttribute("font-size"), "22");
+  renderScore(host, printed, { width: 1120, compact: true });
+  assert.equal(host.querySelectorAll("[data-system]").length, 2);
+  assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "14");
+  assert.equal(host.querySelector("[data-heading='title']")?.getAttribute("font-size"), "16");
+  assert.equal(host.querySelector("[data-rest]") != null, true);
 });
 
 test("un punctum, un podatus et une psalmodie s'écrivent en notes carrées", async () => {
