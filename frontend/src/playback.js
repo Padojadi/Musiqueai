@@ -365,9 +365,9 @@ function playNeural(ctx, dest, clip, when, peak) {
   const gain = ctx.createGain();
   const level = Math.max(0.0001, peak);
   gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.linearRampToValueAtTime(level, when + 0.012);
-  gain.gain.setValueAtTime(level, when + Math.max(0.02, buffer.duration - 0.03));
-  gain.gain.linearRampToValueAtTime(0.0001, when + buffer.duration);
+  gain.gain.linearRampToValueAtTime(level, when + 0.006);
+  gain.gain.setValueAtTime(level, when + Math.max(0.02, buffer.duration - 0.016));
+  gain.gain.linearRampToValueAtTime(0.0001, when + buffer.duration + 0.012);
   source.connect(gain);
   gain.connect(dest);
   source.start(when);
