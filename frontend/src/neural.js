@@ -28,6 +28,15 @@ function pitchIn(samples, sampleRate, start, size) {
       lag = step;
     }
   }
+  if (best >= 0.3) {
+    for (let step = minLag + 1; step < maxLag; step += 1) {
+      if (corr[step] >= best * 0.92 && corr[step] >= corr[step - 1] && corr[step] >= corr[step + 1]) {
+        lag = step;
+        best = corr[step];
+        break;
+      }
+    }
+  }
   if (!lag || best < 0.3) return 0;
   const before = corr[lag - 1] || best;
   const after = corr[lag + 1] || best;
@@ -61,6 +70,32 @@ function rmsOf(samples, start, length) {
   let sum = 0;
   for (let index = from; index < end; index += 1) sum += samples[index] * samples[index];
   return Math.sqrt(sum / Math.max(1, end - from));
+}
+
+function voicedStart(samples, sampleRate) {
+  const window = Math.max(256, Math.floor(sampleRate * 0.03));
+  const hop = Math.max(1, Math.floor(sampleRate * 0.008));
+  for (let at = 0; at + window < samples.length; at += hop) {
+    if (rmsOf(samples, at, window) < 0.025) continue;
+    if (pitchIn(samples, sampleRate, at, window) > 70) return at;
+  }
+  return 0;
+}
+
+function joinOnset(prefix, voiced) {
+  if (!prefix.length) return voiced;
+  const fade = Math.min(Math.floor(prefix.length / 3), Math.floor(voiced.length / 4), 180);
+  const out = new Float32Array(prefix.length + voiced.length - fade);
+  out.set(prefix, 0);
+  for (let index = 0; index < voiced.length; index += 1) {
+    const dest = prefix.length - fade + index;
+    if (dest < 0 || dest >= out.length) continue;
+    if (index < fade && dest < prefix.length) {
+      const mix = index / fade;
+      out[dest] = out[dest] * (1 - mix) + voiced[index] * mix;
+    } else out[dest] = voiced[index];
+  }
+  return out;
 }
 
 function trimSpeech(samples, sampleRate) {
@@ -167,99 +202,182 @@ function psolaShift(samples, sampleRate, targetHz) {
   return out;
 }
 
-function vowelGrain(samples, sampleRate, targetHz) {
-  const period = Math.max(8, Math.round(sampleRate / Math.max(80, targetHz || 200)));
-  const grainLen = Math.min(samples.length - 1, period * 6);
-  const hop = Math.max(1, Math.floor(sampleRate * 0.01));
-  let peak = 0;
-  let peakAt = 0;
-  for (let at = 0; at + hop < samples.length; at += hop) {
-    const level = rmsOf(samples, at, hop);
-    if (level > peak) {
-      peak = level;
-      peakAt = at;
+function renderEpochs(samples, marks, period, sequence, synthPeriod, frames) {
+  const out = new Float32Array(frames);
+  const weight = new Float32Array(frames);
+  const radius = Math.max(8, period);
+  sequence.forEach((markIndex, step) => {
+    const center = marks[Math.max(0, Math.min(marks.length - 1, markIndex))];
+    const synth = step * synthPeriod;
+    for (let offset = -radius; offset <= radius; offset += 1) {
+      const source = center + offset;
+      const dest = Math.round(synth) + offset;
+      if (source < 0 || source >= samples.length || dest < 0 || dest >= frames) continue;
+      const window = 0.5 + 0.5 * Math.cos((Math.PI * offset) / radius);
+      out[dest] += samples[source] * window;
+      weight[dest] += window;
     }
+  });
+  for (let index = 0; index < frames; index += 1) {
+    if (weight[index] > 1e-3) out[index] /= weight[index];
   }
-  let grainAt = Math.max(0, Math.min(samples.length - grainLen, peakAt - period));
-  let best = -1;
-  const from = Math.max(0, peakAt - period * 8);
-  const to = Math.max(from, samples.length - grainLen);
-  for (let at = from; at <= to; at += period) {
-    const left = rmsOf(samples, at, Math.floor(grainLen / 2));
-    const right = rmsOf(samples, at + Math.floor(grainLen / 2), Math.floor(grainLen / 2));
-    const steady = Math.min(left, right) / (Math.max(left, right) || 1);
-    const score = Math.min(left, right) * steady;
-    if (score > best) {
-      best = score;
-      grainAt = at;
-    }
+  return out;
+}
+
+function lowpass(samples, sampleRate, cutoff) {
+  const freq = Math.min(cutoff, sampleRate * 0.45);
+  const w0 = (2 * Math.PI * freq) / sampleRate;
+  const cos = Math.cos(w0);
+  const sin = Math.sin(w0);
+  const alpha = sin / (2 * 0.707);
+  const b0 = (1 - cos) / 2;
+  const b1 = 1 - cos;
+  const b2 = (1 - cos) / 2;
+  const a0 = 1 + alpha;
+  const a1 = -2 * cos;
+  const a2 = 1 - alpha;
+  const out = new Float32Array(samples.length);
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let index = 0; index < samples.length; index += 1) {
+    const x0 = samples[index] || 0;
+    const y0 = (b0 / a0) * x0 + (b1 / a0) * x1 + (b2 / a0) * x2 - (a1 / a0) * y1 - (a2 / a0) * y2;
+    out[index] = y0;
+    x2 = x1;
+    x1 = x0;
+    y2 = y1;
+    y1 = y0;
   }
-  const marks = marksOf(samples, sampleRate, targetHz || estimatePitch(samples, sampleRate) || 200).marks;
-  let snap = grainAt;
-  let distance = Infinity;
-  for (const mark of marks) {
-    const gap = Math.abs(mark - grainAt);
-    if (gap < distance) {
-      distance = gap;
-      snap = mark;
-    }
+  return out;
+}
+
+function vibrato(samples, sampleRate, startAt) {
+  const out = new Float32Array(samples.length);
+  const depth = sampleRate * 0.00045;
+  for (let index = 0; index < samples.length; index += 1) {
+    const time = index / sampleRate;
+    const rise = time <= startAt ? 0 : Math.min(1, (time - startAt) / 0.12);
+    const delay = rise * depth * Math.sin(2 * Math.PI * 5.2 * time);
+    const source = index - delay;
+    const left = Math.floor(source);
+    const frac = source - left;
+    const a = samples[Math.max(0, Math.min(samples.length - 1, left))] || 0;
+    const b = samples[Math.max(0, Math.min(samples.length - 1, left + 1))] || 0;
+    out[index] = a + (b - a) * frac;
   }
-  grainAt = Math.max(0, Math.min(samples.length - grainLen, snap));
-  return { grainAt, grainLen, period, peak, peakAt };
+  return out;
+}
+
+function loopVowel(vowel, count) {
+  const sequence = [];
+  if (!vowel.length) return sequence;
+  while (sequence.length < count) sequence.push(vowel[sequence.length % vowel.length]);
+  return sequence;
 }
 
 function holdNote(pitched, frames, sampleRate, targetHz) {
-  const out = new Float32Array(frames);
-  if (pitched.length >= frames) {
-    const tail = Math.min(Math.floor(sampleRate * 0.04), Math.floor(frames * 0.28));
-    out.set(pitched.subarray(0, frames - tail));
-    const fade = Math.min(Math.floor(sampleRate * 0.012), tail);
-    for (let index = 0; index < tail; index += 1) {
-      const sample = pitched[pitched.length - tail + index] || 0;
-      const dest = frames - tail + index;
-      if (index < fade) out[dest] = out[dest] * (1 - index / fade) + sample * (index / fade);
-      else out[dest] = sample;
-    }
+  const { marks, period } = marksOf(pitched, sampleRate, targetHz || 200);
+  if (marks.length < 3) {
+    const out = new Float32Array(frames);
+    out.set(pitched.subarray(0, Math.min(frames, pitched.length)));
     return out;
   }
-  const grain = vowelGrain(pitched, sampleRate, targetHz);
-  const codaLen = Math.min(Math.floor(sampleRate * 0.042), Math.floor(pitched.length * 0.18), Math.floor(frames * 0.2));
-  const codaLevel = rmsOf(pitched, pitched.length - codaLen, codaLen);
-  const grainLevel = rmsOf(pitched, grain.grainAt, grain.grainLen);
-  const codaTail = rmsOf(pitched, pitched.length - Math.floor(sampleRate * 0.012), Math.floor(sampleRate * 0.012));
-  const keepCoda = codaLen > 8 && codaLevel > grainLevel * 0.45 && codaTail > grainLevel * 0.28;
-  let bodyEnd = pitched.length;
   const hop = Math.max(1, Math.floor(sampleRate * 0.01));
-  for (let at = grain.peakAt; at + hop < pitched.length - codaLen; at += hop) {
-    if (rmsOf(pitched, at, hop) < grain.peak * 0.42) {
-      bodyEnd = Math.max(grain.grainAt + grain.grainLen, at);
-      break;
+  let peak = 0;
+  const bodyFrom = Math.min(pitched.length, Math.floor(sampleRate * 0.03));
+  const bodyTo = Math.max(bodyFrom + hop, pitched.length - Math.floor(sampleRate * 0.02));
+  for (let at = bodyFrom; at + hop < bodyTo; at += hop) peak = Math.max(peak, rmsOf(pitched, at, hop));
+  if (peak < 0.01) {
+    for (let at = 0; at + hop < pitched.length; at += hop) peak = Math.max(peak, rmsOf(pitched, at, hop));
+  }
+  const loud = [];
+  marks.forEach((mark, index) => {
+    if (rmsOf(pitched, mark - period, period * 2) > peak * 0.68) loud.push(index);
+  });
+  let firstVowel = loud[0] ?? Math.min(1, marks.length - 1);
+  let lastVowel = firstVowel;
+  let runStart = firstVowel;
+  let runEnd = firstVowel;
+  let bestScore = -Infinity;
+  const consider = () => {
+    const length = runEnd - runStart;
+    if (length < 2) return;
+    const levels = [];
+    for (let index = runStart; index <= runEnd; index += 1) levels.push(rmsOf(pitched, marks[index] - period, period * 2));
+    const mean = levels.reduce((sum, level) => sum + level, 0) / levels.length;
+    const variance = levels.reduce((sum, level) => sum + (level - mean) ** 2, 0) / levels.length;
+    const score = mean - Math.sqrt(variance) * 1.4 + length * 0.002;
+    if (score > bestScore) {
+      bestScore = score;
+      firstVowel = runStart;
+      lastVowel = runEnd;
+    }
+  };
+  for (let index = 1; index <= loud.length; index += 1) {
+    const contiguous = index < loud.length && loud[index] === loud[index - 1] + 1;
+    if (contiguous) {
+      runEnd = loud[index];
+      continue;
+    }
+    consider();
+    if (index < loud.length) {
+      runStart = loud[index];
+      runEnd = loud[index];
     }
   }
-  bodyEnd = Math.min(pitched.length - Math.floor(codaLen / 2), Math.max(bodyEnd, grain.grainAt + Math.floor(grain.grainLen / 2)));
-  out.set(pitched.subarray(0, Math.min(bodyEnd, frames)));
-  const fade = Math.max(8, grain.period);
-  let at = Math.max(0, Math.min(bodyEnd, frames) - fade);
-  const stop = Math.max(at + 1, keepCoda ? frames - codaLen : frames);
-  while (at < stop) {
-    for (let index = 0; index < grain.grainLen; index += 1) {
-      const dest = at + index;
-      if (dest >= stop) break;
-      const sample = pitched[grain.grainAt + index] || 0;
-      if (index < fade) out[dest] = out[dest] * (1 - index / fade) + sample * (index / fade);
-      else out[dest] = sample;
-    }
-    at += Math.max(1, grain.grainLen - fade);
+  if (lastVowel - firstVowel > 8) {
+    const inset = Math.floor((lastVowel - firstVowel) * 0.18);
+    firstVowel += inset;
+    lastVowel -= inset;
   }
-  if (keepCoda && frames > codaLen) {
-    for (let index = 0; index < codaLen; index += 1) {
-      const sample = pitched[pitched.length - codaLen + index] || 0;
-      const dest = frames - codaLen + index;
-      const mix = Math.min(1, index / fade);
-      out[dest] = out[dest] * (1 - mix) + sample * mix;
+  const vowel = [];
+  for (let index = firstVowel; index <= lastVowel; index += 1) vowel.push(index);
+  if (!vowel.length) vowel.push(firstVowel);
+  const vowelStart = Math.max(0, (marks[firstVowel] || 0) - period);
+  const vowelStop = Math.min(pitched.length, (marks[lastVowel] || pitched.length) + period);
+  const vowelLevel = rmsOf(pitched, vowelStart, Math.max(1, vowelStop - vowelStart)) || 0.1;
+  const synthPeriod = sampleRate / Math.max(80, targetHz || 200);
+  const vowelEnd = Math.min(pitched.length, (marks[lastVowel] || pitched.length) + period);
+  const out = new Float32Array(frames);
+  if (pitched.length >= frames) {
+    out.set(pitched.subarray(0, frames));
+    return lowpass(out, sampleRate, 5600);
+  }
+  const body = Math.min(frames, Math.max(vowelEnd, Math.floor(sampleRate * 0.08)));
+  const coda = pitched.subarray(Math.min(pitched.length, body));
+  const codaFrames = Math.min(coda.length, Math.max(0, frames - body - Math.floor(sampleRate * 0.04)));
+  out.set(pitched.subarray(0, body));
+  const sustainFrames = Math.max(1, frames - body - codaFrames + Math.floor(synthPeriod * 3));
+  const sustainCount = Math.max(2, Math.round(sustainFrames / synthPeriod));
+  const sequence = loopVowel(vowel, sustainCount);
+  const sustain = renderEpochs(pitched, marks, period, sequence, synthPeriod, sustainFrames);
+  const heard = rmsOf(sustain, 0, sustain.length) || vowelLevel;
+  const scale = Math.min(1.35, Math.max(0.75, vowelLevel / heard));
+  for (let index = 0; index < sustain.length; index += 1) sustain[index] *= scale;
+  const fade = Math.min(Math.floor(synthPeriod * 4), Math.floor(body / 2), sustain.length);
+  for (let index = 0; index < sustain.length; index += 1) {
+    const dest = body - fade + index;
+    if (dest < 0 || dest >= frames - codaFrames) continue;
+    if (index < fade) {
+      const mix = index / fade;
+      out[dest] = out[dest] * (1 - mix) + sustain[index] * mix;
+    } else out[dest] = sustain[index];
+  }
+  if (codaFrames > 0) {
+    const codaAt = frames - codaFrames;
+    const codaFade = Math.min(Math.floor(synthPeriod * 6), Math.floor(codaFrames / 2), codaAt);
+    for (let index = 0; index < codaFrames; index += 1) {
+      const dest = codaAt + index;
+      if (index < codaFade) {
+        const mix = index / codaFade;
+        out[dest] = out[dest] * (1 - mix) + coda[index] * mix;
+      } else out[dest] = coda[index];
     }
   }
-  return out;
+  const sung = frames > sampleRate * 0.28 ? vibrato(out, sampleRate, Math.max(0.16, body / sampleRate)) : out;
+  return lowpass(sung, sampleRate, 5600);
 }
 
 /** Place une syllabe dite sur la hauteur et la durée de la note, en tenant la voyelle. */
@@ -268,12 +386,21 @@ export function fitVoice(samples, sampleRate, targetHz, durationSec) {
   const frames = Math.max(1, Math.round(Math.max(0.05, durationSec) * sampleRate));
   if (!source.length || !(sampleRate > 0)) return new Float32Array(frames);
   const speech = trimSpeech(source, sampleRate);
-  const heard = estimatePitch(speech, sampleRate) || estimatePitch(source, sampleRate) || 180;
+  const onset = voicedStart(speech, sampleRate);
+  const lead = Math.max(0, onset - Math.floor(sampleRate * 0.012));
+  const prefix = speech.subarray(0, lead);
+  const voiced = lead > 0 ? speech.subarray(lead) : speech;
+  const heard = estimatePitch(voiced, sampleRate) || estimatePitch(speech, sampleRate) || 180;
   const goal = targetHz || heard;
-  let pitched = psolaShift(speech, sampleRate, goal);
-  const sung = estimatePitch(pitched, sampleRate);
-  if (sung && goal && Math.abs(sung - goal) / goal > 0.04) pitched = psolaShift(pitched, sampleRate, goal);
+  let shifted = psolaShift(voiced, sampleRate, goal);
+  const sung = estimatePitch(shifted, sampleRate);
+  if (sung && goal && Math.abs(sung - goal) / goal > 0.04) shifted = psolaShift(shifted, sampleRate, goal);
+  const pitched = joinOnset(prefix, shifted);
   const fitted = holdNote(pitched, frames, sampleRate, goal);
+  const fadeIn = Math.min(Math.floor(sampleRate * 0.004), Math.floor(fitted.length / 10));
+  const fadeOut = Math.min(Math.floor(sampleRate * 0.004), Math.floor(fitted.length / 10));
+  for (let index = 0; index < fadeIn; index += 1) fitted[index] *= index / fadeIn;
+  for (let index = 0; index < fadeOut; index += 1) fitted[fitted.length - 1 - index] *= index / fadeOut;
   let peak = 0;
   for (const value of fitted) peak = Math.max(peak, Math.abs(value));
   if (peak > 0.98) {

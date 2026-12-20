@@ -177,6 +177,10 @@ function holdLyric(text) {
   return !String(text || "").trim() || /^[-–—_]+$/.test(String(text).trim());
 }
 
+function sungSyllable(text) {
+  return String(text || "").trim().replace(/[-–—_]+$/g, "").trim();
+}
+
 function voicedPhone(phone) {
   if (phone.kind === "vowel" || phone.kind === "nasal" || phone.kind === "liquid" || phone.kind === "glide" || phone.kind === "uvular") return true;
   if (phone.kind === "plosive" && "bdg".includes(phone.id || "")) return true;
@@ -364,10 +368,12 @@ function playNeural(ctx, dest, clip, when, peak) {
   source.buffer = buffer;
   const gain = ctx.createGain();
   const level = Math.max(0.0001, peak);
+  const fadeIn = Math.min(0.01, Math.max(0.006, buffer.duration * 0.03));
+  const fadeOut = Math.min(0.05, Math.max(0.02, buffer.duration * 0.08));
   gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.linearRampToValueAtTime(level, when + 0.006);
-  gain.gain.setValueAtTime(level, when + Math.max(0.02, buffer.duration - 0.016));
-  gain.gain.linearRampToValueAtTime(0.0001, when + buffer.duration + 0.012);
+  gain.gain.linearRampToValueAtTime(level, when + fadeIn);
+  gain.gain.setValueAtTime(level, when + Math.max(fadeIn, buffer.duration - fadeOut));
+  gain.gain.linearRampToValueAtTime(0.0001, when + buffer.duration);
   source.connect(gain);
   gain.connect(dest);
   source.start(when);
@@ -762,16 +768,19 @@ export class Performance {
       const seconds = Math.max(0.05, (item.soundEnd - item.start) * unit);
       const gate = articulationGate(item.event);
       const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
-      const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+      const join = gate.gate >= 0.9 ? Math.min(0.12, seconds * 0.2) : 0;
       return seconds * gate.gate * fermata + join;
     };
     const jobs = [];
     const seen = new Set();
+    const held = new Map();
     for (const item of plan) {
       if (item.skip || !item?.event || item.event.rest) continue;
       const stave = score.staves.find((entry) => entry.id === item.staveId) || {};
-      const lyric = lyricOf(item);
-      if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+      const raw = lyricOf(item);
+      const lyric = /^[-–—_]+$/.test(raw) ? held.get(item.staveId) || "" : sungSyllable(raw);
+      if (!lyric) continue;
+      held.set(item.staveId, lyric);
       for (const singer of activeSingers(score, stave, item.event)) {
         const voice = neuralVoiceFor(voiceProfile(score, singer));
         const id = `${voice}:${lyric}`;
@@ -803,11 +812,14 @@ export class Performance {
       }
     });
     if (!raw.size) return;
+    const continued = new Map();
     for (const item of plan) {
       if (item.skip || !item?.event || item.event.rest) continue;
       const stave = score.staves.find((entry) => entry.id === item.staveId) || {};
-      const lyric = lyricOf(item);
-      if (!lyric || /^[-–—_]+$/.test(lyric)) continue;
+      const raw = lyricOf(item);
+      const lyric = /^[-–—_]+$/.test(raw) ? continued.get(item.staveId) || "" : sungSyllable(raw);
+      if (!lyric) continue;
+      continued.set(item.staveId, lyric);
       const seconds = sungLength(item);
       for (const moment of chantMoments(item.event, 0, seconds)) {
         const freq = frequencyOf(midiOf(moment.pitch, score.keySignature));
@@ -1141,7 +1153,7 @@ export class Performance {
         const seconds = Math.max(0.05, end - start);
         const gate = articulationGate(item.event);
         const fermata = (item.event.articulations || []).includes("a@a") ? 1.7 : 1;
-        const join = gate.gate >= 0.9 ? Math.min(0.05, seconds * 0.08) : 0;
+        const join = gate.gate >= 0.9 ? Math.min(0.12, seconds * 0.2) : 0;
         const velocity = Math.min(1, (DYNAMIC_VELOCITY[item.dynamic] || 0.68) + (item.boost || 0));
         const peak = velocity * gate.gain;
         const length = seconds * gate.gate * fermata + join;
@@ -1161,8 +1173,8 @@ export class Performance {
         for (const singer of singers) {
           const lyricKey = `${item.staveId}:${singer}:words`;
           const previous = memory.get(lyricKey);
-          const text = holdLyric(rawLyric) ? (previous?.vowel || "a") : rawLyric;
-          if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text, language) });
+          const text = holdLyric(rawLyric) ? (previous?.syllable || previous?.vowel || "a") : sungSyllable(rawLyric);
+          if (!holdLyric(rawLyric)) memory.set(lyricKey, { vowel: vowelOf(text, language), syllable: text });
           sung.set(singer, text);
         }
         for (const moment of chantMoments(item.event, when, length)) {
