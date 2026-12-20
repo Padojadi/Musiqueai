@@ -79,7 +79,7 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-const PDF_NOTE_SCALE = 42;
+const PDF_NOTE_SCALE = 63;
 const PDF_REST_SCALE = 34;
 
 function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphScale = PDF_NOTE_SCALE) {
@@ -106,7 +106,7 @@ function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphS
     note.addModifier(
       new Annotation(event.chord)
         .setVerticalJustification(Annotation.VerticalJustify.TOP)
-        .setFont("Georgia", compact ? 10 : 13, "bold"),
+        .setFont("Georgia", compact ? 15 : 13, "bold"),
       0,
     );
   }
@@ -114,7 +114,7 @@ function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphS
     note.addModifier(
       new Annotation(event.dynamic)
         .setVerticalJustification(Annotation.VerticalJustify.BOTTOM)
-        .setFont("Georgia", compact ? 11 : 15, "italic"),
+        .setFont("Georgia", compact ? 17 : 15, "italic"),
       0,
     );
   }
@@ -297,7 +297,7 @@ export function renderScore(container, score, options = {}) {
   try {
     if (!options.compact) return paintScore(container, score, options);
     let hits = [];
-    for (const glyphScale of [42, 36, 30, 26, 22]) {
+    for (const glyphScale of [63, 54, 46, 40, 34]) {
       hits = paintScore(container, score, { ...options, glyphScale });
       if (!container.querySelector("[data-overflow]")) return hits;
     }
@@ -321,7 +321,7 @@ function paintScore(container, score, options = {}) {
   const lineSpans = scoreLines(score, perLine);
   const lines = lineSpans.length;
   const look = lyricLook(score);
-  if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.64));
+  if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.96));
   const depth = lyricDepthOf(score);
   const extraLines = Math.max(0, depth - 1);
   const sung = depth > 0;
@@ -748,15 +748,18 @@ function containInMeasures(svg) {
     const slot = anchor ? slotOf(systems, anchor) : null;
     if (!slot) continue;
     const inset = 3;
+    const room = slot.right - slot.left - inset * 2;
     for (let step = 0; step < 8; step += 1) {
       const box = boxOf(text);
       if (!box) break;
-      if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
-      const size = Number(text.getAttribute("font-size")) || 12;
-      if (size > 10) {
-        text.setAttribute("font-size", String(Math.max(10, size - 1)));
-        continue;
+      if (box.width > room) {
+        const size = Number(text.getAttribute("font-size")) || 12;
+        if (size > 10) {
+          text.setAttribute("font-size", String(size - 1));
+          continue;
+        }
       }
+      if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
       const width = box.width;
       let x = Number(text.getAttribute("x")) || (box.x + box.right) / 2;
       if (box.x < slot.left + inset) x += slot.left + inset - box.x;
@@ -767,28 +770,11 @@ function containInMeasures(svg) {
       break;
     }
   }
-  const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-  for (let step = 0; step < 6; step += 1) {
-    let tight = false;
-    for (let index = 0; index < lyrics.length; index += 1) {
-      const box = boxOf(lyrics[index]);
-      const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
-      if (!box || !next) continue;
-      if (Math.abs(box.y - next.y) > 8) continue;
-      if (box.right + 2 <= next.x) continue;
-      tight = true;
-      for (const text of [lyrics[index], lyrics[index + 1]]) {
-        const size = Number(text.getAttribute("font-size")) || 12;
-        if (size > 9) text.setAttribute("font-size", String(size - 1));
-      }
-    }
-    if (!tight) break;
-  }
 }
 
 function drawHeading(context, score, width, compact = false) {
   const svg = context.svg;
-  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "16" : "22");
+  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "24" : "22");
   title.setAttribute("data-heading", "title");
   svg.appendChild(title);
   const credits = [
@@ -796,7 +782,7 @@ function drawHeading(context, score, width, compact = false) {
     ["arranger", score.arranger, 40],
   ];
   for (const [kind, value, y] of credits) {
-    const text = svgText(value || "", width - 16, y, "end", compact ? "11" : "13");
+    const text = svgText(value || "", width - 16, y, "end", compact ? "17" : "13");
     text.setAttribute("data-heading", kind);
     svg.appendChild(text);
   }
