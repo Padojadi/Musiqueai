@@ -22224,11 +22224,12 @@ ${xml}
     });
     await Promise.all(runners);
   }
+  var clipDecoder = null;
   async function decodeClip(wav) {
     const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Context) return null;
-    const context = new Context(1, 1, 22050);
-    const buffer = await context.decodeAudioData(wav.slice(0));
+    if (!clipDecoder) clipDecoder = new Context(1, 1, 22050);
+    const buffer = await clipDecoder.decodeAudioData(wav.slice(0));
     return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
@@ -22372,6 +22373,7 @@ ${xml}
       this.onprogress = () => {
       };
       this.spoken = /* @__PURE__ */ new Map();
+      this.holder = null;
     }
     level() {
       return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
@@ -22430,6 +22432,34 @@ ${xml}
           if (output.paused || output.error) direct();
         }).catch(direct);
       } else if (output.paused) direct();
+      this.holdOutput();
+    }
+    holdOutput() {
+      if (!this.context || !this.sink || this.holder) return;
+      try {
+        const osc = this.context.createOscillator();
+        const gain = this.context.createGain();
+        gain.gain.value = 1e-5;
+        osc.connect(gain);
+        gain.connect(this.sink);
+        osc.start();
+        this.holder = { osc, gain };
+      } catch {
+        this.holder = null;
+      }
+      if (this.output?.paused) this.hearDirect();
+    }
+    releaseOutput() {
+      if (!this.holder) return;
+      try {
+        this.holder.osc.stop();
+      } catch {
+      }
+      try {
+        this.holder.gain.disconnect();
+      } catch {
+      }
+      this.holder = null;
     }
     async wakeOutput() {
       if (this.context?.state === "suspended") {
@@ -22441,12 +22471,15 @@ ${xml}
       }
       if (!this.output || !this.liveStream) return;
       if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
-      if (!this.output.paused) return;
-      try {
-        await this.output.play();
-      } catch {
-        this.hearDirect();
+      if (this.output.paused) {
+        try {
+          await this.output.play();
+        } catch {
+          this.hearDirect();
+        }
       }
+      if (this.output.paused) this.hearDirect();
+      if (this.context?.state !== "running" && this.output.paused) this.blocked = true;
     }
     hearDirect() {
       if (this.direct || !this.sink || !this.context) return;
@@ -22668,7 +22701,7 @@ ${xml}
       if (this.generation !== generation) return;
       await this.wakeOutput();
       if (this.context?.state === "suspended") this.hearDirect();
-      if (!this.context || !this.output) return;
+      if (this.blocked || !this.context || !this.output) return;
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
         this.timeline = buildTimeline(score2);
@@ -23104,6 +23137,7 @@ ${xml}
       this.slices = [];
       this.plan = null;
       this.noteStartOnly = false;
+      this.releaseOutput();
       if (this.output) {
         this.output.onended = null;
         this.output.pause();
@@ -56886,7 +56920,7 @@ ${xml}
     const job = player.state === "paused" ? player.resume() : player.play(score, 0);
     Promise.resolve(job).then(() => {
       if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";
-      else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+      else if (player.blocked || player.state === "playing" && player.context?.state !== "running" && player.output?.paused) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
       else if (player.state !== "playing") statusEl.textContent = "Aucune note \xE0 jouer.";
       else statusEl.textContent = "Lecture\u2026";
     }).catch(() => {

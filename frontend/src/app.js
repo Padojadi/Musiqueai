@@ -3845,7 +3845,7 @@ document.querySelector("#play").addEventListener("click", () => {
   const job = player.state === "paused" ? player.resume() : player.play(score, 0);
   Promise.resolve(job).then(() => {
     if (player.muted) statusEl.textContent = "Le volume est à zéro.";
-    else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+    else if (player.blocked || (player.state === "playing" && player.context?.state !== "running" && player.output?.paused)) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
     else if (player.state !== "playing") statusEl.textContent = "Aucune note à jouer.";
     else statusEl.textContent = "Lecture…";
   }).catch(() => {
