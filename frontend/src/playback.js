@@ -396,11 +396,14 @@ async function runPool(items, limit, worker) {
   await Promise.all(runners);
 }
 
+let clipDecoder = null;
+
 async function decodeClip(wav) {
   const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!Context) return null;
-  const context = new Context(1, 1, 22050);
-  const buffer = await context.decodeAudioData(wav.slice(0));
+  // Safari limite le nombre de contextes audio. Un seul décodeur sert toutes les syllabes.
+  if (!clipDecoder) clipDecoder = new Context(1, 1, 22050);
+  const buffer = await clipDecoder.decodeAudioData(wav.slice(0));
   return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
 }
 
@@ -553,6 +556,7 @@ export class Performance {
     this.onstop = () => {};
     this.onprogress = () => {};
     this.spoken = new Map();
+    this.holder = null;
   }
 
   level() {
@@ -615,6 +619,38 @@ export class Performance {
         if (output.paused || output.error) direct();
       }).catch(direct);
     } else if (output.paused) direct();
+    this.holdOutput();
+  }
+
+  holdOutput() {
+    if (!this.context || !this.sink || this.holder) return;
+    try {
+      const osc = this.context.createOscillator();
+      const gain = this.context.createGain();
+      gain.gain.value = 0.00001;
+      osc.connect(gain);
+      gain.connect(this.sink);
+      osc.start();
+      this.holder = { osc, gain };
+    } catch {
+      this.holder = null;
+    }
+    if (this.output?.paused) this.hearDirect();
+  }
+
+  releaseOutput() {
+    if (!this.holder) return;
+    try {
+      this.holder.osc.stop();
+    } catch {
+      /* déjà arrêté */
+    }
+    try {
+      this.holder.gain.disconnect();
+    } catch {
+      /* déjà retiré */
+    }
+    this.holder = null;
   }
 
   async wakeOutput() {
@@ -627,12 +663,15 @@ export class Performance {
     }
     if (!this.output || !this.liveStream) return;
     if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
-    if (!this.output.paused) return;
-    try {
-      await this.output.play();
-    } catch {
-      this.hearDirect();
+    if (this.output.paused) {
+      try {
+        await this.output.play();
+      } catch {
+        this.hearDirect();
+      }
     }
+    if (this.output.paused) this.hearDirect();
+    if (this.context?.state !== "running" && this.output.paused) this.blocked = true;
   }
 
   hearDirect() {
@@ -863,7 +902,7 @@ export class Performance {
     if (this.generation !== generation) return;
     await this.wakeOutput();
     if (this.context?.state === "suspended") this.hearDirect();
-    if (!this.context || !this.output) return;
+    if (this.blocked || !this.context || !this.output) return;
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     try {
       this.timeline = buildTimeline(score);
@@ -1327,6 +1366,7 @@ export class Performance {
     this.slices = [];
     this.plan = null;
     this.noteStartOnly = false;
+    this.releaseOutput();
     if (this.output) {
       this.output.onended = null;
       this.output.pause();
