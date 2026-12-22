@@ -52761,14 +52761,14 @@ ${xml}
       const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop2 } = layout;
       const left = 8 + labelPad;
       const right = Math.max(left + 48, width - 8);
-      const slot = (right - left) / count;
+      const widths = lineMeasureWidths(score2, from, count, lineStaves.map((stave) => stave.id), right - left);
       const system = Array.from({ length: lineStaves.length }, () => []);
+      let x = left;
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
         const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
-        const x = left + offset * slot;
-        const staveWidth = offset === count - 1 ? right - x : slot;
+        const staveWidth = offset === count - 1 ? right - x : widths[offset];
         const passage = options.passage;
         const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
         const columns = [];
@@ -52851,10 +52851,18 @@ ${xml}
           for (const staffVoices of byStaff.values()) {
             new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
           }
-          spreadVoicesEvenly(groups, noteWidth);
         } else {
           new Formatter().joinVoices(voices).format(voices, noteWidth);
         }
+        spreadVoicesEvenly(groups, noteWidth);
+        const widthMark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        widthMark.setAttribute("data-measure-width", String(measureIndex));
+        widthMark.setAttribute("data-width", String(Math.round(staveWidth * 10) / 10));
+        widthMark.setAttribute("data-figures", String(measureFigures(measure, lineStaves.map((stave) => stave.id))));
+        widthMark.setAttribute("width", "0");
+        widthMark.setAttribute("height", "0");
+        widthMark.setAttribute("fill", "none");
+        context.svg.appendChild(widthMark);
         const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
         voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
         const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
@@ -52966,6 +52974,7 @@ ${xml}
             slots
           });
         }
+        x += staveWidth;
       }
       const slice = score2.measures.slice(from, from + count);
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
@@ -53241,6 +53250,42 @@ ${xml}
     }
     return null;
   }
+  function measureFigures(measure, staveIds) {
+    let count = 1;
+    for (const id of staveIds) {
+      for (const layer of layersOf(measure?.events?.[id] || [])) {
+        count = Math.max(count, layer.events.length || 1);
+      }
+    }
+    return count;
+  }
+  function lineMeasureWidths(score2, from, count, staveIds, span) {
+    const weights = [];
+    for (let offset = 0; offset < count; offset += 1) {
+      const measureIndex = from + offset;
+      const figures = measureFigures(score2.measures[measureIndex], staveIds);
+      const lead = offset === 0 ? measureIndex === 0 ? 2.2 : 1.4 : 0;
+      weights.push(figures + lead);
+    }
+    const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const minWidth = Math.min(96, span / Math.max(1, count));
+    const widths = weights.map((weight) => Math.max(minWidth, span * weight / total));
+    const used = widths.reduce((sum, width) => sum + width, 0);
+    if (used > span && used > 0) {
+      const scale = span / used;
+      for (let index = 0; index < widths.length; index += 1) widths[index] *= scale;
+    } else if (used < span) {
+      const extra = span - used;
+      const flexible = widths.reduce((sum, width, index) => sum + (width > minWidth + 0.01 ? weights[index] : 0), 0) || total;
+      for (let index = 0; index < widths.length; index += 1) {
+        if (widths[index] > minWidth + 0.01) widths[index] += extra * (weights[index] / flexible);
+      }
+    }
+    const rounded = widths.map((width) => Math.round(width * 10) / 10);
+    const drift = span - rounded.reduce((sum, width) => sum + width, 0);
+    if (rounded.length) rounded[rounded.length - 1] = Math.round((rounded[rounded.length - 1] + drift) * 10) / 10;
+    return rounded;
+  }
   function spreadVoicesEvenly(groups, noteWidth) {
     const byOnset = /* @__PURE__ */ new Map();
     for (const group of groups) {
@@ -53270,8 +53315,19 @@ ${xml}
     const last = Math.max(first2, noteWidth - inset - head);
     const step = onsets2.length === 1 ? 0 : (last - first2) / (onsets2.length - 1);
     onsets2.forEach((onset, index) => {
-      const x = onsets2.length === 1 ? (first2 + last) / 2 : first2 + step * index;
-      for (const context of byOnset.get(onset.toFixed(3))) context.setX(x);
+      const contexts = byOnset.get(onset.toFixed(3));
+      let x = first2 + step * index;
+      if (onsets2.length === 1) {
+        let glyph = 12;
+        for (const context of contexts) {
+          for (const tickable of context.getTickables()) {
+            const width = typeof tickable.getGlyphWidth === "function" ? tickable.getGlyphWidth() : 0;
+            if (width > glyph) glyph = width;
+          }
+        }
+        x = Math.max(inset, (noteWidth - glyph) / 2);
+      }
+      for (const context of contexts) context.setX(x);
     });
   }
   function markMeasureOverflow(svg) {
