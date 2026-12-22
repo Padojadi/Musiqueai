@@ -618,7 +618,6 @@ function paintScore(container, score, options = {}) {
       );
       for (let lyricLine = 1; lyricLine <= lines; lyricLine += 1) {
         const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
-        drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score.lyricLine || 1));
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
@@ -956,9 +955,55 @@ function markMeasureOverflow(svg) {
   else svg.removeAttribute("data-overflow");
 }
 
+function lyricSlot(svg, systems, text) {
+  const noteId = String(text.getAttribute("data-note-id") || "").replace(/"/g, "");
+  const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`)
+    || svg.querySelector(`[data-note-id="${noteId}"]`);
+  const anchor = note ? boxOf(note) : boxOf(text);
+  return anchor ? slotOf(systems, anchor) : null;
+}
+
+function lyricsNeedRoom(svg, systems, lyrics) {
+  for (const text of lyrics) {
+    const box = boxOf(text);
+    const slot = lyricSlot(svg, systems, text);
+    if (!box || !slot) continue;
+    if (box.width > slot.right - slot.left - 6) return true;
+  }
+  for (let index = 0; index < lyrics.length - 1; index += 1) {
+    const box = boxOf(lyrics[index]);
+    const next = boxOf(lyrics[index + 1]);
+    if (!box || !next) continue;
+    if (Math.abs(box.y - next.y) > 8) continue;
+    if (box.right + 2 > next.x) return true;
+  }
+  return false;
+}
+
+function fitLyricsTogether(svg, systems) {
+  const lyrics = [...svg.querySelectorAll("[data-lyric]")];
+  if (!lyrics.length) return;
+  for (let step = 0; step < 12; step += 1) {
+    if (!lyricsNeedRoom(svg, systems, lyrics)) break;
+    const size = Number(lyrics[0].getAttribute("font-size")) || 12;
+    if (size <= 10) break;
+    for (const text of lyrics) text.setAttribute("font-size", String(size - 1));
+  }
+  for (const mark of svg.querySelectorAll("[data-lyric-mark]")) {
+    const text = mark.nextElementSibling;
+    const box = text ? boxOf(text) : null;
+    if (!box) continue;
+    mark.setAttribute("x", String(box.x - 3));
+    mark.setAttribute("y", String(box.y - 1));
+    mark.setAttribute("width", String(box.width + 6));
+    mark.setAttribute("height", String(box.height + 2));
+  }
+}
+
 function containInMeasures(svg) {
   const systems = measureSystems(svg);
   if (!systems.length) return;
+  fitLyricsTogether(svg, systems);
   for (const text of svg.querySelectorAll("[data-lyric]")) {
     const noteId = String(text.getAttribute("data-note-id") || "").replace(/"/g, "");
     const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`)
@@ -967,17 +1012,9 @@ function containInMeasures(svg) {
     const slot = anchor ? slotOf(systems, anchor) : null;
     if (!slot) continue;
     const inset = 3;
-    const room = slot.right - slot.left - inset * 2;
     for (let step = 0; step < 8; step += 1) {
       const box = boxOf(text);
       if (!box) break;
-      if (box.width > room) {
-        const size = Number(text.getAttribute("font-size")) || 12;
-        if (size > 10) {
-          text.setAttribute("font-size", String(size - 1));
-          continue;
-        }
-      }
       if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
       const width = box.width;
       let x = Number(text.getAttribute("x")) || (box.x + box.right) / 2;
@@ -990,22 +1027,6 @@ function containInMeasures(svg) {
     }
   }
   const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-  for (let step = 0; step < 6; step += 1) {
-    let tight = false;
-    for (let index = 0; index < lyrics.length; index += 1) {
-      const box = boxOf(lyrics[index]);
-      const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
-      if (!box || !next) continue;
-      if (Math.abs(box.y - next.y) > 8) continue;
-      if (box.right + 2 <= next.x) continue;
-      tight = true;
-      for (const text of [lyrics[index], lyrics[index + 1]]) {
-        const size = Number(text.getAttribute("font-size")) || 12;
-        if (size > 9) text.setAttribute("font-size", String(size - 1));
-      }
-    }
-    if (!tight) break;
-  }
   for (let step = 0; step < 4; step += 1) {
     let moved = false;
     for (let index = 0; index < lyrics.length - 1; index += 1) {
@@ -1024,6 +1045,7 @@ function containInMeasures(svg) {
     }
     if (!moved) break;
   }
+  if (lyricsNeedRoom(svg, systems, lyrics)) fitLyricsTogether(svg, systems);
 }
 
 function shiftLyric(text, delta, systems) {
@@ -1075,8 +1097,8 @@ function drawHeading(context, score, width, compact = false) {
   const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
   const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
   const credits = [
-    ["composer", score.composer, 8 + composerSize, composer, composerSize],
-    ["arranger", score.arranger, 14 + composerSize + arrangerSize, arranger, arrangerSize],
+    ["composer", score.composer, 8 + composerSize + 1.5, composer, composerSize],
+    ["arranger", score.arranger, 14 + composerSize + arrangerSize + 1.5, arranger, arrangerSize],
   ];
   for (const [kind, value, y, look, size] of credits) {
     const text = svgText(value || "", width - 16, y, "end", String(size));
@@ -1231,21 +1253,6 @@ function lyricDepthOf(score) {
     }
   }
   return depth;
-}
-
-function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
-  if (!staves.length) return;
-  const first = staves[0];
-  const last = staves[staves.length - 1];
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  line.setAttribute("data-lyric-line", String(lyricLine));
-  line.setAttribute("x1", String(first.getX()));
-  line.setAttribute("x2", String(last.getX() + last.getWidth()));
-  line.setAttribute("y1", String(y));
-  line.setAttribute("y2", String(y));
-  line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
-  line.setAttribute("stroke-width", "1");
-  context.svg.appendChild(line);
 }
 
 function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {

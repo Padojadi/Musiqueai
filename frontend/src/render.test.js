@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 
+function lyricBaselines(host) {
+  return [...host.querySelectorAll("[data-lyric]")].map((text) => {
+    const size = Number(text.getAttribute("font-size")) || 22;
+    return Number(text.getAttribute("y")) + Math.max(6, size * 0.28);
+  }).sort((a, b) => a - b);
+}
+
 test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portées", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
   globalThis.window = dom.window;
@@ -128,7 +135,7 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   const beamedStems = [...host.querySelectorAll(".vf-stavenote[data-stem]")].slice(0, 4).map((note) => note.getAttribute("data-stem"));
   assert.equal(beamedStems.length, 4);
   assert.equal(new Set(beamedStems).size, 1);
-  assert.ok(host.querySelector("[data-lyric-line]"));
+  assert.equal(host.querySelector("[data-lyric-line]"), null);
   assert.equal(host.querySelector("[data-lyric]")?.textContent, "do");
   assert.equal(host.querySelector("[data-lyric]")?.getAttribute("font-size"), "22");
 
@@ -163,13 +170,11 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   }));
   renderScore(host, paired, { width: 900 });
   const pairedStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
-  const pairedLyrics = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  const pairedLyrics = lyricBaselines(host);
   assert.equal(pairedStaff.length, 10);
-  assert.equal(pairedLyrics.length, 2);
+  assert.equal(pairedLyrics.length, 1);
   assert.ok(Math.abs(pairedLyrics[0] - (pairedStaff[4] + pairedStaff[5]) / 2) < 1);
-  assert.ok(pairedLyrics[1] > pairedStaff[9]);
-  const bassLyricGap = pairedLyrics[1] - pairedStaff[9];
-  assert.ok(bassLyricGap > 36 && bassLyricGap < 52, `basse ${bassLyricGap}`);
+  assert.equal(host.querySelector("[data-lyric-line]"), null);
   const stem = host.querySelector(".vf-stem path");
   const points = [...stem.getAttribute("d").matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
   const ys = points.filter((_, index) => index % 2 === 1);
@@ -186,10 +191,10 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   }));
   renderScore(host, stacked, { width: 900 });
   const stackedStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
-  const stackedLyrics = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  const stackedLyrics = lyricBaselines(host);
   assert.equal(stackedStaff.length, 10);
   assert.ok(Math.abs(stackedLyrics[0] - (stackedStaff[4] + stackedStaff[5]) / 2) < 1);
-  assert.ok(Math.abs((stackedLyrics[1] - stackedStaff[9]) - (stackedStaff[5] - stackedStaff[4]) / 2) < 1);
+  assert.equal(new Set([...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size"))).size, 1);
 
   const verses = createScore();
   verses.showLyrics = true;
@@ -203,12 +208,13 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   }));
   renderScore(host, verses, { width: 900 });
   const verseStaff = [...new Set([...host.querySelectorAll("[data-staff-line]")].map((line) => Number(line.getAttribute("y1"))))].sort((a, b) => a - b);
-  const verseLines = [...host.querySelectorAll("[data-lyric-line]")].map((line) => Number(line.getAttribute("y1"))).sort((a, b) => a - b);
+  const verseLines = lyricBaselines(host);
   assert.equal(verseStaff.length, 10);
-  assert.ok(verseLines.length >= 3);
+  assert.equal(verseLines.length, 2);
   assert.ok(Math.abs(verseLines[0] - (verseStaff[4] + verseStaff[5]) / 2) < 1);
   assert.ok(verseLines[1] > verseLines[0]);
   assert.ok(verseLines[1] < verseStaff[5]);
+  assert.deepEqual([...new Set([...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size")))], ["22"]);
   assert.deepEqual([...host.querySelectorAll("[data-lyric]")].map((node) => node.textContent), ["Au", "Dans"]);
 
   const headed = createScore();
@@ -227,6 +233,8 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(composer.getAttribute("text-anchor"), "end");
   assert.ok(Number(composer.getAttribute("x")) > Number(title.getAttribute("x")));
   assert.ok(Number(arranger.getAttribute("y")) > Number(composer.getAttribute("y")));
+  assert.equal(Number(composer.getAttribute("y")), 8 + 13 + 1.5);
+  assert.equal(Number(arranger.getAttribute("y")), 14 + 13 + 13 + 1.5);
   headed.creditStyle = {
     composer: { font: "Caveat", size: 18, bold: true, italic: true, color: "#8c2f2a" },
     arranger: { font: "Outfit", size: 12, color: "#1d4e89" },
@@ -460,4 +468,60 @@ test("un cartouche ovale se place tout en bas de la partition", async () => {
     Number(last.getAttribute("data-top")) + Number(last.getAttribute("data-height")),
     Number(svg.getAttribute("height")),
   );
+});
+
+test("le PDF garde une seule taille pour toutes les paroles", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  const boxOf = (el) => {
+    if (el.hasAttribute?.("data-lyric")) {
+      const size = Number(el.getAttribute("font-size")) || 22;
+      const width = Math.max(8, String(el.textContent || "").length * size * 0.62);
+      const x = Number(el.getAttribute("x")) || 0;
+      const y = Number(el.getAttribute("y")) || 0;
+      return { x: x - width / 2, y: y - size, width, height: size };
+    }
+    const parent = el.parentNode;
+    const bars = parent ? [...parent.querySelectorAll?.(".vf-stavebarline") || []] : [];
+    const bar = el.classList?.contains("vf-stavebarline") ? el : el.closest?.(".vf-stavebarline");
+    if (bar && bars.length) {
+      const index = bars.indexOf(bar);
+      return { x: 36 + index * 250, y: 40, width: 2, height: 80 };
+    }
+    if (el.classList?.contains("vf-notehead") || el.closest?.("[data-note-id]")) {
+      const note = el.closest?.("[data-note-id]") || el;
+      const notes = [...(note.parentNode?.querySelectorAll?.("[data-note-id]") || [])];
+      const index = Math.max(0, notes.indexOf(note));
+      return { x: 70 + index * 48, y: 70, width: 12, height: 12 };
+    }
+    return { x: 40, y: 40, width: 16, height: 16 };
+  };
+  dom.window.SVGElement.prototype.getBBox = function getBBox() { return boxOf(this); };
+
+  const { createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.showLyrics = true;
+  score.composer = "Martin Dupont";
+  score.arranger = "Atelier";
+  score.measures = score.measures.slice(0, 4);
+  const stave = score.staves[0].id;
+  ["Au", "clair", "de", "Seigneur", "la", "lune"].forEach((lyric, index) => {
+    insertEvent(score, stave, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 4, accidental: null }],
+      duration: "q",
+      lyric,
+    }));
+  });
+  renderScore(host, score, { width: 1120, compact: true });
+  const sizes = [...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size"));
+  assert.equal(sizes.length, 6);
+  assert.equal(new Set(sizes).size, 1);
+  assert.ok(Number(sizes[0]) < 23);
+  assert.equal(host.querySelector("[data-lyric-line]"), null);
+  assert.equal(Number(host.querySelector("[data-heading='composer']").getAttribute("y")), 8 + 18 + 1.5);
+  assert.equal(Number(host.querySelector("[data-heading='arranger']").getAttribute("y")), 14 + 18 + 18 + 1.5);
 });
