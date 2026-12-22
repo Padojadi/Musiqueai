@@ -34,8 +34,10 @@ import {
   addStave,
   addWriting,
   cartoucheOf,
+  cartoucheStyleAt,
   creditStyleOf,
   styleCartouche,
+  styleCartoucheSelection,
   styleCredit,
   writeCartouche,
   capturePassage,
@@ -182,6 +184,7 @@ const creditSizeEl = document.querySelector("#credit-size");
 const creditSizeValueEl = document.querySelector("#credit-size-value");
 const creditPreviewEl = document.querySelector("#credit-preview");
 const creditColorPickEl = document.querySelector("#credit-color-pick");
+const creditBackgroundPickEl = document.querySelector("#credit-background-pick");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const pdfFileEl = document.querySelector("#pdf-file");
@@ -203,6 +206,7 @@ let writingId = null;
 let placingWriting = false;
 let editingCartouche = false;
 let creditKind = "composer";
+let cartoucheRange = { start: 0, end: 0 };
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
@@ -283,7 +287,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!creditStyleEl || creditStyleEl.hidden) return;
   if (creditStyleEl.contains(event.target) || creditFontEl?.contains(event.target)) return;
-  if (event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']")) return;
+  if (event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']")) return;
   closeCreditStyle();
 });
 document.addEventListener("click", (event) => {
@@ -448,32 +452,51 @@ lyricStyleEl.addEventListener("click", (event) => {
   draw();
   paintLyricStyle();
 });
-cartoucheFamilyEl?.addEventListener("change", () => {
-  if (!score || !allows("paroles")) return;
-  styleCartouche(score, { font: cartoucheFamilyEl.value });
+function rememberCartoucheRange() {
+  if (!cartoucheEl || cartoucheEl.hidden) return;
+  cartoucheRange = { start: cartoucheEl.selectionStart || 0, end: cartoucheEl.selectionEnd || 0 };
+}
+
+function currentCartoucheRange() {
+  if (cartoucheEl && document.activeElement === cartoucheEl) rememberCartoucheRange();
+  return cartoucheRange;
+}
+
+function applyCartouchePatch(patch) {
+  const range = currentCartoucheRange();
+  if (range.end > range.start) styleCartoucheSelection(score, range.start, range.end, patch);
+  else styleCartouche(score, patch);
   remember();
   draw();
   paintCartoucheStyle();
+  if (cartoucheEl && editingCartouche) {
+    cartoucheEl.focus({ preventScroll: true });
+    cartoucheEl.setSelectionRange(range.start, range.end);
+    rememberCartoucheRange();
+  }
+}
+
+cartoucheFamilyEl?.addEventListener("change", () => {
+  if (!score || !allows("paroles")) return;
+  applyCartouchePatch({ font: cartoucheFamilyEl.value });
 });
 cartoucheSizeEl?.addEventListener("input", () => {
   if (!score || !allows("paroles")) return;
-  styleCartouche(score, { size: Number(cartoucheSizeEl.value) });
-  remember();
-  draw();
-  paintCartoucheStyle();
+  applyCartouchePatch({ size: Number(cartoucheSizeEl.value) });
+});
+cartoucheStyleEl?.addEventListener("mousedown", (event) => {
+  if (event.target.closest("button")) event.preventDefault();
 });
 cartoucheStyleEl?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
   if (!button || !score || !allows("paroles")) return;
-  const look = cartoucheOf(score);
-  if (button.dataset.cartoucheStyle) styleCartouche(score, { [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
-  if (button.dataset.cartoucheAlign) styleCartouche(score, { align: button.dataset.cartoucheAlign });
-  if ("cartoucheColor" in button.dataset) styleCartouche(score, { color: button.dataset.cartoucheColor });
-  if ("cartoucheBackground" in button.dataset) styleCartouche(score, { background: button.dataset.cartoucheBackground });
-  if ("cartoucheBorder" in button.dataset) styleCartouche(score, { border: button.dataset.cartoucheBorder });
-  remember();
-  draw();
-  paintCartoucheStyle();
+  const range = currentCartoucheRange();
+  const look = range.end > range.start ? cartoucheStyleAt(score, range.start) : cartoucheOf(score);
+  if (button.dataset.cartoucheStyle) applyCartouchePatch({ [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+  if (button.dataset.cartoucheAlign) applyCartouchePatch({ align: button.dataset.cartoucheAlign });
+  if ("cartoucheColor" in button.dataset) applyCartouchePatch({ color: button.dataset.cartoucheColor });
+  if ("cartoucheBackground" in button.dataset) applyCartouchePatch({ background: button.dataset.cartoucheBackground });
+  if ("cartoucheBorder" in button.dataset) applyCartouchePatch({ border: button.dataset.cartoucheBorder });
 });
 for (const [el, key] of [
   [cartoucheColorPickEl, "color"],
@@ -482,12 +505,12 @@ for (const [el, key] of [
 ]) {
   el?.addEventListener("input", () => {
     if (!score || !allows("paroles")) return;
-    styleCartouche(score, { [key]: el.value });
-    remember();
-    draw();
-    paintCartoucheStyle();
+    applyCartouchePatch({ [key]: el.value });
   });
 }
+cartoucheEl?.addEventListener("select", rememberCartoucheRange);
+cartoucheEl?.addEventListener("keyup", rememberCartoucheRange);
+cartoucheEl?.addEventListener("mouseup", rememberCartoucheRange);
 cartoucheEl?.addEventListener("input", () => {
   if (!score || !allows("paroles")) return;
   const start = cartoucheEl.selectionStart;
@@ -498,6 +521,7 @@ cartoucheEl?.addEventListener("input", () => {
   paintCartoucheStyle();
   cartoucheEl.focus({ preventScroll: true });
   cartoucheEl.setSelectionRange(start, end);
+  rememberCartoucheRange();
 });
 cartoucheEl?.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
@@ -522,15 +546,18 @@ creditSizeEl?.addEventListener("input", () => {
 creditStyleEl?.addEventListener("click", (event) => {
   const kindButton = event.target.closest("[data-credit-kind]");
   if (kindButton) {
-    creditKind = kindButton.dataset.creditKind === "arranger" ? "arranger" : "composer";
+    creditKind = kindButton.dataset.creditKind === "arranger" || kindButton.dataset.creditKind === "title"
+      ? kindButton.dataset.creditKind
+      : "composer";
     paintCreditStyle();
     return;
   }
-  const button = event.target.closest("[data-credit-style], [data-credit-color]");
+  const button = event.target.closest("[data-credit-style], [data-credit-color], [data-credit-background]");
   if (!button || !score || !allows("ecrire")) return;
   const look = creditStyleOf(score, creditKind);
   if (button.dataset.creditStyle) styleCredit(score, creditKind, { [button.dataset.creditStyle]: !look[button.dataset.creditStyle] });
   if ("creditColor" in button.dataset) styleCredit(score, creditKind, { color: button.dataset.creditColor });
+  if ("creditBackground" in button.dataset) styleCredit(score, creditKind, { background: button.dataset.creditBackground });
   remember();
   draw();
   paintCreditStyle();
@@ -538,6 +565,13 @@ creditStyleEl?.addEventListener("click", (event) => {
 creditColorPickEl?.addEventListener("input", () => {
   if (!score || !allows("ecrire")) return;
   styleCredit(score, creditKind, { color: creditColorPickEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditBackgroundPickEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { background: creditBackgroundPickEl.value });
   remember();
   draw();
   paintCreditStyle();
@@ -2009,7 +2043,7 @@ function onScore(event) {
   const y = point.y;
   const writingNode = event.target?.closest?.("[data-writing-id]");
   const cartoucheNode = event.target?.closest?.("[data-cartouche]");
-  const creditNode = event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']");
+  const creditNode = event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']");
   if (placingWriting && allows("paroles")) {
     placeWriting(x, y);
     return;
@@ -2587,26 +2621,29 @@ function placeCartoucheEditor() {
 function paintCartoucheStyle() {
   if (!score || !cartoucheStyleEl) return;
   const look = cartoucheLook(score);
-  cartoucheFamilyEl.value = look.font;
-  cartoucheSizeEl.value = String(look.size);
-  cartoucheSizeValueEl.textContent = String(look.size);
-  cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
-  cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
-  cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+  const range = currentCartoucheRange();
+  const part = range.end > range.start ? cartoucheStyleAt(score, range.start) : look;
+  const fond = range.end > range.start ? (part.highlight || look.background) : look.background;
+  cartoucheFamilyEl.value = part.font;
+  cartoucheSizeEl.value = String(part.size);
+  cartoucheSizeValueEl.textContent = String(part.size);
+  cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(part.bold));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(part.italic));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(part.underline));
   cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
   });
   cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === look.color));
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === part.color));
   });
   cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === look.background));
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === fond));
   });
   cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
   });
-  if (cartoucheColorPickEl) cartoucheColorPickEl.value = look.color;
-  if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = look.background;
+  if (cartoucheColorPickEl) cartoucheColorPickEl.value = part.color;
+  if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = fond;
   if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
   cartouchePreviewEl.textContent = look.text.trim() || "Écrire ici";
   cartouchePreviewEl.style.fontFamily = look.family;
@@ -2644,11 +2681,23 @@ function fillCreditStyle() {
     button.style.background = item.id;
     parent.append(button);
   }
+  const backgrounds = document.querySelector("#credit-background");
+  if (!backgrounds) return;
+  backgrounds.replaceChildren();
+  for (const item of [{ id: "", label: "Aucun" }, ...CARTOUCHE_BACKGROUNDS]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.creditBackground = item.id;
+    button.title = item.label;
+    button.setAttribute("aria-label", item.label);
+    button.style.background = item.id || "#fffaf2";
+    backgrounds.append(button);
+  }
 }
 
 function openCreditStyle(kind) {
   if (!score || !allows("ecrire") || !creditStyleEl) return;
-  creditKind = kind === "arranger" ? "arranger" : "composer";
+  creditKind = kind === "arranger" || kind === "title" ? kind : "composer";
   closeLyricStyle();
   closeCartoucheStyle();
   creditStyleEl.hidden = false;
@@ -2677,12 +2726,14 @@ function placeCreditStyle() {
 
 function paintCreditFields() {
   if (!score) return;
-  for (const [el, kind] of [[composerEl, "composer"], [arrangerEl, "arranger"]]) {
+  for (const [el, kind] of [[titleEl, "title"], [composerEl, "composer"], [arrangerEl, "arranger"]]) {
     const look = creditLook(score, kind);
     el.style.fontFamily = look.family;
     el.style.fontWeight = look.bold ? "700" : "400";
     el.style.fontStyle = look.italic ? "italic" : "normal";
+    el.style.textDecoration = look.underline ? "underline" : "none";
     el.style.color = look.color;
+    el.style.background = look.background || "";
   }
 }
 
@@ -2693,21 +2744,34 @@ function paintCreditStyle() {
     button.setAttribute("aria-pressed", String(button.dataset.creditKind === creditKind));
   });
   creditFamilyEl.value = look.font;
+  creditSizeEl.min = creditKind === "title" ? "14" : "10";
+  creditSizeEl.max = creditKind === "title" ? "40" : "22";
   creditSizeEl.value = String(look.size);
   creditSizeValueEl.textContent = String(look.size);
   creditStyleEl.querySelector("[data-credit-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
   creditStyleEl.querySelector("[data-credit-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+  creditStyleEl.querySelector("[data-credit-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
   creditStyleEl.querySelectorAll("[data-credit-color]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.creditColor === look.color));
   });
+  creditStyleEl.querySelectorAll("[data-credit-background]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditBackground === look.background));
+  });
   if (creditColorPickEl) creditColorPickEl.value = look.color;
-  const sample = creditKind === "arranger" ? (score.arranger || "Arrangement") : (score.composer || "Compositeur");
+  if (creditBackgroundPickEl) creditBackgroundPickEl.value = look.background || "#fffaf2";
+  const sample = creditKind === "title"
+    ? (score.title || "Titre")
+    : creditKind === "arranger"
+      ? (score.arranger || "Arrangement")
+      : (score.composer || "Compositeur");
   creditPreviewEl.textContent = sample;
   creditPreviewEl.style.fontFamily = look.family;
   creditPreviewEl.style.fontSize = `${look.size}px`;
   creditPreviewEl.style.fontWeight = look.bold ? "700" : "400";
   creditPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  creditPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
   creditPreviewEl.style.color = look.color;
+  creditPreviewEl.style.background = look.background || "transparent";
   paintCreditFields();
   if (!creditStyleEl.hidden) placeCreditStyle();
 }
