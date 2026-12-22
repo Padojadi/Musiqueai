@@ -2,6 +2,7 @@ import { GROUPS, TOOLS } from "./catalog.js";
 import { arrangeScore, composeSong, extendScore, simplifyScore } from "./compose.js";
 import { exportMidi } from "../midi.js";
 import { importDocument } from "../import.js";
+import { loadVoiceTake, saveVoiceTake, voiceRangeLabel } from "../saved-voice.js";
 import { blankMeasure, buildTimeline, createScore, exportMusicXml, makeEvent } from "../score.js";
 import { frequencyOf, midiOf } from "../theory.js";
 import { pitchFromMidi } from "../sing.js";
@@ -146,6 +147,7 @@ function boot() {
     actions.append(go, back);
     panel.append(title, english, help, form, actions, status, result);
     panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (tool.id === "voice-clone") showSavedVoice(result, status);
   }
 }
 
@@ -599,23 +601,30 @@ async function microphone(tool, input, result, status) {
   if (tool.kind === "transcribe") return transcribe(result, status);
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   if (tool.kind === "live") return livePitch(tool, stream, result, status);
-  const recorder = new MediaRecorder(stream);
+  const recorder = voiceRecorder(stream);
   const chunks = [];
-  recorder.addEventListener("dataavailable", (event) => chunks.push(event.data));
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data?.size) chunks.push(event.data);
+  });
   const done = new Promise((resolve) => recorder.addEventListener("stop", resolve));
-  recorder.start();
+  recorder.start(250);
   status.textContent = "Enregistrement… encore 6 secondes.";
   await wait(6000);
+  if (recorder.state === "recording") recorder.requestData();
   recorder.stop();
   stream.getTracks().forEach((track) => track.stop());
   await done;
-  const blob = new Blob(chunks);
+  const type = recorder.mimeType || chunks[0]?.type || "audio/webm";
+  const blob = new Blob(chunks, { type });
   const decoded = await decodeBlob(blob);
   if (tool.kind === "voice") {
     const notes = melodyMidi(decoded, 0.1).filter((note) => note);
     const range = notes.length ? [Math.min(...notes), Math.max(...notes)] : [57, 76];
-    localStorage.setItem(VOICE_KEY, JSON.stringify({ range, at: Date.now() }));
-    status.textContent = `Tessiture gardée : ${noteName(range[0])} à ${noteName(range[1])}. Le timbre n'est pas copié.`;
+    const bytes = await blob.arrayBuffer();
+    await saveVoiceTake({ range, at: Date.now(), type, bytes });
+    showVoiceTake(result, { range, type, bytes }, decoded.channels[0]);
+    status.textContent = `Votre voix est gardée : ${voiceRangeLabel(range)}.`;
+    result.scrollIntoView({ block: "nearest" });
     return;
   }
   const score = composeSong({ preset: "pop", title: "Fredonnement", melody: melodyMidi(decoded, 0.25), key: input.key || "C" });
@@ -1184,6 +1193,76 @@ function context() {
 
 function savedVoice() {
   try { return JSON.parse(localStorage.getItem(VOICE_KEY) || "null"); } catch { return null; }
+}
+
+function voiceRecorder(stream) {
+  const types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+  const mime = types.find((type) => globalThis.MediaRecorder?.isTypeSupported?.(type));
+  return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+}
+
+function showVoiceTake(result, take, channel) {
+  result.replaceChildren();
+  const label = document.createElement("p");
+  label.className = "voice-kept";
+  label.textContent = take.range ? `Ma voix : ${voiceRangeLabel(take.range)}.` : "Ma voix enregistrée.";
+  result.append(label);
+  if (channel?.length) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "voice-wave";
+    canvas.width = 640;
+    canvas.height = 88;
+    canvas.setAttribute("aria-label", "Forme de la voix enregistrée");
+    drawVoiceWave(canvas, channel);
+    result.append(canvas);
+  }
+  if (take.bytes) {
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" }));
+    audio.setAttribute("aria-label", "Écouter ma voix enregistrée");
+    result.append(audio);
+  }
+}
+
+function drawVoiceWave(canvas, channel) {
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fffaf2";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#8c2f2a";
+  ctx.beginPath();
+  const step = Math.max(1, Math.floor(channel.length / canvas.width));
+  for (let x = 0; x < canvas.width; x += 1) {
+    let min = 1;
+    let max = -1;
+    for (let index = 0; index < step; index += 1) {
+      const value = channel[x * step + index] || 0;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    const y1 = ((1 - max) * canvas.height) / 2;
+    const y2 = ((1 - min) * canvas.height) / 2;
+    ctx.moveTo(x + 0.5, y1);
+    ctx.lineTo(x + 0.5, Math.max(y1 + 1, y2));
+  }
+  ctx.stroke();
+}
+
+async function showSavedVoice(result, status) {
+  const take = await loadVoiceTake();
+  if (!take) return;
+  let channel = null;
+  if (take.bytes) {
+    try {
+      const decoded = await decodeBytes(new Uint8Array(take.bytes));
+      channel = decoded.channels[0];
+    } catch {
+      channel = null;
+    }
+  }
+  showVoiceTake(result, take, channel);
+  if (take.range) status.textContent = `Voix déjà gardée : ${voiceRangeLabel(take.range)}.`;
 }
 
 function messageOf(error) {

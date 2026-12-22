@@ -276,6 +276,7 @@ dialog li span { flex: 1 1 160px; }
 .form-error { min-height: 1.2em; margin: 8px 0; color: var(--wax); }
 .status { min-height: 1.2em; margin: 0 22px 16px; color: var(--muted); }
 .choir { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#my-voice { border-color: var(--wax); color: var(--wax-dark); font-weight: 600; }
 .choir select { margin-left: 6px; }
 .choir button {
   min-width: 0;
