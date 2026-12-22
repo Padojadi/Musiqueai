@@ -18702,6 +18702,55 @@
     score2.writings = (score2.writings || []).filter((writing) => writing.id !== id);
     return score2.writings.length !== before;
   }
+  var CARTOUCHE_FONTS = ["Literata", "Georgia", "Garamond", "Palatino", "Outfit", "Caveat", "Courier"];
+  var CARTOUCHE_ALIGNS = ["left", "center", "right"];
+  function hexColor(value, fallback) {
+    const text2 = String(value || "").trim();
+    return /^#[0-9a-fA-F]{6}$/.test(text2) ? text2.toLowerCase() : fallback;
+  }
+  function defaultCartouche() {
+    return {
+      text: "",
+      font: "Literata",
+      size: 18,
+      bold: false,
+      italic: true,
+      underline: false,
+      align: "center",
+      color: "#221c16",
+      background: "#fffaf2",
+      border: "#8c2f2a"
+    };
+  }
+  function cartoucheOf(score2) {
+    const base = defaultCartouche();
+    const raw = score2?.cartouche && typeof score2.cartouche === "object" ? score2.cartouche : {};
+    return {
+      text: String(raw.text ?? "").slice(0, 1200),
+      font: CARTOUCHE_FONTS.includes(raw.font) ? raw.font : base.font,
+      size: Math.max(12, Math.min(36, Math.round(Number(raw.size) || base.size))),
+      bold: Boolean(raw.bold),
+      italic: raw.italic == null ? base.italic : Boolean(raw.italic),
+      underline: Boolean(raw.underline),
+      align: CARTOUCHE_ALIGNS.includes(raw.align) ? raw.align : base.align,
+      color: hexColor(raw.color, base.color),
+      background: hexColor(raw.background, base.background),
+      border: hexColor(raw.border, base.border)
+    };
+  }
+  function ensureCartouche(score2) {
+    score2.cartouche = cartoucheOf(score2);
+    return score2.cartouche;
+  }
+  function writeCartouche(score2, text2) {
+    const item = ensureCartouche(score2);
+    item.text = String(text2 ?? "").slice(0, 1200);
+    return item;
+  }
+  function styleCartouche(score2, patch = {}) {
+    score2.cartouche = cartoucheOf({ cartouche: { ...cartoucheOf(score2), ...patch } });
+    return score2.cartouche;
+  }
   function shiftWritings(score2, at, count) {
     for (const writing of score2.writings || []) {
       if (writing.measure >= at) writing.measure += count;
@@ -21405,7 +21454,7 @@ ${xml}
     clone.style.height = "";
     clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
     const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-    style.textContent = "text{font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+    style.textContent = "text:not([data-cartouche-text]){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
     clone.insertBefore(style, clone.firstChild);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
     try {
@@ -52249,6 +52298,11 @@ ${xml}
     { id: "#1d4e89", label: "Bleu" },
     { id: "#c47b12", label: "Or" }
   ];
+  function cartoucheLook(score2) {
+    const item = cartoucheOf(score2);
+    const font = LYRIC_FONTS.find((entry2) => entry2.id === item.font) || LYRIC_FONTS[0];
+    return { ...item, family: font.family };
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -52511,7 +52565,8 @@ ${xml}
       layouts.push({ from, count, staves, ...layout, top: lineTop });
       lineTop += layout.systemHeight + SYSTEM_GAP;
     }
-    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
+    const footer = cartoucheBlock(score2, width, options);
+    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0) + footer.height;
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -52782,7 +52837,86 @@ ${xml}
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     drawWritings(context, score2, frames, hits2, options.writingId);
+    drawCartouche(context, score2, width, height, options, hits2);
     return hits2;
+  }
+  function wrapCartouche(text2, maxWidth, size) {
+    const maxChars = Math.max(8, Math.floor(maxWidth / Math.max(6, size * 0.52)));
+    const paragraphs = String(text2 || "").split(/\n/);
+    const lines = [];
+    for (const paragraph of paragraphs) {
+      const words = paragraph.split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        lines.push("");
+        continue;
+      }
+      let line = "";
+      for (const word of words) {
+        const next = line ? `${line} ${word}` : word;
+        if (next.length > maxChars && line) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+    }
+    return lines.slice(0, 16);
+  }
+  function cartoucheBlock(score2, width, options = {}) {
+    const look = cartoucheLook(score2);
+    const ovalW = Math.min(Math.max(260, width - 48), Math.max(320, width * 0.78));
+    const innerW = ovalW * 0.7;
+    const raw = look.text.trim();
+    const placeholder = !raw && !options.compact;
+    const source = placeholder ? "\xC9crire ici" : raw;
+    const lines = wrapCartouche(source, innerW, look.size);
+    const lineH = look.size + 6;
+    const textH = Math.max(lineH, Math.max(1, lines.length) * lineH);
+    const ovalH = Math.max(78, textH + 42);
+    return { look, lines, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+  }
+  function drawCartouche(context, score2, width, height, options, hits2) {
+    const block = cartoucheBlock(score2, width, options);
+    const cx = width / 2;
+    const top = height - block.height + 10;
+    const cy = top + block.ovalH / 2;
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-cartouche", "1");
+    const oval = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+    oval.setAttribute("cx", String(cx));
+    oval.setAttribute("cy", String(cy));
+    oval.setAttribute("rx", String(block.ovalW / 2));
+    oval.setAttribute("ry", String(block.ovalH / 2));
+    oval.setAttribute("fill", block.look.background);
+    oval.setAttribute("stroke", block.look.border);
+    oval.setAttribute("stroke-width", "2.4");
+    group.appendChild(oval);
+    const anchor = block.look.align === "left" ? "start" : block.look.align === "right" ? "end" : "middle";
+    const textX = block.look.align === "left" ? cx - block.innerW / 2 : block.look.align === "right" ? cx + block.innerW / 2 : cx;
+    const lineH = block.look.size + 6;
+    const blockH = Math.max(1, block.lines.length) * lineH;
+    let y = cy - blockH / 2 + block.look.size * 0.78;
+    if (!options.cartoucheEdit) {
+      for (const line of block.lines) {
+        const text2 = svgText(line, textX, y, anchor, String(block.look.size));
+        text2.setAttribute("data-cartouche-text", "1");
+        text2.setAttribute("font-family", block.look.family);
+        text2.setAttribute("font-weight", block.look.bold ? "700" : "400");
+        text2.setAttribute("font-style", block.look.italic || block.placeholder ? "italic" : "normal");
+        text2.setAttribute("text-decoration", block.look.underline && !block.placeholder ? "underline" : "none");
+        text2.setAttribute("fill", block.placeholder ? "#6d6458" : block.look.color);
+        group.appendChild(text2);
+        y += lineH;
+      }
+    }
+    context.svg.appendChild(group);
+    hits2.push({
+      kind: "cartouche",
+      x: cx - block.ovalW / 2,
+      y: top,
+      w: block.ovalW,
+      h: block.ovalH
+    });
   }
   function drawWritings(context, score2, frames, hits2, writingId2) {
     for (const writing of score2.writings || []) {
@@ -53357,16 +53491,35 @@ ${xml}
   var lyricSizeEl = document.querySelector("#lyric-size");
   var lyricSizeValueEl = document.querySelector("#lyric-size-value");
   var lyricPreviewEl = document.querySelector("#lyric-preview");
+  var cartoucheEl = document.querySelector("#cartouche");
+  var cartoucheOpenEl = document.querySelector("#cartouche-open");
+  var cartoucheStyleEl = document.querySelector("#cartouche-style");
+  var cartoucheFamilyEl = document.querySelector("#cartouche-family");
+  var cartoucheSizeEl = document.querySelector("#cartouche-size");
+  var cartoucheSizeValueEl = document.querySelector("#cartouche-size-value");
+  var cartouchePreviewEl = document.querySelector("#cartouche-preview");
+  var cartoucheColorPickEl = document.querySelector("#cartouche-color-pick");
+  var cartoucheBackgroundPickEl = document.querySelector("#cartouche-background-pick");
+  var cartoucheBorderPickEl = document.querySelector("#cartouche-border-pick");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var pdfFileEl = document.querySelector("#pdf-file");
   var mediaFileEl = document.querySelector("#media-file");
   var menuEl = document.querySelector("#menu");
+  var CARTOUCHE_BACKGROUNDS = [
+    { id: "#fffaf2", label: "Papier" },
+    { id: "#fff4d6", label: "Cr\xE8me" },
+    { id: "#f6c1cf", label: "Rose" },
+    { id: "#c9ddff", label: "Bleu" },
+    { id: "#b6e3c2", label: "Vert" },
+    { id: "#221c16", label: "Encre" }
+  ];
   var score = null;
   var staveId = null;
   var selectedId = null;
   var writingId = null;
   var placingWriting = false;
+  var editingCartouche = false;
   var selectedPitch = null;
   var cursor = { measureIndex: 0, eventIndex: 0 };
   var selection = null;
@@ -53434,6 +53587,12 @@ ${xml}
     if (lyricStyleEl.hidden) return;
     if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
     closeLyricStyle();
+  });
+  document.addEventListener("click", (event) => {
+    if (!editingCartouche && (!cartoucheStyleEl || cartoucheStyleEl.hidden)) return;
+    if (cartoucheStyleEl?.contains(event.target) || cartoucheOpenEl?.contains(event.target) || cartoucheEl?.contains(event.target)) return;
+    if (event.target?.closest?.("[data-cartouche]")) return;
+    closeCartoucheEdit();
   });
   document.addEventListener("click", (event) => {
     if (voiceMixEl.hidden) return;
@@ -53580,6 +53739,7 @@ ${xml}
     remember();
   });
   fillLyricStyle();
+  fillCartoucheStyle();
   lyricFamilyEl.addEventListener("change", () => {
     if (!score || !allows("paroles")) return;
     ensureLyricStyle().font = lyricFamilyEl.value;
@@ -53604,6 +53764,63 @@ ${xml}
     remember();
     draw();
     paintLyricStyle();
+  });
+  cartoucheFamilyEl?.addEventListener("change", () => {
+    if (!score || !allows("paroles")) return;
+    styleCartouche(score, { font: cartoucheFamilyEl.value });
+    remember();
+    draw();
+    paintCartoucheStyle();
+  });
+  cartoucheSizeEl?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    styleCartouche(score, { size: Number(cartoucheSizeEl.value) });
+    remember();
+    draw();
+    paintCartoucheStyle();
+  });
+  cartoucheStyleEl?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
+    if (!button || !score || !allows("paroles")) return;
+    const look = cartoucheOf(score);
+    if (button.dataset.cartoucheStyle) styleCartouche(score, { [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+    if (button.dataset.cartoucheAlign) styleCartouche(score, { align: button.dataset.cartoucheAlign });
+    if ("cartoucheColor" in button.dataset) styleCartouche(score, { color: button.dataset.cartoucheColor });
+    if ("cartoucheBackground" in button.dataset) styleCartouche(score, { background: button.dataset.cartoucheBackground });
+    if ("cartoucheBorder" in button.dataset) styleCartouche(score, { border: button.dataset.cartoucheBorder });
+    remember();
+    draw();
+    paintCartoucheStyle();
+  });
+  for (const [el, key] of [
+    [cartoucheColorPickEl, "color"],
+    [cartoucheBackgroundPickEl, "background"],
+    [cartoucheBorderPickEl, "border"]
+  ]) {
+    el?.addEventListener("input", () => {
+      if (!score || !allows("paroles")) return;
+      styleCartouche(score, { [key]: el.value });
+      remember();
+      draw();
+      paintCartoucheStyle();
+    });
+  }
+  cartoucheEl?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    const start = cartoucheEl.selectionStart;
+    const end = cartoucheEl.selectionEnd;
+    writeCartouche(score, cartoucheEl.value);
+    remember();
+    draw();
+    paintCartoucheStyle();
+    cartoucheEl.focus();
+    cartoucheEl.setSelectionRange(start, end);
+  });
+  cartoucheEl?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCartoucheEdit();
+    }
   });
   metronomeEl.addEventListener("click", () => {
     score.metronome = !score.metronome;
@@ -53747,8 +53964,12 @@ ${xml}
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
+    if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
     if (!voiceMixEl.hidden) placeVoiceMix();
   });
+  window.addEventListener("scroll", () => {
+    if (editingCartouche) placeCartoucheEditor();
+  }, true);
   startAccess().then((session) => {
     if (session) boot();
   });
@@ -53963,6 +54184,9 @@ ${xml}
     tuplet = null;
     writingId = null;
     placingWriting = false;
+    editingCartouche = false;
+    if (cartoucheEl) cartoucheEl.hidden = true;
+    closeCartoucheStyle();
     chordMode = false;
     pinnedStatus = "";
     draw();
@@ -54017,6 +54241,8 @@ ${xml}
     if (!writing) writingId = null;
     writingEl.hidden = !writing;
     if (writing) setControl(writingEl, writing.text);
+    if (cartoucheEl && !editingCartouche) cartoucheEl.hidden = true;
+    if (cartoucheEl && editingCartouche) setControl(cartoucheEl, cartoucheOf(score).text);
     paintLyricLines();
     setControl(chordEl, place?.event.chord || "");
   }
@@ -54038,7 +54264,8 @@ ${xml}
         width: scoreEl.clientWidth,
         passage: measureSpan(),
         pitchFocus: pitchFocus(),
-        writingId
+        writingId,
+        cartoucheEdit: editingCartouche
       });
     } catch (error) {
       scoreEl.replaceChildren();
@@ -54054,6 +54281,7 @@ ${xml}
       const spec = NEUMES.find((item) => item.id === neumeDraft?.id);
       statusEl.textContent = hearing ? "\u25CF" : neumeDraft?.pitches.length ? `${spec?.title || "Neume"} ${neumeDraft.pitches.length}/${neumeDraft.need}` : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
     }
+    if (editingCartouche) placeCartoucheEditor();
     const caret = scoreEl.querySelector("[data-caret]");
     if (!caret) return;
     const box = caret.getBoundingClientRect();
@@ -54871,6 +55099,11 @@ ${xml}
       else closeLyricStyle();
       return;
     }
+    if (cmd === "cartouche") {
+      if (!allows("paroles")) return;
+      openCartouche();
+      return;
+    }
     if (cmd === "harmonize") return runHarmony("harmonize");
     if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "add-instruments") return addInstrumentChoice();
@@ -55016,10 +55249,16 @@ ${xml}
     const x = point.x;
     const y = point.y;
     const writingNode = event.target?.closest?.("[data-writing-id]");
+    const cartoucheNode = event.target?.closest?.("[data-cartouche]");
     if (placingWriting && allows("paroles")) {
       placeWriting(x, y);
       return;
     }
+    if (cartoucheNode && allows("paroles")) {
+      openCartouche();
+      return;
+    }
+    if (editingCartouche) closeCartoucheEdit();
     if (writingNode && allows("paroles")) {
       writingId = writingNode.getAttribute("data-writing-id");
       selectedId = null;
@@ -55067,6 +55306,11 @@ ${xml}
         event.preventDefault();
         return;
       }
+    }
+    if (event.key === "Escape" && editingCartouche) {
+      event.preventDefault();
+      closeCartoucheEdit();
+      return;
     }
     if (event.target.matches("input, select, textarea")) return;
     if (event.key === "Escape" && placingWriting) {
@@ -55492,6 +55736,140 @@ ${xml}
     lyricEl.style.fontWeight = look.bold ? "700" : "400";
     lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
     lyricEl.style.color = look.color;
+  }
+  function fillCartoucheStyle() {
+    if (!cartoucheFamilyEl) return;
+    cartoucheFamilyEl.replaceChildren();
+    for (const font of LYRIC_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      option.style.fontFamily = font.family;
+      cartoucheFamilyEl.append(option);
+    }
+    const swatch = (parent, items, key) => {
+      if (!parent) return;
+      parent.replaceChildren();
+      for (const item of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset[key] = item.id;
+        button.title = item.label;
+        button.setAttribute("aria-label", item.label);
+        button.style.background = item.id;
+        parent.append(button);
+      }
+    };
+    swatch(document.querySelector("#cartouche-color"), LYRIC_COLORS, "cartoucheColor");
+    swatch(document.querySelector("#cartouche-background"), CARTOUCHE_BACKGROUNDS, "cartoucheBackground");
+    swatch(document.querySelector("#cartouche-border"), [...LYRIC_COLORS, { id: "#fffaf2", label: "Papier" }], "cartoucheBorder");
+  }
+  function openCartouche() {
+    if (!score || !allows("paroles")) return;
+    editingCartouche = true;
+    writingId = null;
+    placingWriting = false;
+    closeLyricStyle();
+    draw();
+    cartoucheEl.hidden = false;
+    placeCartoucheEditor();
+    openCartoucheStyle();
+    cartoucheEl.focus();
+    const oval = scoreEl.querySelector("[data-cartouche]");
+    oval?.scrollIntoView({ block: "center", inline: "nearest" });
+    placeCartoucheEditor();
+    statusEl.textContent = "\xC9crivez le texte du cartouche, puis r\xE9glez police, taille, couleurs et fond.";
+  }
+  function openCartoucheStyle() {
+    if (!cartoucheStyleEl) return;
+    cartoucheStyleEl.hidden = false;
+    cartoucheOpenEl?.setAttribute("aria-expanded", "true");
+    paintCartoucheStyle();
+    placeCartoucheStyle();
+  }
+  function closeCartoucheStyle() {
+    if (!cartoucheStyleEl) return;
+    cartoucheStyleEl.hidden = true;
+    cartoucheOpenEl?.setAttribute("aria-expanded", "false");
+  }
+  function closeCartoucheEdit() {
+    const wasEditing = editingCartouche;
+    editingCartouche = false;
+    if (cartoucheEl) cartoucheEl.hidden = true;
+    closeCartoucheStyle();
+    if (wasEditing && score) draw();
+  }
+  function placeCartoucheStyle() {
+    if (!cartoucheStyleEl || !cartoucheOpenEl) return;
+    const rect = cartoucheOpenEl.getBoundingClientRect();
+    const width = cartoucheStyleEl.offsetWidth || 300;
+    const height = cartoucheStyleEl.offsetHeight || 360;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    cartoucheStyleEl.style.left = `${left}px`;
+    cartoucheStyleEl.style.top = `${top}px`;
+  }
+  function placeCartoucheEditor() {
+    if (!cartoucheEl || cartoucheEl.hidden) return;
+    const hit = hits.find((item) => item.kind === "cartouche");
+    const svg = scoreEl.querySelector("svg");
+    if (!hit || !svg) return;
+    const rect = svg.getBoundingClientRect();
+    const box = svg.viewBox?.baseVal;
+    const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+    const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+    const sx = rect.width / width;
+    const sy = rect.height / height;
+    const look = cartoucheLook(score);
+    cartoucheEl.style.left = `${rect.left + (hit.x + hit.w * 0.14) * sx}px`;
+    cartoucheEl.style.top = `${rect.top + (hit.y + hit.h * 0.18) * sy}px`;
+    cartoucheEl.style.width = `${Math.max(80, hit.w * 0.72 * sx)}px`;
+    cartoucheEl.style.height = `${Math.max(36, hit.h * 0.64 * sy)}px`;
+    cartoucheEl.style.fontFamily = look.family;
+    cartoucheEl.style.fontSize = `${Math.max(12, look.size * sy)}px`;
+    cartoucheEl.style.fontWeight = look.bold ? "700" : "400";
+    cartoucheEl.style.fontStyle = look.italic ? "italic" : "normal";
+    cartoucheEl.style.textDecoration = look.underline ? "underline" : "none";
+    cartoucheEl.style.color = look.color;
+    cartoucheEl.style.textAlign = look.align;
+  }
+  function paintCartoucheStyle() {
+    if (!score || !cartoucheStyleEl) return;
+    const look = cartoucheLook(score);
+    cartoucheFamilyEl.value = look.font;
+    cartoucheSizeEl.value = String(look.size);
+    cartoucheSizeValueEl.textContent = String(look.size);
+    cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === look.color));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === look.background));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
+    });
+    if (cartoucheColorPickEl) cartoucheColorPickEl.value = look.color;
+    if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = look.background;
+    if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
+    cartouchePreviewEl.textContent = look.text.trim() || "\xC9crire ici";
+    cartouchePreviewEl.style.fontFamily = look.family;
+    cartouchePreviewEl.style.fontSize = `${Math.min(look.size, 28)}px`;
+    cartouchePreviewEl.style.fontWeight = look.bold ? "700" : "400";
+    cartouchePreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+    cartouchePreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+    cartouchePreviewEl.style.color = look.color;
+    cartouchePreviewEl.style.background = look.background;
+    cartouchePreviewEl.style.borderColor = look.border;
+    cartouchePreviewEl.style.textAlign = look.align;
+    if (editingCartouche) placeCartoucheEditor();
+    if (!cartoucheStyleEl.hidden) placeCartoucheStyle();
   }
   function fillLanguages() {
     languageEl.replaceChildren();
@@ -56847,6 +57225,7 @@ ${xml}
     document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
     document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
     document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
+    document.querySelector("[data-cmd='cartouche']")?.setAttribute("aria-pressed", String(editingCartouche));
     document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
     const harmonyButton = document.querySelector("[data-cmd='harmonize']");
     if (harmonyButton) {

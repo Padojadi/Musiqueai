@@ -14,6 +14,9 @@ import {
   staveOnMeasure,
   systemIndex,
   addWriting,
+  cartoucheOf,
+  styleCartouche,
+  writeCartouche,
   isInstrumentStave,
   removeInstrumentStaves,
   removeSystems,
@@ -845,4 +848,38 @@ test("un texte libre se pose, se déplace et reste distinct des paroles", () => 
   assert.equal(deleteWriting(score, kept.id), true);
   assert.deepEqual(score.writings, []);
   assert.ok(!JSON.parse(exportJson(score)).measures[0].events[score.staves[0].id].some((event) => event.lyric === "Solo"));
+});
+
+test("le cartouche du bas garde son texte et son style", () => {
+  const score = createScore();
+  const empty = cartoucheOf(score);
+  assert.equal(empty.text, "");
+  assert.equal(empty.align, "center");
+  assert.equal(empty.italic, true);
+  writeCartouche(score, "Pour la chorale\nde la paroisse");
+  styleCartouche(score, {
+    font: "Caveat",
+    size: 48,
+    bold: true,
+    italic: false,
+    underline: true,
+    align: "left",
+    color: "#8C2F2A",
+    background: "#fff4d6",
+    border: "rouge",
+  });
+  const look = cartoucheOf(score);
+  assert.equal(look.text, "Pour la chorale\nde la paroisse");
+  assert.equal(look.font, "Caveat");
+  assert.equal(look.size, 36);
+  assert.equal(look.bold, true);
+  assert.equal(look.italic, false);
+  assert.equal(look.underline, true);
+  assert.equal(look.align, "left");
+  assert.equal(look.color, "#8c2f2a");
+  assert.equal(look.background, "#fff4d6");
+  assert.equal(look.border, "#8c2f2a");
+  const saved = JSON.parse(exportJson(score));
+  assert.equal(saved.cartouche.text, look.text);
+  assert.equal(saved.cartouche.font, "Caveat");
 });

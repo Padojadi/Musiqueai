@@ -1455,6 +1455,63 @@ export function deleteWriting(score, id) {
   return score.writings.length !== before;
 }
 
+const CARTOUCHE_FONTS = ["Literata", "Georgia", "Garamond", "Palatino", "Outfit", "Caveat", "Courier"];
+const CARTOUCHE_ALIGNS = ["left", "center", "right"];
+
+function hexColor(value, fallback) {
+  const text = String(value || "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(text) ? text.toLowerCase() : fallback;
+}
+
+/** Cartouche ovale du bas de partition, avec son texte et son style. */
+export function defaultCartouche() {
+  return {
+    text: "",
+    font: "Literata",
+    size: 18,
+    bold: false,
+    italic: true,
+    underline: false,
+    align: "center",
+    color: "#221c16",
+    background: "#fffaf2",
+    border: "#8c2f2a",
+  };
+}
+
+export function cartoucheOf(score) {
+  const base = defaultCartouche();
+  const raw = score?.cartouche && typeof score.cartouche === "object" ? score.cartouche : {};
+  return {
+    text: String(raw.text ?? "").slice(0, 1200),
+    font: CARTOUCHE_FONTS.includes(raw.font) ? raw.font : base.font,
+    size: Math.max(12, Math.min(36, Math.round(Number(raw.size) || base.size))),
+    bold: Boolean(raw.bold),
+    italic: raw.italic == null ? base.italic : Boolean(raw.italic),
+    underline: Boolean(raw.underline),
+    align: CARTOUCHE_ALIGNS.includes(raw.align) ? raw.align : base.align,
+    color: hexColor(raw.color, base.color),
+    background: hexColor(raw.background, base.background),
+    border: hexColor(raw.border, base.border),
+  };
+}
+
+export function ensureCartouche(score) {
+  score.cartouche = cartoucheOf(score);
+  return score.cartouche;
+}
+
+export function writeCartouche(score, text) {
+  const item = ensureCartouche(score);
+  item.text = String(text ?? "").slice(0, 1200);
+  return item;
+}
+
+export function styleCartouche(score, patch = {}) {
+  score.cartouche = cartoucheOf({ cartouche: { ...cartoucheOf(score), ...patch } });
+  return score.cartouche;
+}
+
 function shiftWritings(score, at, count) {
   for (const writing of score.writings || []) {
     if (writing.measure >= at) writing.measure += count;
