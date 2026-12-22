@@ -15,7 +15,7 @@ import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { loadNeuralVoices } from "./neural.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, cartoucheLook, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, cartoucheLook, creditLook, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -34,7 +34,9 @@ import {
   addStave,
   addWriting,
   cartoucheOf,
+  creditStyleOf,
   styleCartouche,
+  styleCredit,
   writeCartouche,
   capturePassage,
   combineVoices,
@@ -173,6 +175,13 @@ const cartouchePreviewEl = document.querySelector("#cartouche-preview");
 const cartoucheColorPickEl = document.querySelector("#cartouche-color-pick");
 const cartoucheBackgroundPickEl = document.querySelector("#cartouche-background-pick");
 const cartoucheBorderPickEl = document.querySelector("#cartouche-border-pick");
+const creditFontEl = document.querySelector("#credit-font");
+const creditStyleEl = document.querySelector("#credit-style");
+const creditFamilyEl = document.querySelector("#credit-family");
+const creditSizeEl = document.querySelector("#credit-size");
+const creditSizeValueEl = document.querySelector("#credit-size-value");
+const creditPreviewEl = document.querySelector("#credit-preview");
+const creditColorPickEl = document.querySelector("#credit-color-pick");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const pdfFileEl = document.querySelector("#pdf-file");
@@ -193,6 +202,7 @@ let selectedId = null;
 let writingId = null;
 let placingWriting = false;
 let editingCartouche = false;
+let creditKind = "composer";
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
@@ -269,6 +279,12 @@ document.addEventListener("click", (event) => {
   if (cartoucheStyleEl?.contains(event.target) || cartoucheOpenEl?.contains(event.target) || cartoucheEl?.contains(event.target)) return;
   if (event.target?.closest?.("[data-cartouche]")) return;
   closeCartoucheEdit();
+});
+document.addEventListener("click", (event) => {
+  if (!creditStyleEl || creditStyleEl.hidden) return;
+  if (creditStyleEl.contains(event.target) || creditFontEl?.contains(event.target)) return;
+  if (event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']")) return;
+  closeCreditStyle();
 });
 document.addEventListener("click", (event) => {
   if (voiceMixEl.hidden) return;
@@ -406,6 +422,7 @@ soloGenderEl.addEventListener("change", () => {
 });
 fillLyricStyle();
 fillCartoucheStyle();
+fillCreditStyle();
 lyricFamilyEl.addEventListener("change", () => {
   if (!score || !allows("paroles")) return;
   ensureLyricStyle().font = lyricFamilyEl.value;
@@ -487,6 +504,43 @@ cartoucheEl?.addEventListener("keydown", (event) => {
     event.preventDefault();
     closeCartoucheEdit();
   }
+});
+creditFamilyEl?.addEventListener("change", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { font: creditFamilyEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditSizeEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { size: Number(creditSizeEl.value) });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditStyleEl?.addEventListener("click", (event) => {
+  const kindButton = event.target.closest("[data-credit-kind]");
+  if (kindButton) {
+    creditKind = kindButton.dataset.creditKind === "arranger" ? "arranger" : "composer";
+    paintCreditStyle();
+    return;
+  }
+  const button = event.target.closest("[data-credit-style], [data-credit-color]");
+  if (!button || !score || !allows("ecrire")) return;
+  const look = creditStyleOf(score, creditKind);
+  if (button.dataset.creditStyle) styleCredit(score, creditKind, { [button.dataset.creditStyle]: !look[button.dataset.creditStyle] });
+  if ("creditColor" in button.dataset) styleCredit(score, creditKind, { color: button.dataset.creditColor });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditColorPickEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { color: creditColorPickEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
 loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
@@ -613,6 +667,7 @@ window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
   if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
+  if (creditStyleEl && !creditStyleEl.hidden) placeCreditStyle();
   if (!voiceMixEl.hidden) placeVoiceMix();
 });
 window.addEventListener("scroll", () => {
@@ -859,6 +914,7 @@ function syncForm() {
   setControl(titleEl, score.title || "");
   setControl(composerEl, score.composer || "");
   setControl(arrangerEl, score.arranger || "");
+  paintCreditFields();
   setControl(tempoEl, String(score.tempo));
   if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
     score.singers = [score.playbackInstrument];
@@ -914,6 +970,12 @@ function setControl(element, value) {
   if (element.value !== value) element.value = value;
 }
 
+function scoreWidth() {
+  const style = getComputedStyle(scoreEl);
+  const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return Math.max(320, Math.floor(scoreEl.clientWidth - pad));
+}
+
 function draw() {
   nameVoices(score);
   clampCursor();
@@ -925,7 +987,7 @@ function draw() {
       selectedId,
       selectedIds,
       cursor: { ...cursor, staveId },
-      width: scoreEl.clientWidth,
+      width: scoreWidth(),
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
       writingId,
@@ -1783,6 +1845,11 @@ function onClick(event) {
     openCartouche();
     return;
   }
+  if (cmd === "credit-style") {
+    if (creditStyleEl?.hidden) openCreditStyle(creditKind);
+    else closeCreditStyle();
+    return;
+  }
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "add-instruments") return addInstrumentChoice();
@@ -1935,12 +2002,17 @@ function onScore(event) {
   const y = point.y;
   const writingNode = event.target?.closest?.("[data-writing-id]");
   const cartoucheNode = event.target?.closest?.("[data-cartouche]");
+  const creditNode = event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']");
   if (placingWriting && allows("paroles")) {
     placeWriting(x, y);
     return;
   }
   if (cartoucheNode && allows("paroles")) {
     openCartouche();
+    return;
+  }
+  if (creditNode && allows("ecrire")) {
+    openCreditStyle(creditNode.getAttribute("data-heading"));
     return;
   }
   if (editingCartouche) closeCartoucheEdit();
@@ -1998,6 +2070,11 @@ function onKey(event) {
   if (event.key === "Escape" && editingCartouche) {
     event.preventDefault();
     closeCartoucheEdit();
+    return;
+  }
+  if (event.key === "Escape" && creditStyleEl && !creditStyleEl.hidden) {
+    event.preventDefault();
+    closeCreditStyle();
     return;
   }
   if (event.target.matches("input, select, textarea")) return;
@@ -2529,6 +2606,96 @@ function paintCartoucheStyle() {
   cartouchePreviewEl.style.textAlign = look.align;
   if (editingCartouche) placeCartoucheEditor();
   if (!cartoucheStyleEl.hidden) placeCartoucheStyle();
+}
+
+function fillCreditStyle() {
+  if (!creditFamilyEl) return;
+  creditFamilyEl.replaceChildren();
+  for (const font of LYRIC_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    option.style.fontFamily = font.family;
+    creditFamilyEl.append(option);
+  }
+  const parent = document.querySelector("#credit-color");
+  if (!parent) return;
+  parent.replaceChildren();
+  for (const item of LYRIC_COLORS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.creditColor = item.id;
+    button.title = item.label;
+    button.setAttribute("aria-label", item.label);
+    button.style.background = item.id;
+    parent.append(button);
+  }
+}
+
+function openCreditStyle(kind) {
+  if (!score || !allows("ecrire") || !creditStyleEl) return;
+  creditKind = kind === "arranger" ? "arranger" : "composer";
+  closeLyricStyle();
+  closeCartoucheStyle();
+  creditStyleEl.hidden = false;
+  creditFontEl?.setAttribute("aria-expanded", "true");
+  paintCreditStyle();
+  placeCreditStyle();
+}
+
+function closeCreditStyle() {
+  if (!creditStyleEl) return;
+  creditStyleEl.hidden = true;
+  creditFontEl?.setAttribute("aria-expanded", "false");
+}
+
+function placeCreditStyle() {
+  if (!creditStyleEl || !creditFontEl) return;
+  const rect = creditFontEl.getBoundingClientRect();
+  const width = creditStyleEl.offsetWidth || 300;
+  const height = creditStyleEl.offsetHeight || 320;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  creditStyleEl.style.left = `${left}px`;
+  creditStyleEl.style.top = `${top}px`;
+}
+
+function paintCreditFields() {
+  if (!score) return;
+  for (const [el, kind] of [[composerEl, "composer"], [arrangerEl, "arranger"]]) {
+    const look = creditLook(score, kind);
+    el.style.fontFamily = look.family;
+    el.style.fontWeight = look.bold ? "700" : "400";
+    el.style.fontStyle = look.italic ? "italic" : "normal";
+    el.style.color = look.color;
+  }
+}
+
+function paintCreditStyle() {
+  if (!score || !creditStyleEl) return;
+  const look = creditLook(score, creditKind);
+  creditStyleEl.querySelectorAll("[data-credit-kind]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditKind === creditKind));
+  });
+  creditFamilyEl.value = look.font;
+  creditSizeEl.value = String(look.size);
+  creditSizeValueEl.textContent = String(look.size);
+  creditStyleEl.querySelector("[data-credit-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
+  creditStyleEl.querySelector("[data-credit-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+  creditStyleEl.querySelectorAll("[data-credit-color]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditColor === look.color));
+  });
+  if (creditColorPickEl) creditColorPickEl.value = look.color;
+  const sample = creditKind === "arranger" ? (score.arranger || "Arrangement") : (score.composer || "Compositeur");
+  creditPreviewEl.textContent = sample;
+  creditPreviewEl.style.fontFamily = look.family;
+  creditPreviewEl.style.fontSize = `${look.size}px`;
+  creditPreviewEl.style.fontWeight = look.bold ? "700" : "400";
+  creditPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  creditPreviewEl.style.color = look.color;
+  paintCreditFields();
+  if (!creditStyleEl.hidden) placeCreditStyle();
 }
 
 function fillLanguages() {

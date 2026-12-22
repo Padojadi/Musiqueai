@@ -21,7 +21,7 @@ import {
   Volta,
   Flow,
 } from "vexflow";
-import { cartoucheOf, completeTupletGroups, scoreLines, staveOnMeasure } from "./score.js";
+import { cartoucheOf, completeTupletGroups, creditStyleOf, scoreLines, staveOnMeasure } from "./score.js";
 import { eventUnits, vexKey } from "./theory.js";
 import { voiceCarrier } from "./voice.js";
 
@@ -54,6 +54,12 @@ export const LYRIC_COLORS = [
 export function cartoucheLook(score) {
   const item = cartoucheOf(score);
   const font = LYRIC_FONTS.find((entry) => entry.id === item.font) || LYRIC_FONTS[0];
+  return { ...item, family: font.family };
+}
+
+export function creditLook(score, kind) {
+  const item = creditStyleOf(score, kind);
+  const font = LYRIC_FONTS.find((entry) => entry.id === item.font) || LYRIC_FONTS[1];
   return { ...item, family: font.family };
 }
 
@@ -336,7 +342,9 @@ function paintScore(container, score, options = {}) {
   const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-  const heading = 72;
+  const composerLook = creditLook(score, "composer");
+  const arrangerLook = creditLook(score, "arranger");
+  const heading = Math.max(72, 28 + composerLook.size + arrangerLook.size + 16);
   const layouts = [];
   let lineTop = heading;
   for (let line = 0; line < lines; line += 1) {
@@ -970,13 +978,21 @@ function drawHeading(context, score, width, compact = false) {
   const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "25" : "22");
   title.setAttribute("data-heading", "title");
   svg.appendChild(title);
+  const composer = creditLook(score, "composer");
+  const arranger = creditLook(score, "arranger");
+  const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
+  const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
   const credits = [
-    ["composer", score.composer, 20],
-    ["arranger", score.arranger, 40],
+    ["composer", score.composer, 8 + composerSize, composer, composerSize],
+    ["arranger", score.arranger, 14 + composerSize + arrangerSize, arranger, arrangerSize],
   ];
-  for (const [kind, value, y] of credits) {
-    const text = svgText(value || "", width - 16, y, "end", compact ? "18" : "13");
+  for (const [kind, value, y, look, size] of credits) {
+    const text = svgText(value || "", width - 16, y, "end", String(size));
     text.setAttribute("data-heading", kind);
+    text.setAttribute("font-family", look.family);
+    text.setAttribute("font-weight", look.bold ? "700" : "400");
+    text.setAttribute("font-style", look.italic ? "italic" : "normal");
+    text.setAttribute("fill", look.color);
     svg.appendChild(text);
   }
 }
