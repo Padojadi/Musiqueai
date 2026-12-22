@@ -15,7 +15,7 @@ import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { loadNeuralVoices } from "./neural.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, cartoucheLook, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -33,6 +33,9 @@ import {
   insertMeasures,
   addStave,
   addWriting,
+  cartoucheOf,
+  styleCartouche,
+  writeCartouche,
   capturePassage,
   combineVoices,
   separateVoices,
@@ -160,17 +163,36 @@ const lyricFamilyEl = document.querySelector("#lyric-family");
 const lyricSizeEl = document.querySelector("#lyric-size");
 const lyricSizeValueEl = document.querySelector("#lyric-size-value");
 const lyricPreviewEl = document.querySelector("#lyric-preview");
+const cartoucheEl = document.querySelector("#cartouche");
+const cartoucheOpenEl = document.querySelector("#cartouche-open");
+const cartoucheStyleEl = document.querySelector("#cartouche-style");
+const cartoucheFamilyEl = document.querySelector("#cartouche-family");
+const cartoucheSizeEl = document.querySelector("#cartouche-size");
+const cartoucheSizeValueEl = document.querySelector("#cartouche-size-value");
+const cartouchePreviewEl = document.querySelector("#cartouche-preview");
+const cartoucheColorPickEl = document.querySelector("#cartouche-color-pick");
+const cartoucheBackgroundPickEl = document.querySelector("#cartouche-background-pick");
+const cartoucheBorderPickEl = document.querySelector("#cartouche-border-pick");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const pdfFileEl = document.querySelector("#pdf-file");
 const mediaFileEl = document.querySelector("#media-file");
 const menuEl = document.querySelector("#menu");
+const CARTOUCHE_BACKGROUNDS = [
+  { id: "#fffaf2", label: "Papier" },
+  { id: "#fff4d6", label: "Crème" },
+  { id: "#f6c1cf", label: "Rose" },
+  { id: "#c9ddff", label: "Bleu" },
+  { id: "#b6e3c2", label: "Vert" },
+  { id: "#221c16", label: "Encre" },
+];
 
 let score = null;
 let staveId = null;
 let selectedId = null;
 let writingId = null;
 let placingWriting = false;
+let editingCartouche = false;
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
@@ -241,6 +263,12 @@ document.addEventListener("click", (event) => {
   if (lyricStyleEl.hidden) return;
   if (lyricStyleEl.contains(event.target) || lyricFontEl.contains(event.target)) return;
   closeLyricStyle();
+});
+document.addEventListener("click", (event) => {
+  if (!editingCartouche && (!cartoucheStyleEl || cartoucheStyleEl.hidden)) return;
+  if (cartoucheStyleEl?.contains(event.target) || cartoucheOpenEl?.contains(event.target) || cartoucheEl?.contains(event.target)) return;
+  if (event.target?.closest?.("[data-cartouche]")) return;
+  closeCartoucheEdit();
 });
 document.addEventListener("click", (event) => {
   if (voiceMixEl.hidden) return;
@@ -377,6 +405,7 @@ soloGenderEl.addEventListener("change", () => {
   remember();
 });
 fillLyricStyle();
+fillCartoucheStyle();
 lyricFamilyEl.addEventListener("change", () => {
   if (!score || !allows("paroles")) return;
   ensureLyricStyle().font = lyricFamilyEl.value;
@@ -401,6 +430,63 @@ lyricStyleEl.addEventListener("click", (event) => {
   remember();
   draw();
   paintLyricStyle();
+});
+cartoucheFamilyEl?.addEventListener("change", () => {
+  if (!score || !allows("paroles")) return;
+  styleCartouche(score, { font: cartoucheFamilyEl.value });
+  remember();
+  draw();
+  paintCartoucheStyle();
+});
+cartoucheSizeEl?.addEventListener("input", () => {
+  if (!score || !allows("paroles")) return;
+  styleCartouche(score, { size: Number(cartoucheSizeEl.value) });
+  remember();
+  draw();
+  paintCartoucheStyle();
+});
+cartoucheStyleEl?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
+  if (!button || !score || !allows("paroles")) return;
+  const look = cartoucheOf(score);
+  if (button.dataset.cartoucheStyle) styleCartouche(score, { [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+  if (button.dataset.cartoucheAlign) styleCartouche(score, { align: button.dataset.cartoucheAlign });
+  if ("cartoucheColor" in button.dataset) styleCartouche(score, { color: button.dataset.cartoucheColor });
+  if ("cartoucheBackground" in button.dataset) styleCartouche(score, { background: button.dataset.cartoucheBackground });
+  if ("cartoucheBorder" in button.dataset) styleCartouche(score, { border: button.dataset.cartoucheBorder });
+  remember();
+  draw();
+  paintCartoucheStyle();
+});
+for (const [el, key] of [
+  [cartoucheColorPickEl, "color"],
+  [cartoucheBackgroundPickEl, "background"],
+  [cartoucheBorderPickEl, "border"],
+]) {
+  el?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    styleCartouche(score, { [key]: el.value });
+    remember();
+    draw();
+    paintCartoucheStyle();
+  });
+}
+cartoucheEl?.addEventListener("input", () => {
+  if (!score || !allows("paroles")) return;
+  const start = cartoucheEl.selectionStart;
+  const end = cartoucheEl.selectionEnd;
+  writeCartouche(score, cartoucheEl.value);
+  remember();
+  draw();
+  paintCartoucheStyle();
+  cartoucheEl.focus();
+  cartoucheEl.setSelectionRange(start, end);
+});
+cartoucheEl?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeCartoucheEdit();
+  }
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
 loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
@@ -526,8 +612,12 @@ songsEl.addEventListener("click", (event) => {
 window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
+  if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
   if (!voiceMixEl.hidden) placeVoiceMix();
 });
+window.addEventListener("scroll", () => {
+  if (editingCartouche) placeCartoucheEditor();
+}, true);
 
 startAccess().then((session) => { if (session) boot(); });
 
@@ -755,6 +845,9 @@ function openScore(next) {
   tuplet = null;
   writingId = null;
   placingWriting = false;
+  editingCartouche = false;
+  if (cartoucheEl) cartoucheEl.hidden = true;
+  closeCartoucheStyle();
   chordMode = false;
   pinnedStatus = "";
   draw();
@@ -810,6 +903,8 @@ function syncForm() {
   if (!writing) writingId = null;
   writingEl.hidden = !writing;
   if (writing) setControl(writingEl, writing.text);
+  if (cartoucheEl && !editingCartouche) cartoucheEl.hidden = true;
+  if (cartoucheEl && editingCartouche) setControl(cartoucheEl, cartoucheOf(score).text);
   paintLyricLines();
   setControl(chordEl, place?.event.chord || "");
 }
@@ -834,6 +929,7 @@ function draw() {
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
       writingId,
+      cartoucheEdit: editingCartouche,
     });
   } catch (error) {
     scoreEl.replaceChildren();
@@ -855,6 +951,7 @@ function draw() {
           ? `${tuplet.notes.length}/3`
           : passageLabel();
   }
+  if (editingCartouche) placeCartoucheEditor();
   const caret = scoreEl.querySelector("[data-caret]");
   if (!caret) return;
   const box = caret.getBoundingClientRect();
@@ -1681,6 +1778,11 @@ function onClick(event) {
     else closeLyricStyle();
     return;
   }
+  if (cmd === "cartouche") {
+    if (!allows("paroles")) return;
+    openCartouche();
+    return;
+  }
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "add-instruments") return addInstrumentChoice();
@@ -1832,10 +1934,16 @@ function onScore(event) {
   const x = point.x;
   const y = point.y;
   const writingNode = event.target?.closest?.("[data-writing-id]");
+  const cartoucheNode = event.target?.closest?.("[data-cartouche]");
   if (placingWriting && allows("paroles")) {
     placeWriting(x, y);
     return;
   }
+  if (cartoucheNode && allows("paroles")) {
+    openCartouche();
+    return;
+  }
+  if (editingCartouche) closeCartoucheEdit();
   if (writingNode && allows("paroles")) {
     writingId = writingNode.getAttribute("data-writing-id");
     selectedId = null;
@@ -1886,6 +1994,11 @@ function onKey(event) {
       event.preventDefault();
       return;
     }
+  }
+  if (event.key === "Escape" && editingCartouche) {
+    event.preventDefault();
+    closeCartoucheEdit();
+    return;
   }
   if (event.target.matches("input, select, textarea")) return;
   if (event.key === "Escape" && placingWriting) {
@@ -2274,6 +2387,148 @@ function paintLyricStyle() {
   lyricEl.style.fontWeight = look.bold ? "700" : "400";
   lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
   lyricEl.style.color = look.color;
+}
+
+function fillCartoucheStyle() {
+  if (!cartoucheFamilyEl) return;
+  cartoucheFamilyEl.replaceChildren();
+  for (const font of LYRIC_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    option.style.fontFamily = font.family;
+    cartoucheFamilyEl.append(option);
+  }
+  const swatch = (parent, items, key) => {
+    if (!parent) return;
+    parent.replaceChildren();
+    for (const item of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset[key] = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id;
+      parent.append(button);
+    }
+  };
+  swatch(document.querySelector("#cartouche-color"), LYRIC_COLORS, "cartoucheColor");
+  swatch(document.querySelector("#cartouche-background"), CARTOUCHE_BACKGROUNDS, "cartoucheBackground");
+  swatch(document.querySelector("#cartouche-border"), [...LYRIC_COLORS, { id: "#fffaf2", label: "Papier" }], "cartoucheBorder");
+}
+
+function openCartouche() {
+  if (!score || !allows("paroles")) return;
+  editingCartouche = true;
+  writingId = null;
+  placingWriting = false;
+  closeLyricStyle();
+  draw();
+  cartoucheEl.hidden = false;
+  placeCartoucheEditor();
+  openCartoucheStyle();
+  cartoucheEl.focus();
+  const oval = scoreEl.querySelector("[data-cartouche]");
+  oval?.scrollIntoView({ block: "center", inline: "nearest" });
+  placeCartoucheEditor();
+  statusEl.textContent = "Écrivez le texte du cartouche, puis réglez police, taille, couleurs et fond.";
+}
+
+function openCartoucheStyle() {
+  if (!cartoucheStyleEl) return;
+  cartoucheStyleEl.hidden = false;
+  cartoucheOpenEl?.setAttribute("aria-expanded", "true");
+  paintCartoucheStyle();
+  placeCartoucheStyle();
+}
+
+function closeCartoucheStyle() {
+  if (!cartoucheStyleEl) return;
+  cartoucheStyleEl.hidden = true;
+  cartoucheOpenEl?.setAttribute("aria-expanded", "false");
+}
+
+function closeCartoucheEdit() {
+  const wasEditing = editingCartouche;
+  editingCartouche = false;
+  if (cartoucheEl) cartoucheEl.hidden = true;
+  closeCartoucheStyle();
+  if (wasEditing && score) draw();
+}
+
+function placeCartoucheStyle() {
+  if (!cartoucheStyleEl || !cartoucheOpenEl) return;
+  const rect = cartoucheOpenEl.getBoundingClientRect();
+  const width = cartoucheStyleEl.offsetWidth || 300;
+  const height = cartoucheStyleEl.offsetHeight || 360;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  cartoucheStyleEl.style.left = `${left}px`;
+  cartoucheStyleEl.style.top = `${top}px`;
+}
+
+function placeCartoucheEditor() {
+  if (!cartoucheEl || cartoucheEl.hidden) return;
+  const hit = hits.find((item) => item.kind === "cartouche");
+  const svg = scoreEl.querySelector("svg");
+  if (!hit || !svg) return;
+  const rect = svg.getBoundingClientRect();
+  const box = svg.viewBox?.baseVal;
+  const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+  const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+  const sx = rect.width / width;
+  const sy = rect.height / height;
+  const look = cartoucheLook(score);
+  cartoucheEl.style.left = `${rect.left + (hit.x + hit.w * 0.14) * sx}px`;
+  cartoucheEl.style.top = `${rect.top + (hit.y + hit.h * 0.18) * sy}px`;
+  cartoucheEl.style.width = `${Math.max(80, hit.w * 0.72 * sx)}px`;
+  cartoucheEl.style.height = `${Math.max(36, hit.h * 0.64 * sy)}px`;
+  cartoucheEl.style.fontFamily = look.family;
+  cartoucheEl.style.fontSize = `${Math.max(12, look.size * sy)}px`;
+  cartoucheEl.style.fontWeight = look.bold ? "700" : "400";
+  cartoucheEl.style.fontStyle = look.italic ? "italic" : "normal";
+  cartoucheEl.style.textDecoration = look.underline ? "underline" : "none";
+  cartoucheEl.style.color = look.color;
+  cartoucheEl.style.textAlign = look.align;
+}
+
+function paintCartoucheStyle() {
+  if (!score || !cartoucheStyleEl) return;
+  const look = cartoucheLook(score);
+  cartoucheFamilyEl.value = look.font;
+  cartoucheSizeEl.value = String(look.size);
+  cartoucheSizeValueEl.textContent = String(look.size);
+  cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === look.color));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === look.background));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
+  });
+  if (cartoucheColorPickEl) cartoucheColorPickEl.value = look.color;
+  if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = look.background;
+  if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
+  cartouchePreviewEl.textContent = look.text.trim() || "Écrire ici";
+  cartouchePreviewEl.style.fontFamily = look.family;
+  cartouchePreviewEl.style.fontSize = `${Math.min(look.size, 28)}px`;
+  cartouchePreviewEl.style.fontWeight = look.bold ? "700" : "400";
+  cartouchePreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  cartouchePreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+  cartouchePreviewEl.style.color = look.color;
+  cartouchePreviewEl.style.background = look.background;
+  cartouchePreviewEl.style.borderColor = look.border;
+  cartouchePreviewEl.style.textAlign = look.align;
+  if (editingCartouche) placeCartoucheEditor();
+  if (!cartoucheStyleEl.hidden) placeCartoucheStyle();
 }
 
 function fillLanguages() {
@@ -3762,6 +4017,7 @@ function markButtons() {
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
   document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
   document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
+  document.querySelector("[data-cmd='cartouche']")?.setAttribute("aria-pressed", String(editingCartouche));
   document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
   const harmonyButton = document.querySelector("[data-cmd='harmonize']");
   if (harmonyButton) {
