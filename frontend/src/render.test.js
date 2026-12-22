@@ -519,8 +519,7 @@ test("le PDF garde une seule taille pour toutes les paroles", async () => {
   renderScore(host, score, { width: 1120, compact: true });
   const sizes = [...host.querySelectorAll("[data-lyric]")].map((node) => node.getAttribute("font-size"));
   assert.equal(sizes.length, 6);
-  assert.equal(new Set(sizes).size, 1);
-  assert.ok(Number(sizes[0]) < 23);
+  assert.deepEqual([...new Set(sizes)], ["23"]);
   assert.equal(host.querySelector("[data-lyric-line]"), null);
   assert.equal(Number(host.querySelector("[data-heading='composer']").getAttribute("y")), 8 + 18 + 1.5);
   assert.equal(Number(host.querySelector("[data-heading='arranger']").getAttribute("y")), 14 + 18 + 18 + 1.5);

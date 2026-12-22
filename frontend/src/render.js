@@ -955,55 +955,9 @@ function markMeasureOverflow(svg) {
   else svg.removeAttribute("data-overflow");
 }
 
-function lyricSlot(svg, systems, text) {
-  const noteId = String(text.getAttribute("data-note-id") || "").replace(/"/g, "");
-  const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`)
-    || svg.querySelector(`[data-note-id="${noteId}"]`);
-  const anchor = note ? boxOf(note) : boxOf(text);
-  return anchor ? slotOf(systems, anchor) : null;
-}
-
-function lyricsNeedRoom(svg, systems, lyrics) {
-  for (const text of lyrics) {
-    const box = boxOf(text);
-    const slot = lyricSlot(svg, systems, text);
-    if (!box || !slot) continue;
-    if (box.width > slot.right - slot.left - 6) return true;
-  }
-  for (let index = 0; index < lyrics.length - 1; index += 1) {
-    const box = boxOf(lyrics[index]);
-    const next = boxOf(lyrics[index + 1]);
-    if (!box || !next) continue;
-    if (Math.abs(box.y - next.y) > 8) continue;
-    if (box.right + 2 > next.x) return true;
-  }
-  return false;
-}
-
-function fitLyricsTogether(svg, systems) {
-  const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-  if (!lyrics.length) return;
-  for (let step = 0; step < 12; step += 1) {
-    if (!lyricsNeedRoom(svg, systems, lyrics)) break;
-    const size = Number(lyrics[0].getAttribute("font-size")) || 12;
-    if (size <= 10) break;
-    for (const text of lyrics) text.setAttribute("font-size", String(size - 1));
-  }
-  for (const mark of svg.querySelectorAll("[data-lyric-mark]")) {
-    const text = mark.nextElementSibling;
-    const box = text ? boxOf(text) : null;
-    if (!box) continue;
-    mark.setAttribute("x", String(box.x - 3));
-    mark.setAttribute("y", String(box.y - 1));
-    mark.setAttribute("width", String(box.width + 6));
-    mark.setAttribute("height", String(box.height + 2));
-  }
-}
-
 function containInMeasures(svg) {
   const systems = measureSystems(svg);
   if (!systems.length) return;
-  fitLyricsTogether(svg, systems);
   for (const text of svg.querySelectorAll("[data-lyric]")) {
     const noteId = String(text.getAttribute("data-note-id") || "").replace(/"/g, "");
     const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`)
@@ -1045,7 +999,6 @@ function containInMeasures(svg) {
     }
     if (!moved) break;
   }
-  if (lyricsNeedRoom(svg, systems, lyrics)) fitLyricsTogether(svg, systems);
 }
 
 function shiftLyric(text, delta, systems) {
