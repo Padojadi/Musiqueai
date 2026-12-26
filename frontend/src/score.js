@@ -1512,6 +1512,43 @@ export function styleCartouche(score, patch = {}) {
   return score.cartouche;
 }
 
+const CREDIT_KINDS = ["composer", "arranger"];
+
+/** Style du nom du compositeur et de l'arrangement, en haut à droite. */
+export function defaultCreditStyle() {
+  return {
+    font: "Georgia",
+    size: 13,
+    bold: false,
+    italic: false,
+    color: "#221c16",
+  };
+}
+
+function creditLookOf(raw) {
+  const base = defaultCreditStyle();
+  const item = raw && typeof raw === "object" ? raw : {};
+  return {
+    font: CARTOUCHE_FONTS.includes(item.font) ? item.font : base.font,
+    size: Math.max(10, Math.min(22, Math.round(Number(item.size) || base.size))),
+    bold: Boolean(item.bold),
+    italic: Boolean(item.italic),
+    color: hexColor(item.color, base.color),
+  };
+}
+
+export function creditStyleOf(score, kind) {
+  const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
+  return creditLookOf(score?.creditStyle?.[key]);
+}
+
+export function styleCredit(score, kind, patch = {}) {
+  const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
+  if (!score.creditStyle || typeof score.creditStyle !== "object") score.creditStyle = {};
+  score.creditStyle[key] = creditLookOf({ ...creditStyleOf(score, key), ...patch });
+  return score.creditStyle[key];
+}
+
 function shiftWritings(score, at, count) {
   for (const writing of score.writings || []) {
     if (writing.measure >= at) writing.measure += count;
