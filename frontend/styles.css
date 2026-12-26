@@ -190,7 +190,8 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 .more summary::-webkit-details-marker { display: none; }
 .toolbar.extra { padding: 0 0 12px; }
-.score { padding: 12px 22px 0; outline: none; }
+.score { padding: 12px 22px 28px; outline: none; }
+svg [data-cartouche] { scroll-margin-block: 28px; }
 .sheet { width: 100%; }
 .sheet svg {
   display: block;
@@ -361,6 +362,9 @@ dialog li span { flex: 1 1 160px; }
 .menu .open > .submenu { display: block; }
 
 @media (max-width: 720px) {
+  .bar {
+    position: static;
+  }
   .bar, .toolbar, .score { padding-left: 14px; padding-right: 14px; }
   .write-score { width: 100%; }
   .songs { max-width: none; }
