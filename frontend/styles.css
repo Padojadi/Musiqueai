@@ -195,7 +195,7 @@ svg [data-cartouche] { scroll-margin-block: 28px; }
 .sheet { width: 100%; }
 .sheet svg {
   display: block;
-  background: var(--sheet);
+  background: #fff;
   border-radius: 20px;
 }
 .piano {
