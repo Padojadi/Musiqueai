@@ -12,6 +12,7 @@ import {
   voiceIds,
   voiceTracks,
 } from "./isolate.js";
+import { activeSingers, playedInstrument } from "./voice.js";
 
 function tone(freq, length = 4096, rate = 44100) {
   const data = new Float32Array(length);
@@ -117,4 +118,32 @@ test("une partition importée met chaque voix et chaque instrument sur sa porté
   assert.equal(score.measures[0].events[soprano.id].find((event) => !event.rest).lyric, "No");
   assert.equal(isPianoReduction(score), false);
   assert.equal(assignVoiceStaves(score).length, 0);
+});
+
+test("une réduction piano en voix seules reste muette tant que les voix ne sont pas écrites", () => {
+  const score = createScore();
+  score.staves = [];
+  score.timeSignature = "4/4";
+  addPart(score, "piano");
+  const [right, left] = score.staves;
+  right.name = "Right Hand";
+  left.name = "Left Hand";
+  score.voicesOnly = true;
+  score.singers = ["melody", "solo", "soprano", "alto", "tenor", "bass"];
+  score.measures[0].events[right.id] = [makeEvent({
+    duration: "q",
+    pitches: [{ step: "e", octave: 5 }, { step: "g", octave: 4 }],
+  })];
+  score.measures[0].events[left.id] = [makeEvent({
+    duration: "q",
+    pitches: [{ step: "e", octave: 3 }],
+  })];
+  assert.equal(playedInstrument(score, right), null);
+  assert.deepEqual(activeSingers(score, right, score.measures[0].events[right.id][0]), []);
+  assignInstrumentStaves(score);
+  assignVoiceStaves(score);
+  const soprano = score.staves.find((stave) => stave.part === "soprano");
+  const sung = score.measures[0].events[soprano.id].find((event) => !event.rest);
+  assert.deepEqual(activeSingers(score, soprano, sung), ["soprano"]);
+  assert.equal(playedInstrument(score, soprano), null);
 });

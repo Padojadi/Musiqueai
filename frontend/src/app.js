@@ -983,6 +983,13 @@ function closeScore(id) {
 
 let accountSync = Promise.resolve();
 
+function portPianoScore(target) {
+  if (!isPianoReduction(target)) return false;
+  assignInstrumentStaves(target);
+  assignVoiceStaves(target);
+  return true;
+}
+
 function portImportedScores(scores) {
   let done = [];
   try {
@@ -1102,6 +1109,7 @@ function openScore(next) {
   importedAudio = null;
   score = cloneScore(next);
   separateVoices(score);
+  portPianoScore(score);
   if (!score.id) score.id = uid("p");
   if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
   const saved = sessions.get(score.id);
@@ -4601,6 +4609,10 @@ function clamp(value, min, max) {
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
   if (player.starting) return;
+  if (portPianoScore(score)) {
+    remember();
+    draw();
+  }
   player.prime();
   if (player.state !== "paused") {
     statusEl.textContent = score.neuralVoices && neuralAvailable

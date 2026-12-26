@@ -22941,6 +22941,8 @@ ${xml}
     async prepareNeural(score2) {
       this.neural = /* @__PURE__ */ new Map();
       if (!score2?.neuralVoices || (score2.language || "fr") !== "fr") return;
+      const hasLyric = (score2.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+      if (!hasLyric) return;
       const listed = await loadNeuralVoices();
       if (!listed?.available) return;
       this.onprogress("Pr\xE9paration des voix neuronales\u2026");
@@ -54771,6 +54773,12 @@ ${xml}
     pinStatus(`${item.title || "Partition"} ferm\xE9e.`);
   }
   var accountSync = Promise.resolve();
+  function portPianoScore(target) {
+    if (!isPianoReduction(target)) return false;
+    assignInstrumentStaves(target);
+    assignVoiceStaves(target);
+    return true;
+  }
   function portImportedScores(scores) {
     let done = [];
     try {
@@ -54880,6 +54888,7 @@ ${xml}
     importedAudio = null;
     score = cloneScore(next);
     separateVoices(score);
+    portPianoScore(score);
     if (!score.id) score.id = uid("p");
     if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
     const saved = sessions.get(score.id);
@@ -58221,6 +58230,10 @@ ${xml}
   document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
     if (player.starting) return;
+    if (portPianoScore(score)) {
+      remember();
+      draw();
+    }
     player.prime();
     if (player.state !== "paused") {
       statusEl.textContent = score.neuralVoices && neuralAvailable ? "Pr\xE9paration des voix neuronales\u2026" : "Pr\xE9paration de la lecture\u2026";

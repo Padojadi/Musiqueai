@@ -788,6 +788,8 @@ export class Performance {
   async prepareNeural(score) {
     this.neural = new Map();
     if (!score?.neuralVoices || (score.language || "fr") !== "fr") return;
+    const hasLyric = (score.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+    if (!hasLyric) return;
     const listed = await loadNeuralVoices();
     if (!listed?.available) return;
     this.onprogress("Préparation des voix neuronales…");
