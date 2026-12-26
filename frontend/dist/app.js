@@ -52725,7 +52725,13 @@ ${xml}
     const composerLook = creditLook(score2, "composer");
     const arrangerLook = creditLook(score2, "arranger");
     const titleSize = options.compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
-    const heading = Math.max(72, titleSize + 16, 28 + composerLook.size + arrangerLook.size + 16);
+    const composerDraw = options.compact ? Math.max(composerLook.size, Math.round(composerLook.size * 18 / 13)) : composerLook.size;
+    const arrangerDraw = options.compact ? Math.max(arrangerLook.size, Math.round(arrangerLook.size * 18 / 13)) : arrangerLook.size;
+    const heading = Math.max(
+      72,
+      titleSize + 16,
+      28 + composerDraw + arrangerDraw + 16 + (6 + composerDraw) + (6 + arrangerDraw)
+    );
     const layouts = [];
     let lineTop = heading;
     for (let line = 0; line < lines; line += 1) {
@@ -53384,8 +53390,8 @@ ${xml}
     const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
     const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
     const credits = [
-      ["composer", score2.composer, 8 + composerSize + 1.5, composer, composerSize],
-      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5, arranger, arrangerSize]
+      ["composer", score2.composer, 8 + composerSize + 1.5 + (6 + composerSize), composer, composerSize],
+      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5 + (6 + arrangerSize), arranger, arrangerSize]
     ];
     for (const [kind, value, y, look, size] of credits) {
       const text2 = svgText(value || "", width - 16, y, "end", String(size));
