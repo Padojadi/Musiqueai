@@ -780,6 +780,112 @@ async function scoreFromXml(xml) {
   }
 }
 
+function jpegImage(payload, dict) {
+  if (!payload || payload.length < 4 || payload[0] !== 0xff || payload[1] !== 0xd8) return null;
+  let end = payload.length;
+  for (let index = payload.length - 2; index >= 2; index -= 1) {
+    if (payload[index] === 0xff && payload[index + 1] === 0xd9) {
+      end = index + 2;
+      break;
+    }
+  }
+  const width = Number((/\/Width\s+(\d+)/.exec(dict) || [])[1]) || 0;
+  const height = Number((/\/Height\s+(\d+)/.exec(dict) || [])[1]) || 0;
+  return { mime: "image/jpeg", bytes: payload.subarray(0, end), width, height };
+}
+
+function streamStart(raw, from) {
+  const at = raw.indexOf("stream", from);
+  if (at < 0) return -1;
+  let start = at + 6;
+  if (raw[start] === "\r") start += 1;
+  if (raw[start] === "\n") start += 1;
+  return start;
+}
+
+function imageFromObject(bytes, raw, id) {
+  const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+  if (!found) return null;
+  const body = found.index + found[0].length;
+  const streamAt = raw.indexOf("stream", body);
+  if (streamAt < 0 || streamAt - body > 1600) return null;
+  const dict = raw.slice(body, streamAt);
+  if (!/\/Subtype\s*\/Image/.test(dict)) return null;
+  const payloadStart = streamStart(raw, body);
+  if (payloadStart < 0) return null;
+  const length = lengthOf(dict, raw);
+  let payload;
+  if (length > 0 && payloadStart + length <= bytes.length) payload = bytes.subarray(payloadStart, payloadStart + length);
+  else {
+    const end = raw.indexOf("endstream", payloadStart);
+    if (end < 0) return null;
+    payload = bytes.subarray(payloadStart, end);
+  }
+  return jpegImage(payload, dict);
+}
+
+function resourceBody(raw, pageBody) {
+  const indirect = /\/Resources\s+(\d+)\s+0\s+R/.exec(pageBody);
+  if (indirect) return objectBody(raw, indirect[1]);
+  const inline = /\/Resources\s*<<([\s\S]*?)>>/.exec(pageBody);
+  return inline ? inline[1] : "";
+}
+
+function pageImageIds(raw) {
+  const ids = [];
+  const pages = /\/Type\s*\/Page(?!s)\b/g;
+  let match = pages.exec(raw);
+  while (match) {
+    const obj = raw.lastIndexOf(" obj", match.index);
+    const end = raw.indexOf("endobj", match.index);
+    const pageBody = raw.slice(obj < 0 ? match.index : obj, end < 0 ? match.index + 400 : end);
+    const resources = resourceBody(raw, pageBody);
+    const xobject = /\/XObject\s*<<([^>]*)>>/.exec(resources);
+    if (xobject) {
+      const refs = xobject[1].matchAll(/\/[^\s/]+\s+(\d+)\s+0\s+R/g);
+      for (const ref of refs) ids.push(ref[1]);
+    }
+    match = pages.exec(raw);
+  }
+  return ids;
+}
+
+function imagesInFileOrder(bytes, raw) {
+  const images = [];
+  const marker = /stream\r?\n/g;
+  let match = marker.exec(raw);
+  while (match) {
+    const dict = raw.slice(Math.max(0, match.index - 800), match.index);
+    if (/\/Subtype\s*\/Image/.test(dict)) {
+      const start = match.index + match[0].length;
+      const length = lengthOf(dict, raw);
+      let payload;
+      if (length > 0 && start + length <= bytes.length) payload = bytes.subarray(start, start + length);
+      else {
+        const end = raw.indexOf("endstream", start);
+        payload = end > start ? bytes.subarray(start, end) : null;
+      }
+      const image = jpegImage(payload, dict);
+      if (image) images.push(image);
+    }
+    match = marker.exec(raw);
+  }
+  return images;
+}
+
+/** Pages JPEG d'un PDF, dans l'ordre des pages quand le fichier les range ainsi. */
+export function pdfPageImages(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (!data.length) return [];
+  const raw = latin1(data);
+  const ordered = [];
+  for (const id of pageImageIds(raw)) {
+    const image = imageFromObject(data, raw, id);
+    if (image) ordered.push(image);
+  }
+  return ordered.length ? ordered : imagesInFileOrder(data, raw);
+}
+
 export async function importPdf(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));

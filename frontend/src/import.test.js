@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { importDocument, importMusicXml, importPdf } from "./import.js";
+import { importDocument, importMusicXml, importPdf, pdfPageImages } from "./import.js";
 import { attachScore, buildPdf } from "./pdf.js";
 import { exportMidi } from "./midi.js";
 import { createScore, exportMusicXml, insertEvent, makeEvent } from "./score.js";
@@ -90,6 +90,11 @@ test("un PDF qui contient le MusicXML se chante, une image seule non", async () 
   const fromLutrin = await importPdf(wrapped);
   assert.equal(fromLutrin.title, "Chant du soir");
   assert.equal(fromLutrin.measures[0].events[fromLutrin.staves[0].id][0].lyric, "la");
+  const pages = pdfPageImages(buildPdf([{ width: 2, height: 1, jpeg: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]) }]));
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].mime, "image/jpeg");
+  assert.equal(pages[0].bytes[0], 0xff);
+  assert.equal(pages[0].bytes[1], 0xd8);
 });
 
 test("un PDF qui embarque une archive MusicXML s'ouvre", async () => {

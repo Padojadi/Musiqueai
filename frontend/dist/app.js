@@ -20781,6 +20781,104 @@
       return null;
     }
   }
+  function jpegImage(payload, dict) {
+    if (!payload || payload.length < 4 || payload[0] !== 255 || payload[1] !== 216) return null;
+    let end = payload.length;
+    for (let index = payload.length - 2; index >= 2; index -= 1) {
+      if (payload[index] === 255 && payload[index + 1] === 217) {
+        end = index + 2;
+        break;
+      }
+    }
+    const width = Number((/\/Width\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    const height = Number((/\/Height\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    return { mime: "image/jpeg", bytes: payload.subarray(0, end), width, height };
+  }
+  function streamStart(raw, from) {
+    const at = raw.indexOf("stream", from);
+    if (at < 0) return -1;
+    let start = at + 6;
+    if (raw[start] === "\r") start += 1;
+    if (raw[start] === "\n") start += 1;
+    return start;
+  }
+  function imageFromObject(bytes, raw, id) {
+    const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+    if (!found) return null;
+    const body = found.index + found[0].length;
+    const streamAt = raw.indexOf("stream", body);
+    if (streamAt < 0 || streamAt - body > 1600) return null;
+    const dict = raw.slice(body, streamAt);
+    if (!/\/Subtype\s*\/Image/.test(dict)) return null;
+    const payloadStart = streamStart(raw, body);
+    if (payloadStart < 0) return null;
+    const length = lengthOf(dict, raw);
+    let payload;
+    if (length > 0 && payloadStart + length <= bytes.length) payload = bytes.subarray(payloadStart, payloadStart + length);
+    else {
+      const end = raw.indexOf("endstream", payloadStart);
+      if (end < 0) return null;
+      payload = bytes.subarray(payloadStart, end);
+    }
+    return jpegImage(payload, dict);
+  }
+  function resourceBody(raw, pageBody) {
+    const indirect = /\/Resources\s+(\d+)\s+0\s+R/.exec(pageBody);
+    if (indirect) return objectBody(raw, indirect[1]);
+    const inline = /\/Resources\s*<<([\s\S]*?)>>/.exec(pageBody);
+    return inline ? inline[1] : "";
+  }
+  function pageImageIds(raw) {
+    const ids = [];
+    const pages = /\/Type\s*\/Page(?!s)\b/g;
+    let match = pages.exec(raw);
+    while (match) {
+      const obj = raw.lastIndexOf(" obj", match.index);
+      const end = raw.indexOf("endobj", match.index);
+      const pageBody = raw.slice(obj < 0 ? match.index : obj, end < 0 ? match.index + 400 : end);
+      const resources = resourceBody(raw, pageBody);
+      const xobject = /\/XObject\s*<<([^>]*)>>/.exec(resources);
+      if (xobject) {
+        const refs = xobject[1].matchAll(/\/[^\s/]+\s+(\d+)\s+0\s+R/g);
+        for (const ref of refs) ids.push(ref[1]);
+      }
+      match = pages.exec(raw);
+    }
+    return ids;
+  }
+  function imagesInFileOrder(bytes, raw) {
+    const images = [];
+    const marker = /stream\r?\n/g;
+    let match = marker.exec(raw);
+    while (match) {
+      const dict = raw.slice(Math.max(0, match.index - 800), match.index);
+      if (/\/Subtype\s*\/Image/.test(dict)) {
+        const start = match.index + match[0].length;
+        const length = lengthOf(dict, raw);
+        let payload;
+        if (length > 0 && start + length <= bytes.length) payload = bytes.subarray(start, start + length);
+        else {
+          const end = raw.indexOf("endstream", start);
+          payload = end > start ? bytes.subarray(start, end) : null;
+        }
+        const image = jpegImage(payload, dict);
+        if (image) images.push(image);
+      }
+      match = marker.exec(raw);
+    }
+    return images;
+  }
+  function pdfPageImages(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (!data.length) return [];
+    const raw = latin1(data);
+    const ordered = [];
+    for (const id of pageImageIds(raw)) {
+      const image = imageFromObject(data, raw, id);
+      if (image) ordered.push(image);
+    }
+    return ordered.length ? ordered : imagesInFileOrder(data, raw);
+  }
   async function importPdf(bytes) {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));
@@ -54614,7 +54712,64 @@ ${xml}
       future
     });
   }
+  var pdfView = null;
+  function clearPdfView() {
+    if (!pdfView) return;
+    for (const url of pdfView.urls) URL.revokeObjectURL(url);
+    if (pdfView.frameUrl) URL.revokeObjectURL(pdfView.frameUrl);
+    pdfView = null;
+  }
+  function paintPdfView() {
+    if (!pdfView) return;
+    scoreEl.replaceChildren();
+    const sheet = document.createElement("div");
+    sheet.className = "pdf-pages";
+    if (pdfView.urls.length) {
+      pdfView.urls.forEach((url, index) => {
+        const image = document.createElement("img");
+        image.className = "pdf-page";
+        image.src = url;
+        image.alt = `Page ${index + 1}, ${pdfView.name}`;
+        sheet.appendChild(image);
+      });
+    } else if (pdfView.frameUrl) {
+      const frame = document.createElement("iframe");
+      frame.className = "pdf-frame";
+      frame.src = pdfView.frameUrl;
+      frame.title = pdfView.name;
+      sheet.appendChild(frame);
+    }
+    scoreEl.appendChild(sheet);
+  }
+  function revealScore() {
+    const bar = document.querySelector(".bar");
+    const sticky = bar && getComputedStyle(bar).position === "sticky";
+    const gap = sticky ? bar.getBoundingClientRect().height + 8 : 8;
+    const top = scoreEl.getBoundingClientRect().top + window.scrollY - gap;
+    window.scrollTo(0, Math.max(0, top));
+  }
+  function showImportedPdf(name, bytes) {
+    clearPdfView();
+    const images = pdfPageImages(bytes);
+    pdfView = { name: name || "partition.pdf", urls: [], frameUrl: "" };
+    if (images.length) {
+      pdfView.urls = images.map((image) => URL.createObjectURL(new Blob([image.bytes], { type: image.mime })));
+    } else {
+      pdfView.frameUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    }
+    player.stop(false);
+    if (titleEl) titleEl.value = pdfView.name.replace(/\.pdf$/i, "");
+    paintPdfView();
+    const pages = pdfView.urls.length;
+    pinStatus(pages ? `PDF affich\xE9 : ${pdfView.name}, ${pages} page${pages > 1 ? "s" : ""}.` : `PDF affich\xE9 : ${pdfView.name}.`);
+    revealScore();
+    const first2 = scoreEl.querySelector("img.pdf-page");
+    const settle = () => requestAnimationFrame(() => revealScore());
+    if (first2 && first2.complete && first2.naturalWidth) settle();
+    else first2?.addEventListener("load", settle, { once: true });
+  }
   function openScore(next) {
+    clearPdfView();
     if (next?.id) setClosed(next.id, false);
     if (score && score.id !== next.id) {
       snapshotSession();
@@ -54724,6 +54879,10 @@ ${xml}
     return Math.max(320, Math.floor(scoreEl.clientWidth - pad));
   }
   function draw() {
+    if (pdfView) {
+      paintPdfView();
+      return;
+    }
     nameVoices(score);
     clampCursor();
     syncForm();
@@ -55789,6 +55948,7 @@ ${xml}
   }
   function onKey(event) {
     if (!score) return;
+    if (pdfView) return;
     if (!menuEl.hidden) {
       closeMenu();
       if (event.key === "Escape") {
@@ -57752,8 +57912,10 @@ ${xml}
       const notes = noteCount(data);
       openScore(data);
       pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+      revealScore();
     } catch (error) {
-      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
+      if (error?.message === "pdf") showImportedPdf(name, bytes);
+      else pinStatus("Fichier illisible. Le chant en cours est conserv\xE9.");
     }
   }
   async function takeInbox() {
@@ -57786,8 +57948,10 @@ ${xml}
       const notes = noteCount(data);
       openScore(data);
       pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+      revealScore();
     } catch (error) {
-      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
+      if (error?.message === "pdf") showImportedPdf(record.name || "partition.pdf", new Uint8Array(record.bytes));
+      else pinStatus("Fichier illisible. Le chant en cours est conserv\xE9.");
     }
   }
   function fileBase(value) {
