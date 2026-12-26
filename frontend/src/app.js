@@ -1226,11 +1226,17 @@ function draw() {
     });
   } catch (error) {
     scoreEl.replaceChildren();
+    noteIndex = new Map();
+    litNotes = new Set();
+    playingPaint = "";
     pinnedStatus = "Portée illisible.";
     statusEl.textContent = pinnedStatus;
     console.error(error);
     return;
   }
+  indexNotes();
+  litNotes = new Set();
+  playingPaint = "";
   paintPiano();
   paintInstrumentMix();
   markButtons();
@@ -4527,27 +4533,57 @@ function pianoKey(key, left, width, black) {
   return button;
 }
 
+let noteIndex = new Map();
+let litNotes = new Set();
+let playingPaint = "";
+
+function indexNotes() {
+  noteIndex = new Map();
+  const svg = scoreEl.querySelector("svg");
+  if (!svg) return;
+  svg.querySelectorAll("[data-note-id]").forEach((element) => {
+    const id = element.getAttribute("data-note-id");
+    if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+  });
+  svg.querySelectorAll("[id]").forEach((element) => {
+    const id = element.id.startsWith("vf-") ? element.id.slice(3) : element.id;
+    if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+  });
+}
+
+function colorNote(id, fill) {
+  const element = noteIndex.get(id);
+  if (!element) return;
+  element.querySelectorAll("path").forEach((path) => {
+    path.setAttribute("fill", fill);
+    path.setAttribute("stroke", fill);
+  });
+}
+
+function restingFill(id) {
+  if (id === selectedId) return "#8c2f2a";
+  if (noteIndex.get(id)?.getAttribute("data-correction")) return "#2458a6";
+  return "#221c16";
+}
+
 function paintPlaying(ids, midis) {
   activeMidis = midis;
-  const svg = scoreEl.querySelector("svg");
-  if (svg && score) {
-    const active = new Set(ids);
-    for (const measure of score.measures) {
-      for (const stave of score.staves) {
-        for (const event of measure.events[stave.id] || []) {
-          const element = svg.querySelector(`[id="${event.id}"], [id="vf-${event.id}"]`);
-          if (!element) continue;
-          const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : event.correction ? "#2458a6" : "#221c16";
-          element.querySelectorAll("path").forEach((path) => {
-            path.setAttribute("fill", fill);
-            path.setAttribute("stroke", fill);
-          });
-        }
-      }
-    }
+  const key = `${ids.join(",")}|${[...midis].join(",")}|${selectedId || ""}`;
+  if (key === playingPaint && noteIndex.size) {
+    return;
   }
-  pianoEl.querySelectorAll("[data-midi]").forEach((key) => {
-    key.classList.toggle("on", midis.has(Number(key.dataset.midi)));
+  playingPaint = key;
+  if (scoreEl.querySelector("svg") && score) {
+    if (!noteIndex.size) indexNotes();
+    const active = new Set(ids);
+    for (const id of litNotes) {
+      if (!active.has(id)) colorNote(id, restingFill(id));
+    }
+    for (const id of active) colorNote(id, "#1f6b4a");
+    litNotes = active;
+  }
+  pianoEl.querySelectorAll("[data-midi]").forEach((keyEl) => {
+    keyEl.classList.toggle("on", midis.has(Number(keyEl.dataset.midi)));
   });
 }
 
@@ -4564,8 +4600,13 @@ function clamp(value, min, max) {
 
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
+  if (player.starting) return;
   player.prime();
-  if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Préparation des voix neuronales…";
+  if (player.state !== "paused") {
+    statusEl.textContent = score.neuralVoices && neuralAvailable
+      ? "Préparation des voix neuronales…"
+      : "Préparation de la lecture…";
+  }
   const job = player.state === "paused" ? player.resume() : player.play(score, 0);
   Promise.resolve(job).then(() => {
     if (player.muted) statusEl.textContent = "Le volume est à zéro.";
