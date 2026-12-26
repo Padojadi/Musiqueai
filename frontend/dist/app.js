@@ -58185,12 +58185,26 @@ ${xml}
       if (id && !noteIndex.has(id)) noteIndex.set(id, element);
     });
   }
-  function colorNote(id, fill) {
+  var PLAY_FILL = "#6e221e";
+  function colorNote(id, fill, bold = false) {
     const element = noteIndex.get(id);
     if (!element) return;
     element.querySelectorAll("path").forEach((path) => {
       path.setAttribute("fill", fill);
       path.setAttribute("stroke", fill);
+      if (bold) {
+        if (!path.hasAttribute("data-play-stroke")) {
+          path.setAttribute("data-play-stroke", path.getAttribute("stroke-width") || "");
+        }
+        const base = Number(path.getAttribute("data-play-stroke"));
+        path.setAttribute("stroke-width", String((Number.isFinite(base) && base > 0 ? base : 0.8) + 1.6));
+        path.setAttribute("stroke-linejoin", "round");
+      } else if (path.hasAttribute("data-play-stroke")) {
+        const previous = path.getAttribute("data-play-stroke");
+        if (previous) path.setAttribute("stroke-width", previous);
+        else path.removeAttribute("stroke-width");
+        path.removeAttribute("data-play-stroke");
+      }
     });
   }
   function restingFill(id) {
@@ -58211,7 +58225,7 @@ ${xml}
       for (const id of litNotes) {
         if (!active.has(id)) colorNote(id, restingFill(id));
       }
-      for (const id of active) colorNote(id, "#1f6b4a");
+      for (const id of active) colorNote(id, PLAY_FILL, true);
       litNotes = active;
     }
     pianoEl.querySelectorAll("[data-midi]").forEach((keyEl2) => {
