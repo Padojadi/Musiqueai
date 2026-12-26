@@ -92,6 +92,9 @@ textarea { min-height: 120px; resize: vertical; }
 .actions button.second, .result button.second { background: transparent; color: var(--wax-dark); border: 1px solid var(--wax); }
 .status { min-height: 1.3em; color: var(--wax-dark); }
 .result { display: grid; gap: 10px; margin-top: 12px; }
+.voice-kept { margin: 0; font-weight: 600; }
+.voice-wave { width: min(100%, 640px); height: 88px; background: #fffaf2; border: 1px solid var(--line); border-radius: 12px; }
+.result audio { width: min(100%, 640px); }
 .keys, .steps, .circle { display: flex; flex-wrap: wrap; gap: 6px; }
 .keys button, .steps button, .circle button, .white, .black {
   border: 1px solid var(--line);

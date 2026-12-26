@@ -1,6 +1,7 @@
 import { allows, startAccess } from "./access.js";
 import { correctHarmony, harmonize } from "./harmony.js";
 import { importDocument, pdfPageImages } from "./import.js";
+import { loadVoiceTake, voiceRangeLabel } from "./saved-voice.js";
 import { exportMidi } from "./midi.js";
 import {
   assignInstrumentStaves,
@@ -135,6 +136,7 @@ const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const choirEl = document.querySelector("#choir");
 const voicesOnlyEl = document.querySelector("#voices-only");
+const myVoiceEl = document.querySelector("#my-voice");
 const neuralVoicesEl = document.querySelector("#neural-voices");
 let neuralAvailable = false;
 const voiceLevelsEl = document.querySelector("#voice-levels");
@@ -342,6 +344,36 @@ choirEl.addEventListener("click", (event) => {
   paintSingers();
   remember();
 });
+let myVoiceAudio = null;
+async function paintMyVoice() {
+  if (!myVoiceEl) return;
+  const take = await loadVoiceTake();
+  if (!take?.range) {
+    myVoiceEl.hidden = true;
+    return;
+  }
+  myVoiceEl.hidden = false;
+  myVoiceEl.textContent = `Ma voix ${voiceRangeLabel(take.range)}`;
+  myVoiceEl.dataset.ready = take.bytes ? "1" : "";
+}
+myVoiceEl?.addEventListener("click", async () => {
+  const take = await loadVoiceTake();
+  if (!take?.range) return;
+  if (!take.bytes) {
+    statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+    return;
+  }
+  if (myVoiceAudio) {
+    myVoiceAudio.pause();
+    myVoiceAudio = null;
+  }
+  myVoiceAudio = new Audio(URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" })));
+  myVoiceAudio.play().catch(() => {
+    statusEl.textContent = "La voix enregistrée n'a pas pu être lue.";
+  });
+  statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+});
+paintMyVoice();
 voicesOnlyEl.addEventListener("click", () => {
   if (!score || !allows("instruments")) return;
   score.voicesOnly = !score.voicesOnly;
