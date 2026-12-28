@@ -1,6 +1,6 @@
 import { allows, startAccess } from "./access.js";
 import { correctHarmony, harmonize } from "./harmony.js";
-import { importDocument } from "./import.js";
+import { importDocument, pdfPageImages } from "./import.js";
 import { exportMidi } from "./midi.js";
 import {
   assignInstrumentStaves,
@@ -994,7 +994,71 @@ function snapshotSession() {
   });
 }
 
+let pdfView = null;
+
+function clearPdfView() {
+  if (!pdfView) return;
+  for (const url of pdfView.urls) URL.revokeObjectURL(url);
+  if (pdfView.frameUrl) URL.revokeObjectURL(pdfView.frameUrl);
+  pdfView = null;
+}
+
+function paintPdfView() {
+  if (!pdfView) return;
+  scoreEl.replaceChildren();
+  const sheet = document.createElement("div");
+  sheet.className = "pdf-pages";
+  if (pdfView.urls.length) {
+    pdfView.urls.forEach((url, index) => {
+      const image = document.createElement("img");
+      image.className = "pdf-page";
+      image.src = url;
+      image.alt = `Page ${index + 1}, ${pdfView.name}`;
+      sheet.appendChild(image);
+    });
+  } else if (pdfView.frameUrl) {
+    const frame = document.createElement("iframe");
+    frame.className = "pdf-frame";
+    frame.src = pdfView.frameUrl;
+    frame.title = pdfView.name;
+    sheet.appendChild(frame);
+  }
+  scoreEl.appendChild(sheet);
+}
+
+function revealScore() {
+  const bar = document.querySelector(".bar");
+  const sticky = bar && getComputedStyle(bar).position === "sticky";
+  const gap = sticky ? bar.getBoundingClientRect().height + 8 : 8;
+  const top = scoreEl.getBoundingClientRect().top + window.scrollY - gap;
+  window.scrollTo(0, Math.max(0, top));
+}
+
+function showImportedPdf(name, bytes) {
+  clearPdfView();
+  const images = pdfPageImages(bytes);
+  pdfView = { name: name || "partition.pdf", urls: [], frameUrl: "" };
+  if (images.length) {
+    pdfView.urls = images.map((image) => URL.createObjectURL(new Blob([image.bytes], { type: image.mime })));
+  } else {
+    pdfView.frameUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  }
+  player.stop(false);
+  if (titleEl) titleEl.value = pdfView.name.replace(/\.pdf$/i, "");
+  paintPdfView();
+  const pages = pdfView.urls.length;
+  pinStatus(pages
+    ? `PDF affiché : ${pdfView.name}, ${pages} page${pages > 1 ? "s" : ""}.`
+    : `PDF affiché : ${pdfView.name}.`);
+  revealScore();
+  const first = scoreEl.querySelector("img.pdf-page");
+  const settle = () => requestAnimationFrame(() => revealScore());
+  if (first && first.complete && first.naturalWidth) settle();
+  else first?.addEventListener("load", settle, { once: true });
+}
+
 function openScore(next) {
+  clearPdfView();
   if (next?.id) setClosed(next.id, false);
   if (score && score.id !== next.id) {
     snapshotSession();
@@ -1108,6 +1172,10 @@ function scoreWidth() {
 }
 
 function draw() {
+  if (pdfView) {
+    paintPdfView();
+    return;
+  }
   nameVoices(score);
   clampCursor();
   syncForm();
@@ -2197,6 +2265,7 @@ function onScore(event) {
 
 function onKey(event) {
   if (!score) return;
+  if (pdfView) return;
   if (!menuEl.hidden) {
     closeMenu();
     if (event.key === "Escape") {
@@ -4269,10 +4338,10 @@ async function receiveFile(input) {
     pinStatus(notes
       ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
       : "Le fichier ne contient aucune note.");
+    revealScore();
   } catch (error) {
-    pinStatus(error?.message === "pdf"
-      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
-      : "Fichier illisible. Le chant en cours est conservé.");
+    if (error?.message === "pdf") showImportedPdf(name, bytes);
+    else pinStatus("Fichier illisible. Le chant en cours est conservé.");
   }
 }
 
@@ -4308,10 +4377,10 @@ async function takeInbox() {
     pinStatus(notes
       ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
       : "Le fichier ne contient aucune note.");
+    revealScore();
   } catch (error) {
-    pinStatus(error?.message === "pdf"
-      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
-      : "Fichier illisible. Le chant en cours est conservé.");
+    if (error?.message === "pdf") showImportedPdf(record.name || "partition.pdf", new Uint8Array(record.bytes));
+    else pinStatus("Fichier illisible. Le chant en cours est conservé.");
   }
 }
 
