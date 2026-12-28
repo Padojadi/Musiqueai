@@ -18708,6 +18708,7 @@
     const text2 = String(value || "").trim();
     return /^#[0-9a-fA-F]{6}$/.test(text2) ? text2.toLowerCase() : fallback;
   }
+  var CARTOUCHE_RUN_KEYS = ["font", "size", "bold", "italic", "underline", "color", "highlight"];
   function defaultCartouche() {
     return {
       text: "",
@@ -18719,13 +18720,74 @@
       align: "center",
       color: "#221c16",
       background: "#fffaf2",
-      border: "#8c2f2a"
+      border: "#8c2f2a",
+      runs: []
     };
+  }
+  function cartoucheBaseStyle(item) {
+    return {
+      font: item.font,
+      size: item.size,
+      bold: item.bold,
+      italic: item.italic,
+      underline: item.underline,
+      color: item.color,
+      highlight: ""
+    };
+  }
+  function cleanRunStyle(raw, fallback) {
+    const item = raw && typeof raw === "object" ? raw : {};
+    return {
+      font: CARTOUCHE_FONTS.includes(item.font) ? item.font : fallback.font,
+      size: Math.max(12, Math.min(36, Math.round(Number(item.size) || fallback.size))),
+      bold: item.bold == null ? fallback.bold : Boolean(item.bold),
+      italic: item.italic == null ? fallback.italic : Boolean(item.italic),
+      underline: item.underline == null ? fallback.underline : Boolean(item.underline),
+      color: hexColor(item.color, fallback.color),
+      highlight: item.highlight ? hexColor(item.highlight, "") : ""
+    };
+  }
+  function sameRunStyle(left, right) {
+    return CARTOUCHE_RUN_KEYS.every((key) => left[key] === right[key]);
+  }
+  function stylesOfRuns(runs, text2, fallback) {
+    const styles = [];
+    for (const run of Array.isArray(runs) ? runs : []) {
+      const style = cleanRunStyle(run, fallback);
+      const piece = String(run?.text ?? "");
+      for (let index = 0; index < piece.length && styles.length < text2.length; index += 1) styles.push(style);
+    }
+    while (styles.length < text2.length) styles.push({ ...fallback });
+    return styles;
+  }
+  function runsFromStyles(text2, styles, fallback) {
+    const runs = [];
+    for (let index = 0; index < text2.length; index += 1) {
+      const style = styles[index] || fallback;
+      const last = runs[runs.length - 1];
+      if (last && sameRunStyle(last, style)) last.text += text2[index];
+      else runs.push({ text: text2[index], ...style });
+    }
+    return runs;
+  }
+  function remapCartoucheRuns(oldText, newText, runs, fallback) {
+    const oldStyles = stylesOfRuns(runs, oldText, fallback);
+    let prefix2 = 0;
+    while (prefix2 < oldText.length && prefix2 < newText.length && oldText[prefix2] === newText[prefix2]) prefix2 += 1;
+    let suffix = 0;
+    while (suffix < oldText.length - prefix2 && suffix < newText.length - prefix2 && oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]) suffix += 1;
+    const insertStyle = oldStyles[prefix2 - 1] || oldStyles[prefix2] || fallback;
+    const nextStyles = [];
+    for (let index = 0; index < prefix2; index += 1) nextStyles.push(oldStyles[index]);
+    const inserted = newText.length - prefix2 - suffix;
+    for (let index = 0; index < inserted; index += 1) nextStyles.push({ ...insertStyle });
+    for (let index = 0; index < suffix; index += 1) nextStyles.push(oldStyles[oldText.length - suffix + index]);
+    return runsFromStyles(newText, nextStyles, fallback);
   }
   function cartoucheOf(score2) {
     const base = defaultCartouche();
     const raw = score2?.cartouche && typeof score2.cartouche === "object" ? score2.cartouche : {};
-    return {
+    const item = {
       text: String(raw.text ?? "").slice(0, 1200),
       font: CARTOUCHE_FONTS.includes(raw.font) ? raw.font : base.font,
       size: Math.max(12, Math.min(36, Math.round(Number(raw.size) || base.size))),
@@ -18735,8 +18797,19 @@
       align: CARTOUCHE_ALIGNS.includes(raw.align) ? raw.align : base.align,
       color: hexColor(raw.color, base.color),
       background: hexColor(raw.background, base.background),
-      border: hexColor(raw.border, base.border)
+      border: hexColor(raw.border, base.border),
+      runs: []
     };
+    const fallback = cartoucheBaseStyle(item);
+    item.runs = runsFromStyles(item.text, stylesOfRuns(raw.runs, item.text, fallback), fallback);
+    return item;
+  }
+  function cartoucheStyleAt(score2, index) {
+    const item = cartoucheOf(score2);
+    const fallback = cartoucheBaseStyle(item);
+    if (!item.text) return fallback;
+    const at = Math.max(0, Math.min(item.text.length - 1, Math.round(Number(index) || 0)));
+    return stylesOfRuns(item.runs, item.text, fallback)[at] || fallback;
   }
   function ensureCartouche(score2) {
     score2.cartouche = cartoucheOf(score2);
@@ -18744,42 +18817,97 @@
   }
   function writeCartouche(score2, text2) {
     const item = ensureCartouche(score2);
-    item.text = String(text2 ?? "").slice(0, 1200);
+    const next = String(text2 ?? "").slice(0, 1200);
+    const fallback = cartoucheBaseStyle(item);
+    item.runs = remapCartoucheRuns(item.text, next, item.runs, fallback);
+    item.text = next;
     return item;
   }
   function styleCartouche(score2, patch = {}) {
-    score2.cartouche = cartoucheOf({ cartouche: { ...cartoucheOf(score2), ...patch } });
+    const current = cartoucheOf(score2);
+    const next = cartoucheOf({ cartouche: { ...current, ...patch, runs: current.runs } });
+    const textPatch = {};
+    for (const key of CARTOUCHE_RUN_KEYS) {
+      if (key === "highlight") continue;
+      if (key in patch) textPatch[key] = next[key];
+    }
+    if (Object.keys(textPatch).length) {
+      const fallback = cartoucheBaseStyle(next);
+      const styles = stylesOfRuns(current.runs, current.text, cartoucheBaseStyle(current)).map((style) => cleanRunStyle({ ...style, ...textPatch }, fallback));
+      next.runs = runsFromStyles(next.text, styles, fallback);
+    } else {
+      next.runs = current.runs;
+    }
+    score2.cartouche = next;
     return score2.cartouche;
   }
-  var CREDIT_KINDS = ["composer", "arranger"];
-  function defaultCreditStyle() {
+  function styleCartoucheSelection(score2, start, end, patch = {}) {
+    const from = Math.max(0, Math.round(Number(start) || 0));
+    const to = Math.max(from, Math.round(Number(end) || 0));
+    if (to <= from) return styleCartouche(score2, patch);
+    const item = ensureCartouche(score2);
+    const fallback = cartoucheBaseStyle(item);
+    const styles = stylesOfRuns(item.runs, item.text, fallback);
+    const textPatch = {};
+    for (const key of CARTOUCHE_RUN_KEYS) {
+      if (key in patch) textPatch[key] = patch[key];
+    }
+    if ("background" in patch && !("highlight" in patch)) textPatch.highlight = patch.background;
+    for (let index = from; index < Math.min(to, styles.length); index += 1) {
+      styles[index] = cleanRunStyle({ ...styles[index], ...textPatch }, fallback);
+    }
+    item.runs = runsFromStyles(item.text, styles, fallback);
+    if ("align" in patch) item.align = CARTOUCHE_ALIGNS.includes(patch.align) ? patch.align : item.align;
+    if ("border" in patch) item.border = hexColor(patch.border, item.border);
+    score2.cartouche = cartoucheOf({ cartouche: item });
+    return score2.cartouche;
+  }
+  var CREDIT_KINDS = ["title", "composer", "arranger"];
+  function defaultCreditStyle(kind = "composer") {
+    if (kind === "title") {
+      return {
+        font: "Georgia",
+        size: 22,
+        bold: false,
+        italic: false,
+        underline: false,
+        color: "#221c16",
+        background: ""
+      };
+    }
     return {
       font: "Georgia",
       size: 13,
       bold: false,
       italic: false,
-      color: "#221c16"
+      underline: false,
+      color: "#221c16",
+      background: ""
     };
   }
-  function creditLookOf(raw) {
-    const base = defaultCreditStyle();
+  function creditLookOf(raw, kind) {
+    const base = defaultCreditStyle(kind);
     const item = raw && typeof raw === "object" ? raw : {};
+    const min = kind === "title" ? 14 : 10;
+    const max = kind === "title" ? 40 : 22;
     return {
       font: CARTOUCHE_FONTS.includes(item.font) ? item.font : base.font,
-      size: Math.max(10, Math.min(22, Math.round(Number(item.size) || base.size))),
+      size: Math.max(min, Math.min(max, Math.round(Number(item.size) || base.size))),
       bold: Boolean(item.bold),
       italic: Boolean(item.italic),
-      color: hexColor(item.color, base.color)
+      underline: Boolean(item.underline),
+      color: hexColor(item.color, base.color),
+      background: item.background ? hexColor(item.background, "") : ""
     };
   }
   function creditStyleOf(score2, kind) {
     const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
-    return creditLookOf(score2?.creditStyle?.[key]);
+    return creditLookOf(score2?.creditStyle?.[key], key);
   }
   function styleCredit(score2, kind, patch = {}) {
     const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
     if (!score2.creditStyle || typeof score2.creditStyle !== "object") score2.creditStyle = {};
-    score2.creditStyle[key] = creditLookOf({ ...creditStyleOf(score2, key), ...patch });
+    score2.creditStyle[key] = creditLookOf({ ...creditStyleOf(score2, key), ...patch }, key);
     return score2.creditStyle[key];
   }
   function shiftWritings(score2, at, count) {
@@ -21485,7 +21613,7 @@ ${xml}
     clone.style.height = "";
     clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
     const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-    style.textContent = "text:not([data-cartouche-text]):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+    style.textContent = "text:not([data-cartouche-text]):not([data-heading='title']):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
     clone.insertBefore(style, clone.firstChild);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
     try {
@@ -52339,6 +52467,15 @@ ${xml}
     const font = LYRIC_FONTS.find((entry2) => entry2.id === item.font) || LYRIC_FONTS[1];
     return { ...item, family: font.family };
   }
+  function cartoucheFamily(fontId) {
+    const font = LYRIC_FONTS.find((entry2) => entry2.id === fontId) || LYRIC_FONTS[0];
+    return font.family;
+  }
+  function cartoucheCharWidth(char, style) {
+    const wide = style.bold ? 0.58 : 0.52;
+    const factor = style.font === "Caveat" ? 0.46 : style.font === "Courier" ? 0.62 : wide;
+    return Math.max(4, (char === " " ? 0.34 : factor) * style.size);
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -52584,9 +52721,11 @@ ${xml}
     const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
+    const titleLook = creditLook(score2, "title");
     const composerLook = creditLook(score2, "composer");
     const arrangerLook = creditLook(score2, "arranger");
-    const heading = Math.max(72, 28 + composerLook.size + arrangerLook.size + 16);
+    const titleSize = options.compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+    const heading = Math.max(72, titleSize + 16, 28 + composerLook.size + arrangerLook.size + 16);
     const layouts = [];
     let lineTop = heading;
     for (let line = 0; line < lines; line += 1) {
@@ -52878,27 +53017,59 @@ ${xml}
     drawCartouche(context, score2, width, height, options, hits2);
     return hits2;
   }
-  function wrapCartouche(text2, maxWidth, size) {
-    const maxChars = Math.max(8, Math.floor(maxWidth / Math.max(6, size * 0.52)));
-    const paragraphs = String(text2 || "").split(/\n/);
+  function cartoucheChars(look, placeholder) {
+    if (placeholder) {
+      const style = {
+        font: look.font,
+        size: look.size,
+        bold: look.bold,
+        italic: true,
+        underline: false,
+        color: "#6d6458",
+        highlight: ""
+      };
+      return [..."\xC9crire ici"].map((char) => ({ char, style }));
+    }
+    const chars = [];
+    for (const run of look.runs || []) {
+      for (const char of run.text) chars.push({ char, style: run });
+    }
+    return chars;
+  }
+  function wrapCartoucheChars(chars, maxWidth) {
     const lines = [];
-    for (const paragraph of paragraphs) {
-      const words = paragraph.split(/\s+/).filter(Boolean);
-      if (!words.length) {
-        lines.push("");
+    let line = [];
+    let width = 0;
+    const pushLine = () => {
+      lines.push(line);
+      line = [];
+      width = 0;
+    };
+    for (const item of chars) {
+      if (item.char === "\n") {
+        pushLine();
         continue;
       }
-      let line = "";
-      for (const word of words) {
-        const next = line ? `${line} ${word}` : word;
-        if (next.length > maxChars && line) {
-          lines.push(line);
-          line = word;
-        } else line = next;
+      const charW = cartoucheCharWidth(item.char, item.style);
+      if (line.length && width + charW > maxWidth && item.char !== " ") {
+        while (line.length && line[line.length - 1].char === " ") line.pop();
+        pushLine();
       }
-      if (line) lines.push(line);
+      if (!line.length && item.char === " ") continue;
+      line.push(item);
+      width += charW;
     }
+    if (line.length || !lines.length) lines.push(line);
     return lines.slice(0, 16);
+  }
+  function cartoucheStyleKey(style) {
+    return [style.font, style.size, style.bold, style.italic, style.underline, style.color, style.highlight].join("|");
+  }
+  function cartoucheLineWidth(line) {
+    return line.reduce((sum, item) => sum + cartoucheCharWidth(item.char, item.style), 0);
+  }
+  function cartoucheLineSize(line, fallback) {
+    return line.reduce((max, item) => Math.max(max, item.style.size), fallback);
   }
   function cartoucheBlock(score2, width, options = {}) {
     const look = cartoucheLook(score2);
@@ -52906,12 +53077,11 @@ ${xml}
     const innerW = ovalW * 0.7;
     const raw = look.text.trim();
     const placeholder = !raw && !options.compact;
-    const source = placeholder ? "\xC9crire ici" : raw;
-    const lines = wrapCartouche(source, innerW, look.size);
-    const lineH = look.size + 6;
-    const textH = Math.max(lineH, Math.max(1, lines.length) * lineH);
+    const lines = wrapCartoucheChars(cartoucheChars(look, placeholder), innerW);
+    const lineHeights = lines.map((line) => cartoucheLineSize(line, look.size) + 6);
+    const textH = Math.max(look.size + 6, lineHeights.reduce((sum, value) => sum + value, 0));
     const ovalH = Math.max(78, textH + 42);
-    return { look, lines, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+    return { look, lines, lineHeights, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
   }
   function drawCartouche(context, score2, width, height, options, hits2) {
     const block = cartoucheBlock(score2, width, options);
@@ -52929,24 +53099,47 @@ ${xml}
     oval.setAttribute("stroke", block.look.border);
     oval.setAttribute("stroke-width", "2.4");
     group.appendChild(oval);
-    const anchor = block.look.align === "left" ? "start" : block.look.align === "right" ? "end" : "middle";
-    const textX = block.look.align === "left" ? cx - block.innerW / 2 : block.look.align === "right" ? cx + block.innerW / 2 : cx;
-    const lineH = block.look.size + 6;
-    const blockH = Math.max(1, block.lines.length) * lineH;
-    let y = cy - blockH / 2 + block.look.size * 0.78;
-    if (!options.cartoucheEdit) {
-      for (const line of block.lines) {
-        const text2 = svgText(line, textX, y, anchor, String(block.look.size));
+    const blockH = block.lineHeights.reduce((sum, value) => sum + value, 0);
+    let y = cy - blockH / 2;
+    block.lines.forEach((line, lineIndex) => {
+      const size = cartoucheLineSize(line, block.look.size);
+      const lineW = cartoucheLineWidth(line);
+      let x = block.look.align === "left" ? cx - block.innerW / 2 : block.look.align === "right" ? cx + block.innerW / 2 - lineW : cx - lineW / 2;
+      const baseline = y + size * 0.78;
+      let index = 0;
+      while (index < line.length) {
+        const style = line[index].style;
+        const styleKey = cartoucheStyleKey(style);
+        let piece = "";
+        let pieceW = 0;
+        while (index < line.length && cartoucheStyleKey(line[index].style) === styleKey) {
+          piece += line[index].char;
+          pieceW += cartoucheCharWidth(line[index].char, style);
+          index += 1;
+        }
+        if (style.highlight) {
+          const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          mark.setAttribute("x", String(x));
+          mark.setAttribute("y", String(baseline - style.size * 0.78));
+          mark.setAttribute("width", String(Math.max(2, pieceW)));
+          mark.setAttribute("height", String(style.size + 4));
+          mark.setAttribute("rx", "3");
+          mark.setAttribute("fill", style.highlight);
+          mark.setAttribute("data-cartouche-highlight", "1");
+          group.appendChild(mark);
+        }
+        const text2 = svgText(piece, x, baseline, "start", String(style.size));
         text2.setAttribute("data-cartouche-text", "1");
-        text2.setAttribute("font-family", block.look.family);
-        text2.setAttribute("font-weight", block.look.bold ? "700" : "400");
-        text2.setAttribute("font-style", block.look.italic || block.placeholder ? "italic" : "normal");
-        text2.setAttribute("text-decoration", block.look.underline && !block.placeholder ? "underline" : "none");
-        text2.setAttribute("fill", block.placeholder ? "#6d6458" : block.look.color);
+        text2.setAttribute("font-family", cartoucheFamily(style.font));
+        text2.setAttribute("font-weight", style.bold ? "700" : "400");
+        text2.setAttribute("font-style", style.italic || block.placeholder ? "italic" : "normal");
+        text2.setAttribute("text-decoration", style.underline && !block.placeholder ? "underline" : "none");
+        text2.setAttribute("fill", style.color);
         group.appendChild(text2);
-        y += lineH;
+        x += pieceW;
       }
-    }
+      y += block.lineHeights[lineIndex];
+    });
     context.svg.appendChild(group);
     hits2.push({
       kind: "cartouche",
@@ -53187,8 +53380,29 @@ ${xml}
   }
   function drawHeading(context, score2, width, compact = false) {
     const svg = context.svg;
-    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", compact ? "25" : "22");
+    const titleLook = creditLook(score2, "title");
+    const titleSize = compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+    const titleY = Math.max(30, titleSize + 8);
+    const titleValue = score2.title || "Sans titre";
+    const title = svgText(titleValue, width / 2, titleY, "middle", String(titleSize));
     title.setAttribute("data-heading", "title");
+    title.setAttribute("font-family", titleLook.family);
+    title.setAttribute("font-weight", titleLook.bold ? "700" : "400");
+    title.setAttribute("font-style", titleLook.italic ? "italic" : "normal");
+    title.setAttribute("text-decoration", titleLook.underline ? "underline" : "none");
+    title.setAttribute("fill", titleLook.color);
+    if (titleLook.background) {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      const titleW = Math.max(24, titleValue.length * titleSize * 0.52);
+      mark.setAttribute("x", String(width / 2 - titleW / 2 - 8));
+      mark.setAttribute("y", String(titleY - titleSize));
+      mark.setAttribute("width", String(titleW + 16));
+      mark.setAttribute("height", String(titleSize + 10));
+      mark.setAttribute("rx", "8");
+      mark.setAttribute("fill", titleLook.background);
+      mark.setAttribute("data-heading-background", "title");
+      svg.appendChild(mark);
+    }
     svg.appendChild(title);
     const composer = creditLook(score2, "composer");
     const arranger = creditLook(score2, "arranger");
@@ -53204,7 +53418,20 @@ ${xml}
       text2.setAttribute("font-family", look.family);
       text2.setAttribute("font-weight", look.bold ? "700" : "400");
       text2.setAttribute("font-style", look.italic ? "italic" : "normal");
+      text2.setAttribute("text-decoration", look.underline ? "underline" : "none");
       text2.setAttribute("fill", look.color);
+      if (look.background && value) {
+        const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        const creditW = Math.max(16, String(value).length * size * 0.52);
+        mark.setAttribute("x", String(width - 16 - creditW - 6));
+        mark.setAttribute("y", String(y - size));
+        mark.setAttribute("width", String(creditW + 12));
+        mark.setAttribute("height", String(size + 8));
+        mark.setAttribute("rx", "6");
+        mark.setAttribute("fill", look.background);
+        mark.setAttribute("data-heading-background", kind);
+        svg.appendChild(mark);
+      }
       svg.appendChild(text2);
     }
   }
@@ -53554,6 +53781,7 @@ ${xml}
   var creditSizeValueEl = document.querySelector("#credit-size-value");
   var creditPreviewEl = document.querySelector("#credit-preview");
   var creditColorPickEl = document.querySelector("#credit-color-pick");
+  var creditBackgroundPickEl = document.querySelector("#credit-background-pick");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var pdfFileEl = document.querySelector("#pdf-file");
@@ -53574,6 +53802,7 @@ ${xml}
   var placingWriting = false;
   var editingCartouche = false;
   var creditKind = "composer";
+  var cartoucheRange = { start: 0, end: 0 };
   var selectedPitch = null;
   var cursor = { measureIndex: 0, eventIndex: 0 };
   var selection = null;
@@ -53651,7 +53880,7 @@ ${xml}
   document.addEventListener("click", (event) => {
     if (!creditStyleEl || creditStyleEl.hidden) return;
     if (creditStyleEl.contains(event.target) || creditFontEl?.contains(event.target)) return;
-    if (event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']")) return;
+    if (event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']")) return;
     closeCreditStyle();
   });
   document.addEventListener("click", (event) => {
@@ -53826,32 +54055,48 @@ ${xml}
     draw();
     paintLyricStyle();
   });
-  cartoucheFamilyEl?.addEventListener("change", () => {
-    if (!score || !allows("paroles")) return;
-    styleCartouche(score, { font: cartoucheFamilyEl.value });
+  function rememberCartoucheRange() {
+    if (!cartoucheEl || cartoucheEl.hidden) return;
+    cartoucheRange = { start: cartoucheEl.selectionStart || 0, end: cartoucheEl.selectionEnd || 0 };
+  }
+  function currentCartoucheRange() {
+    if (cartoucheEl && document.activeElement === cartoucheEl) rememberCartoucheRange();
+    return cartoucheRange;
+  }
+  function applyCartouchePatch(patch) {
+    const range = currentCartoucheRange();
+    if (range.end > range.start) styleCartoucheSelection(score, range.start, range.end, patch);
+    else styleCartouche(score, patch);
     remember();
     draw();
     paintCartoucheStyle();
+    if (cartoucheEl && editingCartouche) {
+      cartoucheEl.focus({ preventScroll: true });
+      cartoucheEl.setSelectionRange(range.start, range.end);
+      rememberCartoucheRange();
+    }
+  }
+  cartoucheFamilyEl?.addEventListener("change", () => {
+    if (!score || !allows("paroles")) return;
+    applyCartouchePatch({ font: cartoucheFamilyEl.value });
   });
   cartoucheSizeEl?.addEventListener("input", () => {
     if (!score || !allows("paroles")) return;
-    styleCartouche(score, { size: Number(cartoucheSizeEl.value) });
-    remember();
-    draw();
-    paintCartoucheStyle();
+    applyCartouchePatch({ size: Number(cartoucheSizeEl.value) });
+  });
+  cartoucheStyleEl?.addEventListener("mousedown", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
   });
   cartoucheStyleEl?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
     if (!button || !score || !allows("paroles")) return;
-    const look = cartoucheOf(score);
-    if (button.dataset.cartoucheStyle) styleCartouche(score, { [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
-    if (button.dataset.cartoucheAlign) styleCartouche(score, { align: button.dataset.cartoucheAlign });
-    if ("cartoucheColor" in button.dataset) styleCartouche(score, { color: button.dataset.cartoucheColor });
-    if ("cartoucheBackground" in button.dataset) styleCartouche(score, { background: button.dataset.cartoucheBackground });
-    if ("cartoucheBorder" in button.dataset) styleCartouche(score, { border: button.dataset.cartoucheBorder });
-    remember();
-    draw();
-    paintCartoucheStyle();
+    const range = currentCartoucheRange();
+    const look = range.end > range.start ? cartoucheStyleAt(score, range.start) : cartoucheOf(score);
+    if (button.dataset.cartoucheStyle) applyCartouchePatch({ [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+    if (button.dataset.cartoucheAlign) applyCartouchePatch({ align: button.dataset.cartoucheAlign });
+    if ("cartoucheColor" in button.dataset) applyCartouchePatch({ color: button.dataset.cartoucheColor });
+    if ("cartoucheBackground" in button.dataset) applyCartouchePatch({ background: button.dataset.cartoucheBackground });
+    if ("cartoucheBorder" in button.dataset) applyCartouchePatch({ border: button.dataset.cartoucheBorder });
   });
   for (const [el, key] of [
     [cartoucheColorPickEl, "color"],
@@ -53860,12 +54105,12 @@ ${xml}
   ]) {
     el?.addEventListener("input", () => {
       if (!score || !allows("paroles")) return;
-      styleCartouche(score, { [key]: el.value });
-      remember();
-      draw();
-      paintCartoucheStyle();
+      applyCartouchePatch({ [key]: el.value });
     });
   }
+  cartoucheEl?.addEventListener("select", rememberCartoucheRange);
+  cartoucheEl?.addEventListener("keyup", rememberCartoucheRange);
+  cartoucheEl?.addEventListener("mouseup", rememberCartoucheRange);
   cartoucheEl?.addEventListener("input", () => {
     if (!score || !allows("paroles")) return;
     const start = cartoucheEl.selectionStart;
@@ -53876,6 +54121,7 @@ ${xml}
     paintCartoucheStyle();
     cartoucheEl.focus({ preventScroll: true });
     cartoucheEl.setSelectionRange(start, end);
+    rememberCartoucheRange();
   });
   cartoucheEl?.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -53900,15 +54146,16 @@ ${xml}
   creditStyleEl?.addEventListener("click", (event) => {
     const kindButton = event.target.closest("[data-credit-kind]");
     if (kindButton) {
-      creditKind = kindButton.dataset.creditKind === "arranger" ? "arranger" : "composer";
+      creditKind = kindButton.dataset.creditKind === "arranger" || kindButton.dataset.creditKind === "title" ? kindButton.dataset.creditKind : "composer";
       paintCreditStyle();
       return;
     }
-    const button = event.target.closest("[data-credit-style], [data-credit-color]");
+    const button = event.target.closest("[data-credit-style], [data-credit-color], [data-credit-background]");
     if (!button || !score || !allows("ecrire")) return;
     const look = creditStyleOf(score, creditKind);
     if (button.dataset.creditStyle) styleCredit(score, creditKind, { [button.dataset.creditStyle]: !look[button.dataset.creditStyle] });
     if ("creditColor" in button.dataset) styleCredit(score, creditKind, { color: button.dataset.creditColor });
+    if ("creditBackground" in button.dataset) styleCredit(score, creditKind, { background: button.dataset.creditBackground });
     remember();
     draw();
     paintCreditStyle();
@@ -53916,6 +54163,13 @@ ${xml}
   creditColorPickEl?.addEventListener("input", () => {
     if (!score || !allows("ecrire")) return;
     styleCredit(score, creditKind, { color: creditColorPickEl.value });
+    remember();
+    draw();
+    paintCreditStyle();
+  });
+  creditBackgroundPickEl?.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    styleCredit(score, creditKind, { background: creditBackgroundPickEl.value });
     remember();
     draw();
     paintCreditStyle();
@@ -55367,7 +55621,7 @@ ${xml}
     const y = point.y;
     const writingNode = event.target?.closest?.("[data-writing-id]");
     const cartoucheNode = event.target?.closest?.("[data-cartouche]");
-    const creditNode = event.target?.closest?.("[data-heading='composer'], [data-heading='arranger']");
+    const creditNode = event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']");
     if (placingWriting && allows("paroles")) {
       placeWriting(x, y);
       return;
@@ -55969,26 +56223,29 @@ ${xml}
   function paintCartoucheStyle() {
     if (!score || !cartoucheStyleEl) return;
     const look = cartoucheLook(score);
-    cartoucheFamilyEl.value = look.font;
-    cartoucheSizeEl.value = String(look.size);
-    cartoucheSizeValueEl.textContent = String(look.size);
-    cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
-    cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
-    cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+    const range = currentCartoucheRange();
+    const part = range.end > range.start ? cartoucheStyleAt(score, range.start) : look;
+    const fond = range.end > range.start ? part.highlight || look.background : look.background;
+    cartoucheFamilyEl.value = part.font;
+    cartoucheSizeEl.value = String(part.size);
+    cartoucheSizeValueEl.textContent = String(part.size);
+    cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(part.bold));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(part.italic));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(part.underline));
     cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
     });
     cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === look.color));
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === part.color));
     });
     cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === look.background));
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === fond));
     });
     cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
     });
-    if (cartoucheColorPickEl) cartoucheColorPickEl.value = look.color;
-    if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = look.background;
+    if (cartoucheColorPickEl) cartoucheColorPickEl.value = part.color;
+    if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = fond;
     if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
     cartouchePreviewEl.textContent = look.text.trim() || "\xC9crire ici";
     cartouchePreviewEl.style.fontFamily = look.family;
@@ -56025,10 +56282,22 @@ ${xml}
       button.style.background = item.id;
       parent.append(button);
     }
+    const backgrounds = document.querySelector("#credit-background");
+    if (!backgrounds) return;
+    backgrounds.replaceChildren();
+    for (const item of [{ id: "", label: "Aucun" }, ...CARTOUCHE_BACKGROUNDS]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.creditBackground = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id || "#fffaf2";
+      backgrounds.append(button);
+    }
   }
   function openCreditStyle(kind) {
     if (!score || !allows("ecrire") || !creditStyleEl) return;
-    creditKind = kind === "arranger" ? "arranger" : "composer";
+    creditKind = kind === "arranger" || kind === "title" ? kind : "composer";
     closeLyricStyle();
     closeCartoucheStyle();
     creditStyleEl.hidden = false;
@@ -56054,12 +56323,14 @@ ${xml}
   }
   function paintCreditFields() {
     if (!score) return;
-    for (const [el, kind] of [[composerEl, "composer"], [arrangerEl, "arranger"]]) {
+    for (const [el, kind] of [[titleEl, "title"], [composerEl, "composer"], [arrangerEl, "arranger"]]) {
       const look = creditLook(score, kind);
       el.style.fontFamily = look.family;
       el.style.fontWeight = look.bold ? "700" : "400";
       el.style.fontStyle = look.italic ? "italic" : "normal";
+      el.style.textDecoration = look.underline ? "underline" : "none";
       el.style.color = look.color;
+      el.style.background = look.background || "";
     }
   }
   function paintCreditStyle() {
@@ -56069,21 +56340,30 @@ ${xml}
       button.setAttribute("aria-pressed", String(button.dataset.creditKind === creditKind));
     });
     creditFamilyEl.value = look.font;
+    creditSizeEl.min = creditKind === "title" ? "14" : "10";
+    creditSizeEl.max = creditKind === "title" ? "40" : "22";
     creditSizeEl.value = String(look.size);
     creditSizeValueEl.textContent = String(look.size);
     creditStyleEl.querySelector("[data-credit-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
     creditStyleEl.querySelector("[data-credit-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+    creditStyleEl.querySelector("[data-credit-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
     creditStyleEl.querySelectorAll("[data-credit-color]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.creditColor === look.color));
     });
+    creditStyleEl.querySelectorAll("[data-credit-background]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.creditBackground === look.background));
+    });
     if (creditColorPickEl) creditColorPickEl.value = look.color;
-    const sample = creditKind === "arranger" ? score.arranger || "Arrangement" : score.composer || "Compositeur";
+    if (creditBackgroundPickEl) creditBackgroundPickEl.value = look.background || "#fffaf2";
+    const sample = creditKind === "title" ? score.title || "Titre" : creditKind === "arranger" ? score.arranger || "Arrangement" : score.composer || "Compositeur";
     creditPreviewEl.textContent = sample;
     creditPreviewEl.style.fontFamily = look.family;
     creditPreviewEl.style.fontSize = `${look.size}px`;
     creditPreviewEl.style.fontWeight = look.bold ? "700" : "400";
     creditPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+    creditPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
     creditPreviewEl.style.color = look.color;
+    creditPreviewEl.style.background = look.background || "transparent";
     paintCreditFields();
     if (!creditStyleEl.hidden) placeCreditStyle();
   }

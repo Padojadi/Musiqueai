@@ -117,7 +117,7 @@ export async function renderScorePdf(svg) {
   clone.style.height = "";
   clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
   const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-  style.textContent = "text:not([data-cartouche-text]):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+  style.textContent = "text:not([data-cartouche-text]):not([data-heading='title']):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
   clone.insertBefore(style, clone.firstChild);
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
   try {

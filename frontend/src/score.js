@@ -1463,6 +1463,8 @@ function hexColor(value, fallback) {
   return /^#[0-9a-fA-F]{6}$/.test(text) ? text.toLowerCase() : fallback;
 }
 
+const CARTOUCHE_RUN_KEYS = ["font", "size", "bold", "italic", "underline", "color", "highlight"];
+
 /** Cartouche ovale du bas de partition, avec son texte et son style. */
 export function defaultCartouche() {
   return {
@@ -1476,13 +1478,84 @@ export function defaultCartouche() {
     color: "#221c16",
     background: "#fffaf2",
     border: "#8c2f2a",
+    runs: [],
   };
+}
+
+function cartoucheBaseStyle(item) {
+  return {
+    font: item.font,
+    size: item.size,
+    bold: item.bold,
+    italic: item.italic,
+    underline: item.underline,
+    color: item.color,
+    highlight: "",
+  };
+}
+
+function cleanRunStyle(raw, fallback) {
+  const item = raw && typeof raw === "object" ? raw : {};
+  return {
+    font: CARTOUCHE_FONTS.includes(item.font) ? item.font : fallback.font,
+    size: Math.max(12, Math.min(36, Math.round(Number(item.size) || fallback.size))),
+    bold: item.bold == null ? fallback.bold : Boolean(item.bold),
+    italic: item.italic == null ? fallback.italic : Boolean(item.italic),
+    underline: item.underline == null ? fallback.underline : Boolean(item.underline),
+    color: hexColor(item.color, fallback.color),
+    highlight: item.highlight ? hexColor(item.highlight, "") : "",
+  };
+}
+
+function sameRunStyle(left, right) {
+  return CARTOUCHE_RUN_KEYS.every((key) => left[key] === right[key]);
+}
+
+function stylesOfRuns(runs, text, fallback) {
+  const styles = [];
+  for (const run of Array.isArray(runs) ? runs : []) {
+    const style = cleanRunStyle(run, fallback);
+    const piece = String(run?.text ?? "");
+    for (let index = 0; index < piece.length && styles.length < text.length; index += 1) styles.push(style);
+  }
+  while (styles.length < text.length) styles.push({ ...fallback });
+  return styles;
+}
+
+function runsFromStyles(text, styles, fallback) {
+  const runs = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const style = styles[index] || fallback;
+    const last = runs[runs.length - 1];
+    if (last && sameRunStyle(last, style)) last.text += text[index];
+    else runs.push({ text: text[index], ...style });
+  }
+  return runs;
+}
+
+function remapCartoucheRuns(oldText, newText, runs, fallback) {
+  const oldStyles = stylesOfRuns(runs, oldText, fallback);
+  let prefix = 0;
+  while (prefix < oldText.length && prefix < newText.length && oldText[prefix] === newText[prefix]) prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < oldText.length - prefix
+    && suffix < newText.length - prefix
+    && oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]
+  ) suffix += 1;
+  const insertStyle = oldStyles[prefix - 1] || oldStyles[prefix] || fallback;
+  const nextStyles = [];
+  for (let index = 0; index < prefix; index += 1) nextStyles.push(oldStyles[index]);
+  const inserted = newText.length - prefix - suffix;
+  for (let index = 0; index < inserted; index += 1) nextStyles.push({ ...insertStyle });
+  for (let index = 0; index < suffix; index += 1) nextStyles.push(oldStyles[oldText.length - suffix + index]);
+  return runsFromStyles(newText, nextStyles, fallback);
 }
 
 export function cartoucheOf(score) {
   const base = defaultCartouche();
   const raw = score?.cartouche && typeof score.cartouche === "object" ? score.cartouche : {};
-  return {
+  const item = {
     text: String(raw.text ?? "").slice(0, 1200),
     font: CARTOUCHE_FONTS.includes(raw.font) ? raw.font : base.font,
     size: Math.max(12, Math.min(36, Math.round(Number(raw.size) || base.size))),
@@ -1493,7 +1566,19 @@ export function cartoucheOf(score) {
     color: hexColor(raw.color, base.color),
     background: hexColor(raw.background, base.background),
     border: hexColor(raw.border, base.border),
+    runs: [],
   };
+  const fallback = cartoucheBaseStyle(item);
+  item.runs = runsFromStyles(item.text, stylesOfRuns(raw.runs, item.text, fallback), fallback);
+  return item;
+}
+
+export function cartoucheStyleAt(score, index) {
+  const item = cartoucheOf(score);
+  const fallback = cartoucheBaseStyle(item);
+  if (!item.text) return fallback;
+  const at = Math.max(0, Math.min(item.text.length - 1, Math.round(Number(index) || 0)));
+  return stylesOfRuns(item.runs, item.text, fallback)[at] || fallback;
 }
 
 export function ensureCartouche(score) {
@@ -1503,49 +1588,105 @@ export function ensureCartouche(score) {
 
 export function writeCartouche(score, text) {
   const item = ensureCartouche(score);
-  item.text = String(text ?? "").slice(0, 1200);
+  const next = String(text ?? "").slice(0, 1200);
+  const fallback = cartoucheBaseStyle(item);
+  item.runs = remapCartoucheRuns(item.text, next, item.runs, fallback);
+  item.text = next;
   return item;
 }
 
 export function styleCartouche(score, patch = {}) {
-  score.cartouche = cartoucheOf({ cartouche: { ...cartoucheOf(score), ...patch } });
+  const current = cartoucheOf(score);
+  const next = cartoucheOf({ cartouche: { ...current, ...patch, runs: current.runs } });
+  const textPatch = {};
+  for (const key of CARTOUCHE_RUN_KEYS) {
+    if (key === "highlight") continue;
+    if (key in patch) textPatch[key] = next[key];
+  }
+  if (Object.keys(textPatch).length) {
+    const fallback = cartoucheBaseStyle(next);
+    const styles = stylesOfRuns(current.runs, current.text, cartoucheBaseStyle(current)).map((style) => cleanRunStyle({ ...style, ...textPatch }, fallback));
+    next.runs = runsFromStyles(next.text, styles, fallback);
+  } else {
+    next.runs = current.runs;
+  }
+  score.cartouche = next;
   return score.cartouche;
 }
 
-const CREDIT_KINDS = ["composer", "arranger"];
+export function styleCartoucheSelection(score, start, end, patch = {}) {
+  const from = Math.max(0, Math.round(Number(start) || 0));
+  const to = Math.max(from, Math.round(Number(end) || 0));
+  if (to <= from) return styleCartouche(score, patch);
+  const item = ensureCartouche(score);
+  const fallback = cartoucheBaseStyle(item);
+  const styles = stylesOfRuns(item.runs, item.text, fallback);
+  const textPatch = {};
+  for (const key of CARTOUCHE_RUN_KEYS) {
+    if (key in patch) textPatch[key] = patch[key];
+  }
+  if ("background" in patch && !("highlight" in patch)) textPatch.highlight = patch.background;
+  for (let index = from; index < Math.min(to, styles.length); index += 1) {
+    styles[index] = cleanRunStyle({ ...styles[index], ...textPatch }, fallback);
+  }
+  item.runs = runsFromStyles(item.text, styles, fallback);
+  if ("align" in patch) item.align = CARTOUCHE_ALIGNS.includes(patch.align) ? patch.align : item.align;
+  if ("border" in patch) item.border = hexColor(patch.border, item.border);
+  score.cartouche = cartoucheOf({ cartouche: item });
+  return score.cartouche;
+}
 
-/** Style du nom du compositeur et de l'arrangement, en haut à droite. */
-export function defaultCreditStyle() {
+const CREDIT_KINDS = ["title", "composer", "arranger"];
+
+/** Style du titre, du compositeur et de l'arrangement. */
+export function defaultCreditStyle(kind = "composer") {
+  if (kind === "title") {
+    return {
+      font: "Georgia",
+      size: 22,
+      bold: false,
+      italic: false,
+      underline: false,
+      color: "#221c16",
+      background: "",
+    };
+  }
   return {
     font: "Georgia",
     size: 13,
     bold: false,
     italic: false,
+    underline: false,
     color: "#221c16",
+    background: "",
   };
 }
 
-function creditLookOf(raw) {
-  const base = defaultCreditStyle();
+function creditLookOf(raw, kind) {
+  const base = defaultCreditStyle(kind);
   const item = raw && typeof raw === "object" ? raw : {};
+  const min = kind === "title" ? 14 : 10;
+  const max = kind === "title" ? 40 : 22;
   return {
     font: CARTOUCHE_FONTS.includes(item.font) ? item.font : base.font,
-    size: Math.max(10, Math.min(22, Math.round(Number(item.size) || base.size))),
+    size: Math.max(min, Math.min(max, Math.round(Number(item.size) || base.size))),
     bold: Boolean(item.bold),
     italic: Boolean(item.italic),
+    underline: Boolean(item.underline),
     color: hexColor(item.color, base.color),
+    background: item.background ? hexColor(item.background, "") : "",
   };
 }
 
 export function creditStyleOf(score, kind) {
   const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
-  return creditLookOf(score?.creditStyle?.[key]);
+  return creditLookOf(score?.creditStyle?.[key], key);
 }
 
 export function styleCredit(score, kind, patch = {}) {
   const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
   if (!score.creditStyle || typeof score.creditStyle !== "object") score.creditStyle = {};
-  score.creditStyle[key] = creditLookOf({ ...creditStyleOf(score, key), ...patch });
+  score.creditStyle[key] = creditLookOf({ ...creditStyleOf(score, key), ...patch }, key);
   return score.creditStyle[key];
 }
 

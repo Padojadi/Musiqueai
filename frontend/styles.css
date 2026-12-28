@@ -332,7 +332,12 @@ dialog li span { flex: 1 1 160px; }
   outline: none;
   overflow: auto;
   line-height: 1.25;
+  color: transparent;
+  caret-color: #221c16;
 }
+#cartouche::placeholder { color: transparent; }
+#cartouche::selection { background: rgba(140, 47, 42, 0.28); color: transparent; }
+.cartouche-hint { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 .menu {
   position: fixed;
   z-index: 30;

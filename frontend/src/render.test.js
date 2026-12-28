@@ -242,6 +242,14 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.match(styledArranger.getAttribute("font-family"), /Outfit/);
   assert.equal(styledArranger.getAttribute("font-size"), "12");
   assert.equal(styledArranger.getAttribute("fill"), "#1d4e89");
+  headed.creditStyle.title = { font: "Caveat", size: 30, bold: true, color: "#8c2f2a", background: "#fff4d6" };
+  renderScore(host, headed, { width: 800 });
+  const styledTitle = host.querySelector("[data-heading='title']");
+  assert.match(styledTitle.getAttribute("font-family"), /Caveat/);
+  assert.equal(styledTitle.getAttribute("font-size"), "30");
+  assert.equal(styledTitle.getAttribute("font-weight"), "700");
+  assert.equal(styledTitle.getAttribute("fill"), "#8c2f2a");
+  assert.equal(host.querySelector("[data-heading-background='title']")?.getAttribute("fill"), "#fff4d6");
 
   const rested = createScore();
   rested.measures = rested.measures.slice(0, 2);
@@ -428,7 +436,7 @@ test("un cartouche ovale se place tout en bas de la partition", async () => {
   assert.ok(oval);
   assert.equal(oval.getAttribute("fill"), "#c9ddff");
   assert.equal(oval.getAttribute("stroke"), "#1f6b4a");
-  assert.equal(text.textContent, "À la chorale");
+  assert.equal([...host.querySelectorAll("[data-cartouche-text]")].map((node) => node.textContent).join(""), "À la chorale");
   assert.match(text.getAttribute("font-family"), /Outfit/);
   assert.equal(text.getAttribute("font-size"), "22");
   assert.equal(text.getAttribute("font-weight"), "700");
@@ -436,6 +444,14 @@ test("un cartouche ovale se place tout en bas de la partition", async () => {
   assert.equal(text.getAttribute("text-decoration"), "underline");
   assert.equal(text.getAttribute("text-anchor"), "start");
   assert.equal(text.getAttribute("fill"), "#1d4e89");
+  const { styleCartoucheSelection } = await import("./score.js");
+  styleCartoucheSelection(score, 2, 4, { font: "Caveat", color: "#8c2f2a", highlight: "#fff4d6" });
+  renderScore(host, score, { width: 1000 });
+  const pieces = [...host.querySelectorAll("[data-cartouche-text]")];
+  assert.equal(pieces.map((node) => node.textContent).join(""), "À la chorale");
+  assert.ok(pieces.some((node) => node.textContent.includes("la") && /Caveat/.test(node.getAttribute("font-family")) && node.getAttribute("fill") === "#8c2f2a"));
+  assert.ok(pieces.some((node) => node.textContent.includes("chorale") && /Outfit/.test(node.getAttribute("font-family"))));
+  assert.equal(host.querySelector("[data-cartouche-highlight]")?.getAttribute("fill"), "#fff4d6");
   assert.ok(hits.some((hit) => hit.kind === "cartouche"));
   const ovalBottom = Number(oval.getAttribute("cy")) + Number(oval.getAttribute("ry"));
   assert.ok(ovalBottom <= Number(svg.getAttribute("height")));

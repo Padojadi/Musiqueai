@@ -63,6 +63,17 @@ export function creditLook(score, kind) {
   return { ...item, family: font.family };
 }
 
+function cartoucheFamily(fontId) {
+  const font = LYRIC_FONTS.find((entry) => entry.id === fontId) || LYRIC_FONTS[0];
+  return font.family;
+}
+
+function cartoucheCharWidth(char, style) {
+  const wide = style.bold ? 0.58 : 0.52;
+  const factor = style.font === "Caveat" ? 0.46 : style.font === "Courier" ? 0.62 : wide;
+  return Math.max(4, (char === " " ? 0.34 : factor) * style.size);
+}
+
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
   const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -342,9 +353,11 @@ function paintScore(container, score, options = {}) {
   const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
+  const titleLook = creditLook(score, "title");
   const composerLook = creditLook(score, "composer");
   const arrangerLook = creditLook(score, "arranger");
-  const heading = Math.max(72, 28 + composerLook.size + arrangerLook.size + 16);
+  const titleSize = options.compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+  const heading = Math.max(72, titleSize + 16, 28 + composerLook.size + arrangerLook.size + 16);
   const layouts = [];
   let lineTop = heading;
   for (let line = 0; line < lines; line += 1) {
@@ -649,27 +662,63 @@ function paintScore(container, score, options = {}) {
   return hits;
 }
 
-function wrapCartouche(text, maxWidth, size) {
-  const maxChars = Math.max(8, Math.floor(maxWidth / Math.max(6, size * 0.52)));
-  const paragraphs = String(text || "").split(/\n/);
+function cartoucheChars(look, placeholder) {
+  if (placeholder) {
+    const style = {
+      font: look.font,
+      size: look.size,
+      bold: look.bold,
+      italic: true,
+      underline: false,
+      color: "#6d6458",
+      highlight: "",
+    };
+    return [..."Écrire ici"].map((char) => ({ char, style }));
+  }
+  const chars = [];
+  for (const run of look.runs || []) {
+    for (const char of run.text) chars.push({ char, style: run });
+  }
+  return chars;
+}
+
+function wrapCartoucheChars(chars, maxWidth) {
   const lines = [];
-  for (const paragraph of paragraphs) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
-    if (!words.length) {
-      lines.push("");
+  let line = [];
+  let width = 0;
+  const pushLine = () => {
+    lines.push(line);
+    line = [];
+    width = 0;
+  };
+  for (const item of chars) {
+    if (item.char === "\n") {
+      pushLine();
       continue;
     }
-    let line = "";
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (next.length > maxChars && line) {
-        lines.push(line);
-        line = word;
-      } else line = next;
+    const charW = cartoucheCharWidth(item.char, item.style);
+    if (line.length && width + charW > maxWidth && item.char !== " ") {
+      while (line.length && line[line.length - 1].char === " ") line.pop();
+      pushLine();
     }
-    if (line) lines.push(line);
+    if (!line.length && item.char === " ") continue;
+    line.push(item);
+    width += charW;
   }
+  if (line.length || !lines.length) lines.push(line);
   return lines.slice(0, 16);
+}
+
+function cartoucheStyleKey(style) {
+  return [style.font, style.size, style.bold, style.italic, style.underline, style.color, style.highlight].join("|");
+}
+
+function cartoucheLineWidth(line) {
+  return line.reduce((sum, item) => sum + cartoucheCharWidth(item.char, item.style), 0);
+}
+
+function cartoucheLineSize(line, fallback) {
+  return line.reduce((max, item) => Math.max(max, item.style.size), fallback);
 }
 
 function cartoucheBlock(score, width, options = {}) {
@@ -678,12 +727,11 @@ function cartoucheBlock(score, width, options = {}) {
   const innerW = ovalW * 0.7;
   const raw = look.text.trim();
   const placeholder = !raw && !options.compact;
-  const source = placeholder ? "Écrire ici" : raw;
-  const lines = wrapCartouche(source, innerW, look.size);
-  const lineH = look.size + 6;
-  const textH = Math.max(lineH, Math.max(1, lines.length) * lineH);
+  const lines = wrapCartoucheChars(cartoucheChars(look, placeholder), innerW);
+  const lineHeights = lines.map((line) => cartoucheLineSize(line, look.size) + 6);
+  const textH = Math.max(look.size + 6, lineHeights.reduce((sum, value) => sum + value, 0));
   const ovalH = Math.max(78, textH + 42);
-  return { look, lines, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+  return { look, lines, lineHeights, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
 }
 
 function drawCartouche(context, score, width, height, options, hits) {
@@ -702,28 +750,51 @@ function drawCartouche(context, score, width, height, options, hits) {
   oval.setAttribute("stroke", block.look.border);
   oval.setAttribute("stroke-width", "2.4");
   group.appendChild(oval);
-  const anchor = block.look.align === "left" ? "start" : block.look.align === "right" ? "end" : "middle";
-  const textX = block.look.align === "left"
-    ? cx - block.innerW / 2
-    : block.look.align === "right"
-      ? cx + block.innerW / 2
-      : cx;
-  const lineH = block.look.size + 6;
-  const blockH = Math.max(1, block.lines.length) * lineH;
-  let y = cy - blockH / 2 + block.look.size * 0.78;
-  if (!options.cartoucheEdit) {
-    for (const line of block.lines) {
-      const text = svgText(line, textX, y, anchor, String(block.look.size));
-      text.setAttribute("data-cartouche-text", "1");
-      text.setAttribute("font-family", block.look.family);
-      text.setAttribute("font-weight", block.look.bold ? "700" : "400");
-      text.setAttribute("font-style", block.look.italic || block.placeholder ? "italic" : "normal");
-      text.setAttribute("text-decoration", block.look.underline && !block.placeholder ? "underline" : "none");
-      text.setAttribute("fill", block.placeholder ? "#6d6458" : block.look.color);
-      group.appendChild(text);
-      y += lineH;
-    }
-  }
+  const blockH = block.lineHeights.reduce((sum, value) => sum + value, 0);
+  let y = cy - blockH / 2;
+  block.lines.forEach((line, lineIndex) => {
+      const size = cartoucheLineSize(line, block.look.size);
+      const lineW = cartoucheLineWidth(line);
+      let x = block.look.align === "left"
+        ? cx - block.innerW / 2
+        : block.look.align === "right"
+          ? cx + block.innerW / 2 - lineW
+          : cx - lineW / 2;
+      const baseline = y + size * 0.78;
+      let index = 0;
+      while (index < line.length) {
+        const style = line[index].style;
+        const styleKey = cartoucheStyleKey(style);
+        let piece = "";
+        let pieceW = 0;
+        while (index < line.length && cartoucheStyleKey(line[index].style) === styleKey) {
+          piece += line[index].char;
+          pieceW += cartoucheCharWidth(line[index].char, style);
+          index += 1;
+        }
+        if (style.highlight) {
+          const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          mark.setAttribute("x", String(x));
+          mark.setAttribute("y", String(baseline - style.size * 0.78));
+          mark.setAttribute("width", String(Math.max(2, pieceW)));
+          mark.setAttribute("height", String(style.size + 4));
+          mark.setAttribute("rx", "3");
+          mark.setAttribute("fill", style.highlight);
+          mark.setAttribute("data-cartouche-highlight", "1");
+          group.appendChild(mark);
+        }
+        const text = svgText(piece, x, baseline, "start", String(style.size));
+        text.setAttribute("data-cartouche-text", "1");
+        text.setAttribute("font-family", cartoucheFamily(style.font));
+        text.setAttribute("font-weight", style.bold ? "700" : "400");
+        text.setAttribute("font-style", style.italic || block.placeholder ? "italic" : "normal");
+        text.setAttribute("text-decoration", style.underline && !block.placeholder ? "underline" : "none");
+        text.setAttribute("fill", style.color);
+        group.appendChild(text);
+        x += pieceW;
+      }
+      y += block.lineHeights[lineIndex];
+    });
   context.svg.appendChild(group);
   hits.push({
     kind: "cartouche",
@@ -975,8 +1046,29 @@ function shiftLyric(text, delta, systems) {
 
 function drawHeading(context, score, width, compact = false) {
   const svg = context.svg;
-  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "25" : "22");
+  const titleLook = creditLook(score, "title");
+  const titleSize = compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+  const titleY = Math.max(30, titleSize + 8);
+  const titleValue = score.title || "Sans titre";
+  const title = svgText(titleValue, width / 2, titleY, "middle", String(titleSize));
   title.setAttribute("data-heading", "title");
+  title.setAttribute("font-family", titleLook.family);
+  title.setAttribute("font-weight", titleLook.bold ? "700" : "400");
+  title.setAttribute("font-style", titleLook.italic ? "italic" : "normal");
+  title.setAttribute("text-decoration", titleLook.underline ? "underline" : "none");
+  title.setAttribute("fill", titleLook.color);
+  if (titleLook.background) {
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    const titleW = Math.max(24, titleValue.length * titleSize * 0.52);
+    mark.setAttribute("x", String(width / 2 - titleW / 2 - 8));
+    mark.setAttribute("y", String(titleY - titleSize));
+    mark.setAttribute("width", String(titleW + 16));
+    mark.setAttribute("height", String(titleSize + 10));
+    mark.setAttribute("rx", "8");
+    mark.setAttribute("fill", titleLook.background);
+    mark.setAttribute("data-heading-background", "title");
+    svg.appendChild(mark);
+  }
   svg.appendChild(title);
   const composer = creditLook(score, "composer");
   const arranger = creditLook(score, "arranger");
@@ -992,7 +1084,20 @@ function drawHeading(context, score, width, compact = false) {
     text.setAttribute("font-family", look.family);
     text.setAttribute("font-weight", look.bold ? "700" : "400");
     text.setAttribute("font-style", look.italic ? "italic" : "normal");
+    text.setAttribute("text-decoration", look.underline ? "underline" : "none");
     text.setAttribute("fill", look.color);
+    if (look.background && value) {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      const creditW = Math.max(16, String(value).length * size * 0.52);
+      mark.setAttribute("x", String(width - 16 - creditW - 6));
+      mark.setAttribute("y", String(y - size));
+      mark.setAttribute("width", String(creditW + 12));
+      mark.setAttribute("height", String(size + 8));
+      mark.setAttribute("rx", "6");
+      mark.setAttribute("fill", look.background);
+      mark.setAttribute("data-heading-background", kind);
+      svg.appendChild(mark);
+    }
     svg.appendChild(text);
   }
 }

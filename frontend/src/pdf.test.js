@@ -30,6 +30,7 @@ test("les pages du PDF coupent entre les systèmes", () => {
 
 test("le PDF garde la police du cartouche", async () => {
   const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("./pdf.js", import.meta.url), "utf8"));
+  assert.match(source, /data-heading='title'/);
   assert.match(source, /data-heading='composer'/);
   assert.match(source, /data-heading='arranger'/);
 });

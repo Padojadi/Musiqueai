@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=122">
+  <link rel="stylesheet" href="styles.css?v=123">
 </head>
 <body>
   <header class="bar">
@@ -26,7 +26,7 @@
       <div class="credits" data-module="ecrire">
         <input id="composer" aria-label="Compositeur" placeholder="Compositeur" autocomplete="off">
         <input id="arranger" aria-label="Arrangement" placeholder="Arrangement" autocomplete="off">
-        <button type="button" id="credit-font" data-cmd="credit-style" title="Police du compositeur et de l'arrangement" aria-expanded="false" aria-controls="credit-style">Police</button>
+        <button type="button" id="credit-font" data-cmd="credit-style" title="Police du titre, du compositeur et de l'arrangement" aria-expanded="false" aria-controls="credit-style">Police</button>
       </div>
     </div>
     <button type="button" id="mic" data-module="chanter" title="Chanter">🎤</button>
@@ -229,6 +229,7 @@
   <textarea id="cartouche" aria-label="Texte du cartouche" placeholder="Écrire ici" hidden></textarea>
   <div id="cartouche-style" class="lyric-style" hidden>
     <p class="lyric-style-title">Cartouche du bas</p>
+    <p class="cartouche-hint">Sélectionnez des mots pour ne changer que cette partie.</p>
     <label>Police <select id="cartouche-family" aria-label="Police du cartouche"></select></label>
     <label>Taille
       <input id="cartouche-size" type="range" min="12" max="36" step="1" value="18" aria-label="Taille du cartouche">
@@ -257,23 +258,28 @@
     <p id="cartouche-preview">Écrire ici</p>
   </div>
   <div id="credit-style" class="lyric-style" hidden>
-    <p class="lyric-style-title">Compositeur et arrangement</p>
+    <p class="lyric-style-title">Titre, compositeur et arrangement</p>
     <div class="lyric-toggles" role="group" aria-label="Ligne à régler">
+      <button type="button" data-credit-kind="title">Titre</button>
       <button type="button" data-credit-kind="composer" aria-pressed="true">Compositeur</button>
       <button type="button" data-credit-kind="arranger">Arrangement</button>
     </div>
-    <label>Police <select id="credit-family" aria-label="Police du compositeur ou de l'arrangement"></select></label>
+    <label>Police <select id="credit-family" aria-label="Police du titre, du compositeur ou de l'arrangement"></select></label>
     <label>Taille
-      <input id="credit-size" type="range" min="10" max="22" step="1" value="13" aria-label="Taille du compositeur ou de l'arrangement">
+      <input id="credit-size" type="range" min="10" max="22" step="1" value="13" aria-label="Taille du titre, du compositeur ou de l'arrangement">
       <span id="credit-size-value">13</span>
     </label>
     <div class="lyric-toggles" role="group" aria-label="Graisse et style des crédits">
       <button type="button" data-credit-style="bold">Gras</button>
       <button type="button" data-credit-style="italic">Italique</button>
+      <button type="button" data-credit-style="underline">Souligné</button>
     </div>
     <p>Couleur</p>
-    <div id="credit-color" class="swatches" role="group" aria-label="Couleur du compositeur ou de l'arrangement"></div>
-    <label class="cartouche-pick">Autre couleur <input id="credit-color-pick" type="color" value="#221c16" aria-label="Autre couleur du compositeur ou de l'arrangement"></label>
+    <div id="credit-color" class="swatches" role="group" aria-label="Couleur du titre, du compositeur ou de l'arrangement"></div>
+    <label class="cartouche-pick">Autre couleur <input id="credit-color-pick" type="color" value="#221c16" aria-label="Autre couleur du titre, du compositeur ou de l'arrangement"></label>
+    <p>Fond</p>
+    <div id="credit-background" class="swatches" role="group" aria-label="Fond du titre, du compositeur ou de l'arrangement"></div>
+    <label class="cartouche-pick">Autre fond <input id="credit-background-pick" type="color" value="#fff4d6" aria-label="Autre fond du titre, du compositeur ou de l'arrangement"></label>
     <p id="credit-preview">Compositeur</p>
   </div>
   <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
@@ -321,6 +327,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=122"></script>
+  <script src="dist/app.js?v=123"></script>
 </body>
 </html>

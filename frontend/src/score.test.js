@@ -15,8 +15,10 @@ import {
   systemIndex,
   addWriting,
   cartoucheOf,
+  cartoucheStyleAt,
   creditStyleOf,
   styleCartouche,
+  styleCartoucheSelection,
   styleCredit,
   writeCartouche,
   isInstrumentStave,
@@ -905,4 +907,39 @@ test("le compositeur et l'arrangement gardent chacun leur police", () => {
   const saved = JSON.parse(exportJson(score));
   assert.equal(saved.creditStyle.composer.font, "Caveat");
   assert.equal(saved.creditStyle.arranger.font, "Outfit");
+});
+
+test("une sélection du cartouche ne change que les mots choisis", () => {
+  const score = createScore();
+  writeCartouche(score, "Pour la chorale");
+  styleCartoucheSelection(score, 8, 15, { font: "Caveat", color: "#8C2F2A", background: "#fff4d6", bold: true });
+  const start = cartoucheStyleAt(score, 0);
+  const chosen = cartoucheStyleAt(score, 8);
+  assert.equal(start.font, "Literata");
+  assert.equal(start.color, "#221c16");
+  assert.equal(start.highlight, "");
+  assert.equal(chosen.font, "Caveat");
+  assert.equal(chosen.color, "#8c2f2a");
+  assert.equal(chosen.highlight, "#fff4d6");
+  assert.equal(chosen.bold, true);
+  assert.equal(cartoucheOf(score).background, "#fffaf2");
+  writeCartouche(score, "Pour la chorale !");
+  assert.equal(cartoucheStyleAt(score, 8).font, "Caveat");
+  const saved = JSON.parse(exportJson(score));
+  assert.equal(saved.cartouche.runs.some((run) => run.text.includes("chorale") && run.font === "Caveat"), true);
+});
+
+test("le titre du chant garde sa police, son fond et sa forme", () => {
+  const score = createScore();
+  assert.equal(creditStyleOf(score, "title").size, 22);
+  styleCredit(score, "title", { font: "Caveat", size: 48, bold: true, italic: true, underline: true, color: "#1d4e89", background: "#fff4d6" });
+  const title = creditStyleOf(score, "title");
+  assert.equal(title.font, "Caveat");
+  assert.equal(title.size, 40);
+  assert.equal(title.bold, true);
+  assert.equal(title.underline, true);
+  assert.equal(title.background, "#fff4d6");
+  assert.equal(creditStyleOf(score, "composer").font, "Georgia");
+  const saved = JSON.parse(exportJson(score));
+  assert.equal(saved.creditStyle.title.font, "Caveat");
 });
