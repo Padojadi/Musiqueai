@@ -52241,7 +52241,7 @@ ${xml}
     if (next !== value) return Volta.type.END;
     return Volta.type.MID;
   }
-  var PDF_NOTE_SCALE = 63;
+  var PDF_NOTE_SCALE = 42;
   var PDF_REST_SCALE = 34;
   function buildNote(event, clef, selectedIds, pitchFocus2, compact = false, glyphScale = PDF_NOTE_SCALE) {
     const note = new StaveNote({
@@ -52265,13 +52265,13 @@ ${xml}
     if (event.ornament) note.addModifier(new Ornament(event.ornament), 0);
     if (event.chord) {
       note.addModifier(
-        new Annotation(event.chord).setVerticalJustification(Annotation.VerticalJustify.TOP).setFont("Georgia", compact ? 15 : 13, "bold"),
+        new Annotation(event.chord).setVerticalJustification(Annotation.VerticalJustify.TOP).setFont("Georgia", compact ? 10 : 13, "bold"),
         0
       );
     }
     if (event.dynamic) {
       note.addModifier(
-        new Annotation(event.dynamic).setVerticalJustification(Annotation.VerticalJustify.BOTTOM).setFont("Georgia", compact ? 17 : 15, "italic"),
+        new Annotation(event.dynamic).setVerticalJustification(Annotation.VerticalJustify.BOTTOM).setFont("Georgia", compact ? 11 : 15, "italic"),
         0
       );
     }
@@ -52431,7 +52431,7 @@ ${xml}
     try {
       if (!options.compact) return paintScore(container, score2, options);
       let hits2 = [];
-      for (const glyphScale of [63, 54, 46, 40, 34]) {
+      for (const glyphScale of [42, 36, 30, 26, 22]) {
         hits2 = paintScore(container, score2, { ...options, glyphScale });
         if (!container.querySelector("[data-overflow]")) return hits2;
       }
@@ -52451,7 +52451,7 @@ ${xml}
     const lineSpans = scoreLines(score2, perLine);
     const lines = lineSpans.length;
     const look = lyricLook(score2);
-    if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.96));
+    if (options.compact) look.size = Math.max(12, Math.round(look.size * 0.64));
     const depth = lyricDepthOf(score2);
     const extraLines = Math.max(0, depth - 1);
     const sung = depth > 0;
@@ -52859,18 +52859,15 @@ ${xml}
       const slot = anchor ? slotOf(systems, anchor) : null;
       if (!slot) continue;
       const inset = 3;
-      const room = slot.right - slot.left - inset * 2;
       for (let step = 0; step < 8; step += 1) {
         const box = boxOf(text2);
         if (!box) break;
-        if (box.width > room) {
-          const size = Number(text2.getAttribute("font-size")) || 12;
-          if (size > 10) {
-            text2.setAttribute("font-size", String(size - 1));
-            continue;
-          }
-        }
         if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
+        const size = Number(text2.getAttribute("font-size")) || 12;
+        if (size > 10) {
+          text2.setAttribute("font-size", String(Math.max(10, size - 1)));
+          continue;
+        }
         const width = box.width;
         let x = Number(text2.getAttribute("x")) || (box.x + box.right) / 2;
         if (box.x < slot.left + inset) x += slot.left + inset - box.x;
@@ -52881,10 +52878,27 @@ ${xml}
         break;
       }
     }
+    const lyrics = [...svg.querySelectorAll("[data-lyric]")];
+    for (let step = 0; step < 6; step += 1) {
+      let tight = false;
+      for (let index = 0; index < lyrics.length; index += 1) {
+        const box = boxOf(lyrics[index]);
+        const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
+        if (!box || !next) continue;
+        if (Math.abs(box.y - next.y) > 8) continue;
+        if (box.right + 2 <= next.x) continue;
+        tight = true;
+        for (const text2 of [lyrics[index], lyrics[index + 1]]) {
+          const size = Number(text2.getAttribute("font-size")) || 12;
+          if (size > 9) text2.setAttribute("font-size", String(size - 1));
+        }
+      }
+      if (!tight) break;
+    }
   }
   function drawHeading(context, score2, width, compact = false) {
     const svg = context.svg;
-    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", compact ? "24" : "22");
+    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", compact ? "16" : "22");
     title.setAttribute("data-heading", "title");
     svg.appendChild(title);
     const credits = [
@@ -52892,7 +52906,7 @@ ${xml}
       ["arranger", score2.arranger, 40]
     ];
     for (const [kind, value, y] of credits) {
-      const text2 = svgText(value || "", width - 16, y, "end", compact ? "17" : "13");
+      const text2 = svgText(value || "", width - 16, y, "end", compact ? "11" : "13");
       text2.setAttribute("data-heading", kind);
       svg.appendChild(text2);
     }
