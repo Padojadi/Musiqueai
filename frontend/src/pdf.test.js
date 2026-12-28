@@ -28,6 +28,16 @@ test("les pages du PDF coupent entre les systèmes", () => {
   assert.deepEqual(packed[1], { top: 600, height: 300 });
 });
 
+test("une bibliothèque trop lourde laisse encore ouvrir le chant", async () => {
+  const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("./app.js", import.meta.url), "utf8"));
+  assert.match(source, /function saveLibrary\(scores\)/);
+  assert.match(source, /QuotaExceededError/);
+  assert.match(source, /kept = kept\.slice\(0, -1\)/);
+  const receive = source.slice(source.indexOf("async function receiveFile"), source.indexOf("async function takeInbox"));
+  assert.match(receive, /data = await importDocument\(name, bytes\)/);
+  assert.doesNotMatch(receive, /openScore\(data\);\n    pinStatus[\s\S]*catch \(error\)/);
+});
+
 test("le PDF garde la police du cartouche", async () => {
   const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("./pdf.js", import.meta.url), "utf8"));
   assert.match(source, /data-heading='title'/);
