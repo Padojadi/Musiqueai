@@ -19459,8 +19459,8 @@
     const slices = melodySlices(score2, source.id);
     const sounding2 = [];
     slices.forEach((slice, sliceIndex) => {
-      slice.notes.forEach((midi, noteIndex) => {
-        if (midi != null) sounding2.push({ sliceIndex, noteIndex });
+      slice.notes.forEach((midi, noteIndex2) => {
+        if (midi != null) sounding2.push({ sliceIndex, noteIndex: noteIndex2 });
       });
     });
     const last = sounding2[sounding2.length - 1];
@@ -19468,11 +19468,11 @@
     let prevVoices = null;
     return slices.map((slice, sliceIndex) => ({
       measureIndex: slice.measureIndex,
-      row: slice.notes.map((midi, noteIndex) => {
-        const event = slice.events[noteIndex];
+      row: slice.notes.map((midi, noteIndex2) => {
+        const event = slice.events[noteIndex2];
         if (midi == null) return { event, voices: null, chord: null };
         const rel = mod(midi - tonic);
-        const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex);
+        const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex2);
         const chord = placeChord(chooseChord(rel, minor, previous, isLast), tonic);
         const voices = voiceChord(chord, midi, prevVoices, strict);
         previous = chord;
@@ -22726,6 +22726,7 @@ ${xml}
       };
       this.spoken = /* @__PURE__ */ new Map();
       this.holder = null;
+      this.starting = false;
     }
     level() {
       return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
@@ -22880,6 +22881,7 @@ ${xml}
     }
     async playUrl(url, score2, fromSeconds) {
       this.stop(false);
+      this.starting = true;
       this.blocked = false;
       this.muted = false;
       this.score = score2;
@@ -22887,6 +22889,7 @@ ${xml}
       const level = this.level();
       if (level <= 1e-3) {
         this.muted = true;
+        this.starting = false;
         return;
       }
       const output = this.ensureOutput();
@@ -22899,6 +22902,7 @@ ${xml}
       const pending = output.play();
       this.mode = "file";
       this.state = "playing";
+      this.starting = false;
       try {
         this.timeline = buildTimeline(score2);
       } catch {
@@ -22937,6 +22941,8 @@ ${xml}
     async prepareNeural(score2) {
       this.neural = /* @__PURE__ */ new Map();
       if (!score2?.neuralVoices || (score2.language || "fr") !== "fr") return;
+      const hasLyric = (score2.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+      if (!hasLyric) return;
       const listed = await loadNeuralVoices();
       if (!listed?.available) return;
       this.onprogress("Pr\xE9paration des voix neuronales\u2026");
@@ -23040,6 +23046,7 @@ ${xml}
       }
       this.stop(false);
       const generation = this.generation;
+      this.starting = true;
       this.blocked = false;
       this.voiced = 0;
       this.score = score2;
@@ -23050,27 +23057,41 @@ ${xml}
       } catch {
         this.neural = /* @__PURE__ */ new Map();
       }
-      if (this.generation !== generation) return;
+      if (this.generation !== generation) {
+        this.starting = false;
+        return;
+      }
       await this.wakeOutput();
       if (this.context?.state === "suspended") this.hearDirect();
-      if (this.blocked || !this.context || !this.output) return;
+      if (this.blocked || !this.context || !this.output) {
+        this.starting = false;
+        return;
+      }
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
         this.timeline = buildTimeline(score2);
       } catch {
         this.timeline = null;
+        this.starting = false;
         return;
       }
       this.unit = 60 / tempo / 96;
       this.total = this.timeline.total * this.unit;
-      if (!(this.total > 0) || !Number.isFinite(this.total)) return;
+      if (!(this.total > 0) || !Number.isFinite(this.total)) {
+        this.starting = false;
+        return;
+      }
       const level = this.level();
       if (level <= 1e-3) {
         this.muted = true;
+        this.starting = false;
         return;
       }
       this.muted = false;
-      if (this.generation !== generation) return;
+      if (this.generation !== generation) {
+        this.starting = false;
+        return;
+      }
       this.master = this.context.createGain();
       this.master.connect(this.sink);
       this.master.gain.value = 1;
@@ -23115,10 +23136,12 @@ ${xml}
           const startAt = audioAt == null ? this.context.currentTime + 0.05 : Math.max(audioAt, this.context.currentTime + 0.02);
           if (audioAt == null) this.origin = startAt - cursor2;
           this.playSlice(buffer, startAt);
+          this.starting = false;
           audioAt = startAt + Math.min(step, this.total - cursor2);
         }
         cursor2 += step;
       }
+      if (this.generation === generation) this.starting = false;
     }
     async renderSlice(from, until, tail) {
       const length = Math.max(0.05, until - from + tail);
@@ -23504,6 +23527,7 @@ ${xml}
       this.master = null;
       this.mode = null;
       this.state = "stopped";
+      this.starting = false;
       this.timeline = null;
       if (notify) this.onstop();
     }
@@ -28984,12 +29008,12 @@ ${xml}
       this.break_on_indices = indices;
       return this;
     }
-    setPartialBeamSideAt(noteIndex, side) {
-      this.forcedPartialDirections[noteIndex] = side;
+    setPartialBeamSideAt(noteIndex2, side) {
+      this.forcedPartialDirections[noteIndex2] = side;
       return this;
     }
-    unsetPartialBeamSideAt(noteIndex) {
-      delete this.forcedPartialDirections[noteIndex];
+    unsetPartialBeamSideAt(noteIndex2) {
+      delete this.forcedPartialDirections[noteIndex2];
       return this;
     }
     getSlopeY(x, first_x_px, first_y_px, slope) {
@@ -29109,11 +29133,11 @@ ${xml}
         }
       }
     }
-    lookupBeamDirection(duration, prev_tick, tick, next_tick, noteIndex) {
+    lookupBeamDirection(duration, prev_tick, tick, next_tick, noteIndex2) {
       if (duration === "4") {
         return BEAM_LEFT;
       }
-      const forcedBeamDirection = this.forcedPartialDirections[noteIndex];
+      const forcedBeamDirection = this.forcedPartialDirections[noteIndex2];
       if (forcedBeamDirection)
         return forcedBeamDirection;
       const lookup_duration = `${Tables2.durationToNumber(duration) / 2}`;
@@ -29127,7 +29151,7 @@ ${xml}
       } else if (!prev_note_gets_beam && next_note_gets_beam && note_gets_beam) {
         return BEAM_RIGHT;
       }
-      return this.lookupBeamDirection(lookup_duration, prev_tick, tick, next_tick, noteIndex);
+      return this.lookupBeamDirection(lookup_duration, prev_tick, tick, next_tick, noteIndex2);
     }
     getBeamLines(duration) {
       const tick_of_duration = Tables2.durationToTicks(duration);
@@ -36620,8 +36644,8 @@ ${xml}
   }
   function getRestLineForNextNoteGroup(notes, currRestLine, currNoteIndex, compare) {
     let nextRestLine = currRestLine;
-    for (let noteIndex = currNoteIndex + 1; noteIndex < notes.length; noteIndex++) {
-      const note = notes[noteIndex];
+    for (let noteIndex2 = currNoteIndex + 1; noteIndex2 < notes.length; noteIndex2++) {
+      const note = notes[noteIndex2];
       if (isNote(note) && !note.isRest() && !note.shouldIgnoreTicks()) {
         nextRestLine = note.getLineForRest();
         break;
@@ -39290,8 +39314,8 @@ ${xml}
       const beam = new Beam(params.notes, (_a = params.options) === null || _a === void 0 ? void 0 : _a.autoStem).setContext(this.context);
       beam.breakSecondaryAt((_c = (_b = params.options) === null || _b === void 0 ? void 0 : _b.secondaryBeamBreaks) !== null && _c !== void 0 ? _c : []);
       if ((_d = params.options) === null || _d === void 0 ? void 0 : _d.partialBeamDirections) {
-        Object.entries((_e = params.options) === null || _e === void 0 ? void 0 : _e.partialBeamDirections).forEach(([noteIndex, direction]) => {
-          beam.setPartialBeamSideAt(Number(noteIndex), direction);
+        Object.entries((_e = params.options) === null || _e === void 0 ? void 0 : _e.partialBeamDirections).forEach(([noteIndex2, direction]) => {
+          beam.setPartialBeamSideAt(Number(noteIndex2), direction);
         });
       }
       this.renderQ.push(beam);
@@ -54749,6 +54773,12 @@ ${xml}
     pinStatus(`${item.title || "Partition"} ferm\xE9e.`);
   }
   var accountSync = Promise.resolve();
+  function portPianoScore(target) {
+    if (!isPianoReduction(target)) return false;
+    assignInstrumentStaves(target);
+    assignVoiceStaves(target);
+    return true;
+  }
   function portImportedScores(scores) {
     let done = [];
     try {
@@ -54858,6 +54888,7 @@ ${xml}
     importedAudio = null;
     score = cloneScore(next);
     separateVoices(score);
+    portPianoScore(score);
     if (!score.id) score.id = uid("p");
     if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
     const saved = sessions.get(score.id);
@@ -54978,11 +55009,17 @@ ${xml}
       });
     } catch (error) {
       scoreEl.replaceChildren();
+      noteIndex = /* @__PURE__ */ new Map();
+      litNotes = /* @__PURE__ */ new Set();
+      playingPaint = "";
       pinnedStatus = "Port\xE9e illisible.";
       statusEl.textContent = pinnedStatus;
       console.error(error);
       return;
     }
+    indexNotes();
+    litNotes = /* @__PURE__ */ new Set();
+    playingPaint = "";
     paintPiano();
     paintInstrumentMix();
     markButtons();
@@ -58132,27 +58169,53 @@ ${xml}
     button.setAttribute("aria-label", NAMES2[key.midi % 12] + (Math.floor(key.midi / 12) - 1));
     return button;
   }
+  var noteIndex = /* @__PURE__ */ new Map();
+  var litNotes = /* @__PURE__ */ new Set();
+  var playingPaint = "";
+  function indexNotes() {
+    noteIndex = /* @__PURE__ */ new Map();
+    const svg = scoreEl.querySelector("svg");
+    if (!svg) return;
+    svg.querySelectorAll("[data-note-id]").forEach((element) => {
+      const id = element.getAttribute("data-note-id");
+      if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+    });
+    svg.querySelectorAll("[id]").forEach((element) => {
+      const id = element.id.startsWith("vf-") ? element.id.slice(3) : element.id;
+      if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+    });
+  }
+  function colorNote(id, fill) {
+    const element = noteIndex.get(id);
+    if (!element) return;
+    element.querySelectorAll("path").forEach((path) => {
+      path.setAttribute("fill", fill);
+      path.setAttribute("stroke", fill);
+    });
+  }
+  function restingFill(id) {
+    if (id === selectedId) return "#8c2f2a";
+    if (noteIndex.get(id)?.getAttribute("data-correction")) return "#2458a6";
+    return "#221c16";
+  }
   function paintPlaying(ids, midis) {
     activeMidis = midis;
-    const svg = scoreEl.querySelector("svg");
-    if (svg && score) {
-      const active = new Set(ids);
-      for (const measure of score.measures) {
-        for (const stave of score.staves) {
-          for (const event of measure.events[stave.id] || []) {
-            const element = svg.querySelector(`[id="${event.id}"], [id="vf-${event.id}"]`);
-            if (!element) continue;
-            const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : event.correction ? "#2458a6" : "#221c16";
-            element.querySelectorAll("path").forEach((path) => {
-              path.setAttribute("fill", fill);
-              path.setAttribute("stroke", fill);
-            });
-          }
-        }
-      }
+    const key = `${ids.join(",")}|${[...midis].join(",")}|${selectedId || ""}`;
+    if (key === playingPaint && noteIndex.size) {
+      return;
     }
-    pianoEl.querySelectorAll("[data-midi]").forEach((key) => {
-      key.classList.toggle("on", midis.has(Number(key.dataset.midi)));
+    playingPaint = key;
+    if (scoreEl.querySelector("svg") && score) {
+      if (!noteIndex.size) indexNotes();
+      const active = new Set(ids);
+      for (const id of litNotes) {
+        if (!active.has(id)) colorNote(id, restingFill(id));
+      }
+      for (const id of active) colorNote(id, "#1f6b4a");
+      litNotes = active;
+    }
+    pianoEl.querySelectorAll("[data-midi]").forEach((keyEl2) => {
+      keyEl2.classList.toggle("on", midis.has(Number(keyEl2.dataset.midi)));
     });
   }
   function pitchFromMidi2(midi) {
@@ -58166,8 +58229,15 @@ ${xml}
   }
   document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
+    if (player.starting) return;
+    if (portPianoScore(score)) {
+      remember();
+      draw();
+    }
     player.prime();
-    if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Pr\xE9paration des voix neuronales\u2026";
+    if (player.state !== "paused") {
+      statusEl.textContent = score.neuralVoices && neuralAvailable ? "Pr\xE9paration des voix neuronales\u2026" : "Pr\xE9paration de la lecture\u2026";
+    }
     const job = player.state === "paused" ? player.resume() : player.play(score, 0);
     Promise.resolve(job).then(() => {
       if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";

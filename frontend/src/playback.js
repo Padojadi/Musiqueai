@@ -557,6 +557,7 @@ export class Performance {
     this.onprogress = () => {};
     this.spoken = new Map();
     this.holder = null;
+    this.starting = false;
   }
 
   level() {
@@ -725,6 +726,7 @@ export class Performance {
 
   async playUrl(url, score, fromSeconds) {
     this.stop(false);
+    this.starting = true;
     this.blocked = false;
     this.muted = false;
     this.score = score;
@@ -732,6 +734,7 @@ export class Performance {
     const level = this.level();
     if (level <= 0.001) {
       this.muted = true;
+      this.starting = false;
       return;
     }
     const output = this.ensureOutput();
@@ -744,6 +747,7 @@ export class Performance {
     const pending = output.play();
     this.mode = "file";
     this.state = "playing";
+    this.starting = false;
     try {
       this.timeline = buildTimeline(score);
     } catch {
@@ -784,6 +788,8 @@ export class Performance {
   async prepareNeural(score) {
     this.neural = new Map();
     if (!score?.neuralVoices || (score.language || "fr") !== "fr") return;
+    const hasLyric = (score.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+    if (!hasLyric) return;
     const listed = await loadNeuralVoices();
     if (!listed?.available) return;
     this.onprogress("Préparation des voix neuronales…");
@@ -889,6 +895,7 @@ export class Performance {
     }
     this.stop(false);
     const generation = this.generation;
+    this.starting = true;
     this.blocked = false;
     this.voiced = 0;
     this.score = score;
@@ -899,27 +906,41 @@ export class Performance {
     } catch {
       this.neural = new Map();
     }
-    if (this.generation !== generation) return;
+    if (this.generation !== generation) {
+      this.starting = false;
+      return;
+    }
     await this.wakeOutput();
     if (this.context?.state === "suspended") this.hearDirect();
-    if (this.blocked || !this.context || !this.output) return;
+    if (this.blocked || !this.context || !this.output) {
+      this.starting = false;
+      return;
+    }
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     try {
       this.timeline = buildTimeline(score);
     } catch {
       this.timeline = null;
+      this.starting = false;
       return;
     }
     this.unit = (60 / tempo) / 96;
     this.total = this.timeline.total * this.unit;
-    if (!(this.total > 0) || !Number.isFinite(this.total)) return;
+    if (!(this.total > 0) || !Number.isFinite(this.total)) {
+      this.starting = false;
+      return;
+    }
     const level = this.level();
     if (level <= 0.001) {
       this.muted = true;
+      this.starting = false;
       return;
     }
     this.muted = false;
-    if (this.generation !== generation) return;
+    if (this.generation !== generation) {
+      this.starting = false;
+      return;
+    }
     this.master = this.context.createGain();
     this.master.connect(this.sink);
     this.master.gain.value = 1;
@@ -969,10 +990,12 @@ export class Performance {
           : Math.max(audioAt, this.context.currentTime + 0.02);
         if (audioAt == null) this.origin = startAt - cursor;
         this.playSlice(buffer, startAt);
+        this.starting = false;
         audioAt = startAt + Math.min(step, this.total - cursor);
       }
       cursor += step;
     }
+    if (this.generation === generation) this.starting = false;
   }
 
   async renderSlice(from, until, tail) {
@@ -1382,6 +1405,7 @@ export class Performance {
     this.master = null;
     this.mode = null;
     this.state = "stopped";
+    this.starting = false;
     this.timeline = null;
     if (notify) this.onstop();
   }
