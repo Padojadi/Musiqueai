@@ -133,7 +133,7 @@ export async function renderScorePdf(svg) {
       piece.width = pixelWidth;
       piece.height = pixelHeight;
       const pieceContext = piece.getContext("2d");
-      pieceContext.fillStyle = "#fffaf2";
+      pieceContext.fillStyle = "#fff";
       pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
       pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
       const jpeg = new Uint8Array(await new Promise((resolve) => {
