@@ -496,7 +496,7 @@ cartoucheEl?.addEventListener("input", () => {
   remember();
   draw();
   paintCartoucheStyle();
-  cartoucheEl.focus();
+  cartoucheEl.focus({ preventScroll: true });
   cartoucheEl.setSelectionRange(start, end);
 });
 cartoucheEl?.addEventListener("keydown", (event) => {
@@ -672,6 +672,7 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("scroll", () => {
   if (editingCartouche) placeCartoucheEditor();
+  if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
 }, true);
 
 startAccess().then((session) => { if (session) boot(); });
@@ -1013,11 +1014,17 @@ function draw() {
           ? `${tuplet.notes.length}/3`
           : passageLabel();
   }
-  if (editingCartouche) placeCartoucheEditor();
+  if (editingCartouche) {
+    placeCartoucheEditor();
+    return;
+  }
   const caret = scoreEl.querySelector("[data-caret]");
   if (!caret) return;
   const box = caret.getBoundingClientRect();
-  if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
+  const caretNearView = box.bottom >= -80 && box.top <= window.innerHeight + 80;
+  if (caretNearView && (box.bottom < 64 || box.top > window.innerHeight - 24)) {
+    caret.scrollIntoView({ block: "center", inline: "nearest" });
+  }
 }
 
 function passageLabel() {
@@ -2504,10 +2511,11 @@ function openCartouche() {
   cartoucheEl.hidden = false;
   placeCartoucheEditor();
   openCartoucheStyle();
-  cartoucheEl.focus();
+  cartoucheEl.focus({ preventScroll: true });
   const oval = scoreEl.querySelector("[data-cartouche]");
   oval?.scrollIntoView({ block: "center", inline: "nearest" });
   placeCartoucheEditor();
+  placeCartoucheStyle();
   statusEl.textContent = "Écrivez le texte du cartouche, puis réglez police, taille, couleurs et fond.";
 }
 
@@ -2530,7 +2538,10 @@ function closeCartoucheEdit() {
   editingCartouche = false;
   if (cartoucheEl) cartoucheEl.hidden = true;
   closeCartoucheStyle();
-  if (wasEditing && score) draw();
+  if (wasEditing && score) {
+    draw();
+    scoreEl.querySelector("[data-cartouche]")?.scrollIntoView({ block: "center", inline: "nearest" });
+  }
 }
 
 function placeCartoucheStyle() {
@@ -2538,8 +2549,11 @@ function placeCartoucheStyle() {
   const rect = cartoucheOpenEl.getBoundingClientRect();
   const width = cartoucheStyleEl.offsetWidth || 300;
   const height = cartoucheStyleEl.offsetHeight || 360;
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  let top = rect.bottom + 8;
+  const buttonVisible = rect.bottom > 8 && rect.top < window.innerHeight - 8;
+  const left = buttonVisible
+    ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    : Math.max(8, Math.round((window.innerWidth - width) / 2));
+  let top = buttonVisible ? rect.bottom + 8 : 8;
   if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
   cartoucheStyleEl.style.left = `${left}px`;
   cartoucheStyleEl.style.top = `${top}px`;
