@@ -15,7 +15,9 @@ import {
   systemIndex,
   addWriting,
   cartoucheOf,
+  creditStyleOf,
   styleCartouche,
+  styleCredit,
   writeCartouche,
   isInstrumentStave,
   removeInstrumentStaves,
@@ -882,4 +884,25 @@ test("le cartouche du bas garde son texte et son style", () => {
   const saved = JSON.parse(exportJson(score));
   assert.equal(saved.cartouche.text, look.text);
   assert.equal(saved.cartouche.font, "Caveat");
+});
+
+test("le compositeur et l'arrangement gardent chacun leur police", () => {
+  const score = createScore();
+  assert.equal(creditStyleOf(score, "composer").font, "Georgia");
+  assert.equal(creditStyleOf(score, "arranger").size, 13);
+  styleCredit(score, "composer", { font: "Caveat", size: 40, bold: true, italic: true, color: "#8C2F2A" });
+  styleCredit(score, "arranger", { font: "Outfit", size: 8, color: "#1d4e89" });
+  const composer = creditStyleOf(score, "composer");
+  const arranger = creditStyleOf(score, "arranger");
+  assert.equal(composer.font, "Caveat");
+  assert.equal(composer.size, 22);
+  assert.equal(composer.bold, true);
+  assert.equal(composer.italic, true);
+  assert.equal(composer.color, "#8c2f2a");
+  assert.equal(arranger.font, "Outfit");
+  assert.equal(arranger.size, 10);
+  assert.equal(arranger.color, "#1d4e89");
+  const saved = JSON.parse(exportJson(score));
+  assert.equal(saved.creditStyle.composer.font, "Caveat");
+  assert.equal(saved.creditStyle.arranger.font, "Outfit");
 });

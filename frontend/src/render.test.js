@@ -227,6 +227,21 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(composer.getAttribute("text-anchor"), "end");
   assert.ok(Number(composer.getAttribute("x")) > Number(title.getAttribute("x")));
   assert.ok(Number(arranger.getAttribute("y")) > Number(composer.getAttribute("y")));
+  headed.creditStyle = {
+    composer: { font: "Caveat", size: 18, bold: true, italic: true, color: "#8c2f2a" },
+    arranger: { font: "Outfit", size: 12, color: "#1d4e89" },
+  };
+  renderScore(host, headed, { width: 800 });
+  const styledComposer = host.querySelector("[data-heading='composer']");
+  const styledArranger = host.querySelector("[data-heading='arranger']");
+  assert.match(styledComposer.getAttribute("font-family"), /Caveat/);
+  assert.equal(styledComposer.getAttribute("font-size"), "18");
+  assert.equal(styledComposer.getAttribute("font-weight"), "700");
+  assert.equal(styledComposer.getAttribute("font-style"), "italic");
+  assert.equal(styledComposer.getAttribute("fill"), "#8c2f2a");
+  assert.match(styledArranger.getAttribute("font-family"), /Outfit/);
+  assert.equal(styledArranger.getAttribute("font-size"), "12");
+  assert.equal(styledArranger.getAttribute("fill"), "#1d4e89");
 
   const rested = createScore();
   rested.measures = rested.measures.slice(0, 2);
