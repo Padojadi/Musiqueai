@@ -1006,7 +1006,11 @@ function portImportedScores(scores) {
     seen.add(item.id);
     changed = true;
   }
-  localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+  try {
+    localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+  } catch {
+    /* Le report des portées déjà fait reste valable pour cette ouverture. */
+  }
   return changed;
 }
 
@@ -4156,8 +4160,27 @@ function loadLibrary() {
   }
 }
 
+function quotaExceeded(error) {
+  return error?.name === "QuotaExceededError" || error?.code === 22 || error?.code === 1014;
+}
+
 function saveLibrary(scores) {
-  localStorage.setItem(LIBRARY, JSON.stringify(scores));
+  let kept = Array.isArray(scores) ? scores.slice(0, 30) : [];
+  while (kept.length) {
+    try {
+      localStorage.setItem(LIBRARY, JSON.stringify(kept));
+      return kept;
+    } catch (error) {
+      if (!quotaExceeded(error)) return [];
+      kept = kept.slice(0, -1);
+    }
+  }
+  try {
+    localStorage.removeItem(LIBRARY);
+  } catch {
+    /* Le chant ouvert reste en mémoire même si le navigateur refuse d'écrire. */
+  }
+  return [];
 }
 
 function worthKeeping(item) {
@@ -4376,19 +4399,21 @@ async function receiveFile(input) {
   }
   input.value = "";
   await new Promise((resolve) => setTimeout(resolve, 20));
+  let data;
   try {
-    const data = await importDocument(name, bytes);
-    data.id = uid("p");
-    const notes = noteCount(data);
-    openScore(data);
-    pinStatus(notes
-      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
-      : "Le fichier ne contient aucune note.");
-    revealScore();
+    data = await importDocument(name, bytes);
   } catch (error) {
     if (error?.message === "pdf") showImportedPdf(name, bytes);
     else pinStatus("Fichier illisible. Le chant en cours est conservé.");
+    return;
   }
+  data.id = uid("p");
+  const notes = noteCount(data);
+  openScore(data);
+  pinStatus(notes
+    ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+    : "Le fichier ne contient aucune note.");
+  revealScore();
 }
 
 async function takeInbox() {
@@ -4415,19 +4440,23 @@ async function takeInbox() {
     return;
   }
   if (!record?.bytes) return;
+  const name = record.name || "partition.pdf";
+  const bytes = new Uint8Array(record.bytes);
+  let data;
   try {
-    const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
-    data.id = uid("p");
-    const notes = noteCount(data);
-    openScore(data);
-    pinStatus(notes
-      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
-      : "Le fichier ne contient aucune note.");
-    revealScore();
+    data = await importDocument(name, bytes);
   } catch (error) {
-    if (error?.message === "pdf") showImportedPdf(record.name || "partition.pdf", new Uint8Array(record.bytes));
+    if (error?.message === "pdf") showImportedPdf(name, bytes);
     else pinStatus("Fichier illisible. Le chant en cours est conservé.");
+    return;
   }
+  data.id = uid("p");
+  const notes = noteCount(data);
+  openScore(data);
+  pinStatus(notes
+    ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+    : "Le fichier ne contient aucune note.");
+  revealScore();
 }
 
 function fileBase(value) {
@@ -4466,7 +4495,7 @@ async function download(kind) {
         statusEl.textContent = "PDF impossible";
         return;
       }
-      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score), exportJson(score));
       saveFile(file, "application/pdf", `${base}.pdf`);
       statusEl.textContent = "PDF enregistré en portrait, avec quatre mesures par ligne. Il pourra être réimporté, modifié et écouté.";
     } catch {

@@ -576,3 +576,88 @@ test("les mesures chargées s'élargissent, les mesures légères se resserrent"
     assert.ok(widths.every((width) => width > 40));
   }
 });
+
+test("les notes simultanées de deux voix restent alignées dans l'éditeur", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.Element = dom.window.Element;
+  globalThis.Node = dom.window.Node;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+
+  const { addPart, createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.keySignature = "Eb";
+  score.staves = [];
+  score.measures = [];
+  addPart(score, "soprano");
+  addPart(score, "alto");
+  const [soprano, alto] = score.staves;
+  for (let index = 0; index < 4; index += 1) {
+    insertEvent(score, soprano.id, 0, index, makeEvent({
+      pitches: [{ step: "b", octave: 4, accidental: null }],
+      duration: "q",
+    }));
+    insertEvent(score, alto.id, 0, index, makeEvent({
+      pitches: [{ step: "e", octave: 4, accidental: null }],
+      duration: "q",
+    }));
+  }
+  renderScore(host, score, { width: 1100 });
+  const sopranoIds = score.measures[0].events[soprano.id].map((event) => event.id);
+  const altoIds = score.measures[0].events[alto.id].map((event) => event.id);
+  const xOf = (id) => {
+    const path = host.querySelector(`[data-note-id="${id}"] .vf-notehead path`)?.getAttribute("d") || "";
+    const match = path.match(/M\s*(-?\d+(?:\.\d+)?)/);
+    return match ? Number(match[1]) : NaN;
+  };
+  for (let index = 0; index < 4; index += 1) {
+    const sopranoX = xOf(sopranoIds[index]);
+    const altoX = xOf(altoIds[index]);
+    assert.ok(Number.isFinite(sopranoX) && Number.isFinite(altoX));
+    assert.ok(Math.abs(sopranoX - altoX) < 2, `voix décalées : ${sopranoX} / ${altoX}`);
+  }
+});
+
+test("les notes de même départ restent alignées quand les voix n'ont pas le même rythme", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.SVGElement = dom.window.SVGElement;
+  globalThis.Element = dom.window.Element;
+  globalThis.Node = dom.window.Node;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+  dom.window.HTMLElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+
+  const { addPart, createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.staves = [];
+  score.measures = [];
+  addPart(score, "soprano");
+  addPart(score, "alto");
+  const [soprano, alto] = score.staves;
+  insertEvent(score, soprano.id, 0, 0, makeEvent({ rest: true, pitches: [], duration: "q" }));
+  insertEvent(score, soprano.id, 0, 1, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  insertEvent(score, soprano.id, 0, 2, makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "h" }));
+  insertEvent(score, alto.id, 0, 0, makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "h" }));
+  insertEvent(score, alto.id, 0, 1, makeEvent({ pitches: [{ step: "f", octave: 4 }], duration: "q" }));
+  insertEvent(score, alto.id, 0, 2, makeEvent({ pitches: [{ step: "g", octave: 4 }], duration: "q" }));
+  renderScore(host, score, { width: 1100 });
+  const xOf = (id) => {
+    const path = host.querySelector(`[data-note-id="${id}"] .vf-notehead path`)?.getAttribute("d") || "";
+    const match = path.match(/M\s*(-?\d+(?:\.\d+)?)/);
+    return match ? Number(match[1]) : NaN;
+  };
+  const sopranoLate = xOf(score.measures[0].events[soprano.id][2].id);
+  const altoLate = xOf(score.measures[0].events[alto.id][1].id);
+  assert.ok(Number.isFinite(sopranoLate) && Number.isFinite(altoLate));
+  assert.ok(Math.abs(sopranoLate - altoLate) < 2, `voix décalées : ${sopranoLate} / ${altoLate}`);
+});

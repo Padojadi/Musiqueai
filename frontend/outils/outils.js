@@ -17297,12 +17297,16 @@
             const chord = pitchIndex > 0 ? "<chord/>" : "";
             return `${chord}<pitch><step>${stepName[pitch.step]}</step>${acc}<octave>${pitch.octave}</octave></pitch>`;
           });
-          return backup + heads.map((head) => `<note>${head}<duration>${duration}</duration>${dot}<type>${typeName[event2.duration] || "quarter"}</type>${lyric}${staff}</note>`).join("");
+          const hidden = event2.rest && event2.hidden ? ' print-object="no"' : "";
+          const voice = event2.voice === 2 ? "<voice>2</voice>" : "";
+          const tie = event2.tie && !event2.rest ? '<tie type="start"/>' : "";
+          return backup + heads.map((head) => `<note${hidden}>${head}<duration>${duration}</duration>${voice}${dot}<type>${typeName[event2.duration] || "quarter"}</type>${tie}${lyric}${staff}</note>`).join("");
         }).join("");
       }).join("");
       const attributes = index === 0 ? `<attributes><divisions>${divisions}</divisions><key><fifths>${fifths}</fifths><mode>${major ? "major" : "minor"}</mode></key><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time>${score.staves.map((stave, staveIndex) => `<clef${score.staves.length > 1 ? ` number="${staveIndex + 1}"` : ""}><sign>${{ treble: "G", bass: "F", alto: "C", tenor: "C", percussion: "percussion" }[stave.clef]}</sign><line>${{ treble: 2, bass: 4, alto: 3, tenor: 4, percussion: 2 }[stave.clef]}</line></clef>`).join("")}${score.staves.length > 1 ? `<staves>${score.staves.length}</staves>` : ""}</attributes>` : "";
+      const startBar = measure.startRepeat ? `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>` : "";
       const barline = measure.endBar === "final" || measure.endRepeat ? `<barline location="right">${measure.endRepeat ? '<bar-style>light-heavy</bar-style><repeat direction="backward"/>' : "<bar-style>light-heavy</bar-style>"}</barline>` : "";
-      return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
+      return `<measure number="${index + 1}">${attributes}${startBar}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
     }).join("");
     const title = score.title || "Sans titre";
     const credits = [
@@ -17884,6 +17888,715 @@
     return file;
   }
 
+  // src/recover.js
+  function grayAt(page, x, y) {
+    if (x < 0 || y < 0 || x >= page.width || y >= page.height) return 255;
+    return page.gray[y * page.width + x];
+  }
+  function rowCoverage(page, y, thr) {
+    let dark = 0;
+    const row = y * page.width;
+    for (let x = 0; x < page.width; x += 1) if (page.gray[row + x] < thr) dark += 1;
+    return dark / page.width;
+  }
+  function lineCenters(page, thr) {
+    const rows = [];
+    for (let y = 0; y < page.height; y += 1) {
+      if (rowCoverage(page, y, 180) > thr) rows.push(y);
+    }
+    const groups = [];
+    for (const y of rows) {
+      if (!groups.length || y - groups[groups.length - 1][groups[groups.length - 1].length - 1] > 3) groups.push([y]);
+      else groups[groups.length - 1].push(y);
+    }
+    return groups.map((group) => Math.round(group.reduce((sum, y) => sum + y, 0) / group.length));
+  }
+  function nearestLine(lines, y, tol) {
+    let best = null;
+    for (const line of lines) {
+      if (Math.abs(line - y) > tol) continue;
+      if (best == null || Math.abs(line - y) < Math.abs(best - y)) best = line;
+    }
+    return best;
+  }
+  function staffLines(page) {
+    const strong = lineCenters(page, 0.55);
+    const weak = lineCenters(page, 0.24);
+    const gaps = [];
+    for (let i = 1; i < strong.length; i += 1) gaps.push(strong[i] - strong[i - 1]);
+    const ranked = gaps.filter((gap) => gap >= 12 && gap <= 32).sort((a, b) => a - b);
+    const spacing = ranked[Math.floor(ranked.length / 2)] || 16;
+    const staves = [];
+    const used = /* @__PURE__ */ new Set();
+    for (const y of strong) {
+      if (used.has(y)) continue;
+      const staff = [y];
+      let complete = true;
+      for (let step = 1; step < 5; step += 1) {
+        const expect = y + step * spacing;
+        const hit = nearestLine(strong, expect, 4) ?? nearestLine(weak, expect, 5);
+        if (hit == null) {
+          complete = false;
+          break;
+        }
+        staff.push(hit);
+      }
+      if (!complete || new Set(staff).size !== 5) continue;
+      staff.forEach((line) => used.add(line));
+      staves.push(staff);
+    }
+    return { spacing, staves };
+  }
+  function systemsOf(staves, spacing) {
+    const systems = [];
+    for (const staff of staves) {
+      const current = systems[systems.length - 1];
+      if (current && staff[0] - current[current.length - 1][4] < spacing * 12) current.push(staff);
+      else systems.push([staff]);
+    }
+    return systems;
+  }
+  function verticalCover(page, staff, x, thr) {
+    const top = staff[0];
+    const bot = staff[4];
+    let dark = 0;
+    let total = 0;
+    for (let y = top; y <= bot; y += 1) {
+      let best = 255;
+      for (let dx = -2; dx <= 2; dx += 1) best = Math.min(best, grayAt(page, x + dx, y));
+      if (best < thr) dark += 1;
+      total += 1;
+    }
+    return total ? dark / total : 0;
+  }
+  function barlines(page, system) {
+    const xs = [];
+    for (let x = 2; x < page.width - 2; x += 1) {
+      if (system.every((staff) => verticalCover(page, staff, x, 175) >= 0.88)) xs.push(x);
+    }
+    const groups = [];
+    for (const x of xs) {
+      if (!groups.length || x - groups[groups.length - 1][groups[groups.length - 1].length - 1] > 4) groups.push([x]);
+      else groups[groups.length - 1].push(x);
+    }
+    return groups.map((group) => Math.round(group.reduce((sum, x) => sum + x, 0) / group.length));
+  }
+  function measureSpans(bars, spacing) {
+    const spans = [];
+    for (let i = 0; i < bars.length - 1; i += 1) spans.push({ left: bars[i], right: bars[i + 1] });
+    while (spans.length && spans[0].right - spans[0].left < spacing * 12.5) spans.shift();
+    return spans;
+  }
+  function glyphInk(page, staff, x0, x1) {
+    const left = Math.max(0, Math.round(x0));
+    const right = Math.min(page.width, Math.round(x1));
+    if (right - left < 3) return 0;
+    const spacing = staff[1] - staff[0];
+    const top = Math.max(0, Math.round(staff[0] - spacing * 2));
+    const bot = Math.min(page.height - 1, Math.round(staff[4] + spacing * 2));
+    let count = 0;
+    for (let y = top; y <= bot; y += 1) {
+      const line = staff.find((item) => Math.abs(y - item) <= 1);
+      for (let x = left; x < right; x += 1) {
+        if (grayAt(page, x, y) >= 150) continue;
+        if (line != null) {
+          const above = grayAt(page, x, y - 2) < 150 || grayAt(page, x, y - 3) < 150;
+          const below = grayAt(page, x, y + 2) < 150 || grayAt(page, x, y + 3) < 150;
+          if (!above && !below) continue;
+        }
+        count += 1;
+      }
+    }
+    return count;
+  }
+  function noteArea(span, spacing, systemLeft) {
+    const startsAtClef = span.left <= systemLeft + spacing;
+    const left = startsAtClef ? span.left + spacing * 9.4 : span.left + spacing * 0.35;
+    const right = span.right - spacing * 1.6;
+    return { left, right: Math.max(left + 4, right) };
+  }
+  function lineOnlyInk(page, staff, x, y) {
+    if (!staff.some((line) => Math.abs(y - line) <= 1)) return false;
+    const above = grayAt(page, x, y - 2) < 150 || grayAt(page, x, y - 3) < 150;
+    const below = grayAt(page, x, y + 2) < 150 || grayAt(page, x, y + 3) < 150;
+    return !above && !below;
+  }
+  function glyphBox(page, staff, left, from, to, top, bot) {
+    let ink = 0;
+    let y0 = bot;
+    let y1 = top;
+    for (let index = from; index <= to; index += 1) {
+      const x = left + index;
+      for (let y = top; y <= bot; y += 1) {
+        if (grayAt(page, x, y) >= 150 || lineOnlyInk(page, staff, x, y)) continue;
+        ink += 1;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    return { ink, y0, y1 };
+  }
+  function restDot(page, staff, x1, y0, y1) {
+    const spacing = staff[1] - staff[0];
+    const mid = (y0 + y1) / 2;
+    const left = Math.round(x1 + 1);
+    const right = Math.min(page.width - 1, Math.round(x1 + spacing * 0.9));
+    const top = Math.max(0, Math.round(mid - spacing * 0.5));
+    const bot = Math.min(page.height - 1, Math.round(mid + spacing * 0.5));
+    let ink = 0;
+    let minX = right;
+    let maxX = left;
+    let minY = bot;
+    let maxY = top;
+    for (let y = top; y <= bot; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        if (grayAt(page, x, y) >= 150 || lineOnlyInk(page, staff, x, y)) continue;
+        ink += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (ink < 3 || maxX < minX) return false;
+    return maxX - minX + 1 <= spacing * 0.45 && maxY - minY + 1 <= spacing * 0.45;
+  }
+  function blockDuration(staff, y0, y1) {
+    const spacing = staff[1] - staff[0];
+    const hang = y0 <= staff[1] + spacing * 0.3 && y1 <= staff[2] + spacing * 0.15;
+    const sit = y1 >= staff[2] - spacing * 0.3 && y0 >= staff[1] - spacing * 0.15;
+    if (hang && !sit) return "w";
+    if (sit && !hang) return "h";
+    const mid = ((y0 + y1) / 2 - staff[0]) / spacing;
+    return mid < 1.55 ? "w" : "h";
+  }
+  function printedRests(page, staff, area2) {
+    const spacing = staff[1] - staff[0];
+    const top = Math.max(0, Math.round(staff[0] - spacing * 1.6));
+    const bot = Math.min(page.height - 1, Math.round(staff[4] + spacing * 1.8));
+    const left = Math.max(0, Math.round(area2.left));
+    const right = Math.min(page.width - 1, Math.round(area2.right));
+    if (right - left < 4) return [];
+    const columns = [];
+    for (let x = left; x <= right; x += 1) {
+      let ink = 0;
+      for (let y = top; y <= bot; y += 1) {
+        if (grayAt(page, x, y) < 150 && !lineOnlyInk(page, staff, x, y)) ink += 1;
+      }
+      columns.push(ink);
+    }
+    const groups = [];
+    let start = null;
+    columns.forEach((ink, index) => {
+      if (ink >= 2) {
+        if (start == null) start = index;
+      } else if (start != null) {
+        groups.push([start, index - 1]);
+        start = null;
+      }
+    });
+    if (start != null) groups.push([start, columns.length - 1]);
+    const merged = [];
+    for (const group of groups) {
+      const previous = merged[merged.length - 1];
+      if (previous && group[0] - previous[1] <= 2) previous[1] = group[1];
+      else merged.push(group);
+    }
+    const found = [];
+    for (const [from, to] of merged) {
+      const box = glyphBox(page, staff, left, from, to, top, bot);
+      if (box.ink < 10 || box.y1 < box.y0) continue;
+      let width = to - from + 1;
+      let height = box.y1 - box.y0 + 1;
+      let fill = box.ink / (width * height);
+      const mid = ((box.y0 + box.y1) / 2 - staff[0]) / spacing;
+      if (width <= spacing * 0.45 && height <= spacing * 0.45) continue;
+      let bodyTo = to;
+      let dots = 0;
+      const block = height <= spacing * 0.7 && width >= spacing * 0.6 && fill >= 0.55 && mid >= 0.7 && mid <= 2.2;
+      if (block && width > spacing * 1.15) {
+        const cut = Math.max(from + Math.round(spacing * 0.55), to - Math.round(spacing * 0.4));
+        const tail = glyphBox(page, staff, left, cut, to, top, bot);
+        if (tail.ink >= 3 && tail.y1 - tail.y0 + 1 <= spacing * 0.45) {
+          bodyTo = cut - 1;
+          dots = 1;
+          const body = glyphBox(page, staff, left, from, bodyTo, top, bot);
+          box.ink = body.ink;
+          box.y0 = body.y0;
+          box.y1 = body.y1;
+          width = bodyTo - from + 1;
+          height = box.y1 - box.y0 + 1;
+          fill = box.ink / Math.max(1, width * height);
+        }
+      }
+      const eighth = height >= spacing * 1.15 && height <= spacing * 1.9 && width >= spacing * 0.45 && width <= spacing * 1.25 && fill < 0.7;
+      const quarter = height >= spacing * 2 && height <= spacing * 3.1 && width >= spacing * 0.5 && width <= spacing * 1.4 && fill < 0.65;
+      const solid = height <= spacing * 0.7 && width >= spacing * 0.6 && fill >= 0.55 && mid >= 0.7 && mid <= 2.2;
+      if (!solid && !eighth && !quarter) continue;
+      const duration = solid ? blockDuration(staff, box.y0, box.y1) : quarter ? "q" : "8";
+      const x1 = left + bodyTo;
+      if (!dots && restDot(page, staff, x1, box.y0, box.y1)) dots = 1;
+      found.push({ duration, dots, x: left + (from + bodyTo) / 2 });
+    }
+    return found;
+  }
+  function printedRestCount(page, staff, area2) {
+    return printedRests(page, staff, area2).length;
+  }
+  function capacityOf(score) {
+    try {
+      return measureUnits(score.timeSignature);
+    } catch {
+      return 384;
+    }
+  }
+  function hiddenPad(units) {
+    const grid2 = [[384, "w", 0], [288, "h", 1], [192, "h", 0], [144, "q", 1], [96, "q", 0], [72, "8", 1], [48, "8", 0], [24, "16", 0]];
+    const rests = [];
+    let left = Math.round(units);
+    while (left >= 24) {
+      const row = grid2.find((item) => item[0] <= left);
+      if (!row) break;
+      rests.push(makeEvent({ rest: true, pitches: [], duration: row[1], dots: row[2], hidden: true }));
+      left -= row[0];
+    }
+    return rests;
+  }
+  function reconcilePrintedRests(score, layout) {
+    const capacity = capacityOf(score);
+    layout.measures.forEach((place, measureIndex) => {
+      const measure = score.measures[measureIndex];
+      if (!measure) return;
+      score.staves.forEach((stave, staffIndex) => {
+        const staff = place.system[staffIndex];
+        if (!staff) return;
+        const events = measure.events[stave.id] || [];
+        if (!events.length) return;
+        const area2 = noteArea(place.span, layout.spacing, place.systemLeft);
+        const glyphs = printedRests(place.page, staff, area2);
+        if (!glyphs.length) return;
+        if (!events.every((event2) => event2.rest)) return;
+        const used = glyphs.reduce((sum, glyph) => sum + eventUnits(glyph, false), 0);
+        const next = glyphs.map((glyph) => makeEvent({
+          rest: true,
+          pitches: [],
+          duration: glyph.duration,
+          dots: glyph.dots
+        }));
+        if (used + 2 < capacity) next.push(...hiddenPad(capacity - used));
+        measure.events[stave.id] = next;
+      });
+    });
+  }
+  function onsetXs(events, area2) {
+    const onsets = [];
+    let clock = 0;
+    for (const event2 of events) {
+      onsets.push(clock);
+      clock += eventUnits(event2, false);
+    }
+    if (events.length === 1) return [(area2.left + area2.right) / 2];
+    const total = Math.max(clock, 1);
+    return onsets.map((onset) => area2.left + (area2.right - area2.left) * onset / total);
+  }
+  function hideUnprintedRests(score, layout) {
+    const spacing = layout.spacing;
+    const minInk = Math.max(8, Math.round(spacing * spacing * 0.04));
+    const radius = Math.max(8, Math.round(spacing * 1.5));
+    let hidden = 0;
+    layout.measures.forEach((place, measureIndex) => {
+      const measure = score.measures[measureIndex];
+      if (!measure) return;
+      score.staves.forEach((stave, staffIndex) => {
+        const staff = place.system[staffIndex];
+        if (!staff) return;
+        const events = measure.events[stave.id] || [];
+        if (!events.some((event2) => event2.rest)) return;
+        const area2 = noteArea(place.span, spacing, place.systemLeft);
+        const body = glyphInk(place.page, staff, area2.left, area2.right);
+        const xs = onsetXs(events, area2);
+        const sourceRests = events.filter((event2) => event2.rest && !event2.hidden);
+        const printed = printedRestCount(place.page, staff, area2);
+        if (sourceRests.length && printed === sourceRests.length) {
+          events.forEach((event2) => {
+            if (event2.rest && event2.hidden) hidden += 1;
+          });
+          return;
+        }
+        events.forEach((event2, index) => {
+          if (!event2.rest) return;
+          if (event2.hidden) {
+            if (events.length === 1 && body >= minInk) event2.hidden = false;
+            else hidden += 1;
+            return;
+          }
+          const x = xs[index];
+          const local = Number.isFinite(x) && glyphInk(place.page, staff, x - radius, x + radius) >= minInk;
+          const printed2 = body >= minInk && (events.length === 1 || local);
+          if (printed2) return;
+          event2.hidden = true;
+          hidden += 1;
+        });
+      });
+    });
+    return hidden;
+  }
+  var PITCH_STEPS = { c: 0, d: 1, e: 2, f: 3, g: 4, a: 5, b: 6 };
+  function pitchY(staff, clef, pitch) {
+    const spacing = staff[1] - staff[0] || 16;
+    const bottom = clef === "bass" ? 18 : clef === "alto" ? 24 : clef === "tenor" ? 22 : 30;
+    const step = (pitch.octave || 4) * 7 + (PITCH_STEPS[pitch.step] ?? 0);
+    return Math.round(staff[4] - (step - bottom) * (spacing / 2));
+  }
+  function noteInk(page, x, y) {
+    if (grayAt(page, x, y) >= 155) return false;
+    if (grayAt(page, x, y - 3) >= 160 && grayAt(page, x, y + 3) >= 160 && grayAt(page, x, y - 4) >= 160 && grayAt(page, x, y + 4) >= 160) return false;
+    return true;
+  }
+  function headsAt(page, y, area2, spacing) {
+    const runs = [];
+    let start = null;
+    for (let x = area2.left; x <= area2.right; x += 1) {
+      const dark = noteInk(page, x, y) || noteInk(page, x, y - 2) || noteInk(page, x, y + 2);
+      if (dark) {
+        if (start == null) start = x;
+      } else if (start != null) {
+        runs.push([start, x - 1]);
+        start = null;
+      }
+    }
+    if (start != null) runs.push([start, area2.right]);
+    return runs.filter(([from, to]) => {
+      const width = to - from + 1;
+      if (width < spacing * 0.45 || width > spacing * 1.4) return false;
+      const x = Math.round((from + to) / 2);
+      let noteWide = false;
+      for (const row of [y - 2, y - 1, y + 1, y + 2]) {
+        if (grayAt(page, x, row) >= 155) continue;
+        let left = x;
+        let right = x;
+        while (grayAt(page, left - 1, row) < 155) left -= 1;
+        while (grayAt(page, right + 1, row) < 155) right += 1;
+        const span = right - left + 1;
+        if (span >= spacing * 0.5 && span <= spacing * 1.6) noteWide = true;
+      }
+      return noteWide;
+    }).map(([from, to]) => Math.round((from + to) / 2));
+  }
+  function noteheadTall(page, x, y, spacing) {
+    let top = y;
+    let bot = y;
+    while (top > y - spacing && grayAt(page, x, top - 1) < 160) top -= 1;
+    while (bot < y + spacing && grayAt(page, x, bot + 1) < 160) bot += 1;
+    const height = bot - top + 1;
+    return height >= spacing * 0.38 && height <= spacing * 1.25;
+  }
+  function staffHeads(page, staff, area2, spacing) {
+    const found = [];
+    const top = Math.round(staff[0] - spacing * 2.4);
+    const bot = Math.round(staff[4] + spacing * 2.4);
+    for (let y = top; y <= bot; y += Math.max(2, Math.round(spacing / 2))) {
+      for (const x of headsAt(page, y, area2, spacing)) {
+        if (noteheadTall(page, x, y, spacing)) found.push(x);
+      }
+    }
+    found.sort((a, b) => a - b);
+    const clustered = [];
+    for (const x of found) {
+      const previous = clustered[clustered.length - 1];
+      if (previous != null && x - previous <= spacing * 0.45) clustered[clustered.length - 1] = Math.round((previous + x) / 2);
+      else clustered.push(x);
+    }
+    return clustered;
+  }
+  function onStaffLine(staff, y) {
+    return staff.some((line) => Math.abs(y - line) <= 1);
+  }
+  function curveTie(page, staff, xA, xB, yNote, spacing) {
+    const left = Math.round(Math.min(xA, xB) + spacing * 0.7);
+    const right = Math.round(Math.max(xA, xB) - spacing * 0.7);
+    if (right - left < 8 || Math.abs(xB - xA) > spacing * 18) return false;
+    const near = Math.max(5, Math.round(spacing * 0.55));
+    const far = Math.round(spacing * 1.8);
+    for (const dir of [-1, 1]) {
+      const ys = [];
+      let hits = 0;
+      let thick = 0;
+      for (let x = left; x <= right; x += 1) {
+        let found = null;
+        for (let dist = near; dist <= far; dist += 1) {
+          const y = Math.round(yNote + dir * dist);
+          if (onStaffLine(staff, y) || grayAt(page, x, y) >= 165) continue;
+          let run2 = 0;
+          for (let k = -2; k <= 2; k += 1) if (grayAt(page, x, y + k) < 165) run2 += 1;
+          if (run2 <= 4) {
+            found = y;
+            thick += run2;
+            break;
+          }
+        }
+        ys.push(found);
+        if (found != null) hits += 1;
+      }
+      const cols = right - left + 1;
+      if (hits / cols < 0.62 || hits < 6) continue;
+      if (thick / hits > 4.2) continue;
+      const known = ys.filter((y) => y != null);
+      const edge = Math.max(2, Math.floor(known.length * 0.2));
+      const endY = (known.slice(0, edge).reduce((sum, y) => sum + y, 0) + known.slice(-edge).reduce((sum, y) => sum + y, 0)) / (edge * 2);
+      const mid = known.slice(Math.floor(known.length * 0.35), Math.ceil(known.length * 0.65));
+      const midY = mid.reduce((sum, y) => sum + y, 0) / mid.length;
+      const bend = dir < 0 ? endY - midY : midY - endY;
+      if (bend >= 2.4) return true;
+    }
+    return false;
+  }
+  function headFor(heads, notes, event2, spacing) {
+    const index = notes.indexOf(event2);
+    if (index < 0) return null;
+    if (heads.length === notes.length) return heads[index];
+    return null;
+  }
+  function sharedPitch(left, right) {
+    for (const pitch of left.pitches || []) {
+      if ((right.pitches || []).some((other) => other.step === pitch.step && other.octave === pitch.octave)) return pitch;
+    }
+    return null;
+  }
+  function restoreTies(score, layout) {
+    score.staves.forEach((stave, staffIndex) => {
+      const sequence = [];
+      score.measures.forEach((measure, measureIndex) => {
+        const place = layout.measures[measureIndex];
+        if (!place) return;
+        for (const event2 of measure.events[stave.id] || []) {
+          if (event2.voice === 2 || event2.hidden) continue;
+          sequence.push({ event: event2, measureIndex, place, staff: place.system[staffIndex] });
+        }
+      });
+      for (let index = 0; index < sequence.length - 1; index += 1) {
+        const left = sequence[index];
+        const right = sequence[index + 1];
+        if (!left.event || !right.event || left.event.rest || right.event.rest || left.event.tie) continue;
+        const pitch = sharedPitch(left.event, right.event);
+        if (!pitch || !left.staff || !right.staff) continue;
+        if (left.place.page !== right.place.page || Math.abs(left.staff[0] - right.staff[0]) > 4) continue;
+        const spacing = left.staff[1] - left.staff[0] || layout.spacing;
+        const y = pitchY(left.staff, stave.clef, pitch);
+        const areaOf = (place) => {
+          const area3 = noteArea(place.span, spacing, place.systemLeft);
+          return { left: Math.round(area3.left), right: Math.round(area3.right) };
+        };
+        const leftArea = areaOf(left.place);
+        const rightArea = areaOf(right.place);
+        const area2 = left.measureIndex === right.measureIndex ? leftArea : { left: Math.min(leftArea.left, rightArea.left), right: Math.max(leftArea.right, rightArea.right) };
+        const notes = [];
+        for (let measureIndex = left.measureIndex; measureIndex <= right.measureIndex; measureIndex += 1) {
+          for (const event2 of score.measures[measureIndex].events[stave.id] || []) {
+            if (event2.rest || event2.hidden || event2.voice === 2) continue;
+            if ((event2.pitches || []).some((item) => item.step === pitch.step && item.octave === pitch.octave)) notes.push(event2);
+          }
+        }
+        const heads = headsAt(left.place.page, y, area2, spacing);
+        let xA = headFor(heads, notes, left.event, spacing);
+        let xB = headFor(heads, notes, right.event, spacing);
+        if ((xA == null || xB == null) && left.measureIndex === right.measureIndex) {
+          const sounding = (score.measures[left.measureIndex].events[stave.id] || []).filter((event2) => !event2.rest && !event2.hidden && event2.voice !== 2);
+          const staffXs = staffHeads(left.place.page, left.staff, area2, spacing);
+          const leftIndex = sounding.indexOf(left.event);
+          const rightIndex = sounding.indexOf(right.event);
+          if (staffXs.length === sounding.length && leftIndex >= 0 && rightIndex === leftIndex + 1) {
+            xA = staffXs[leftIndex];
+            xB = staffXs[rightIndex];
+          }
+        }
+        if (xA == null || xB == null || xB <= xA) continue;
+        const between = staffHeads(left.place.page, left.staff, area2, spacing).filter((x) => x > xA + spacing * 0.45 && x < xB - spacing * 0.45);
+        if (between.length) continue;
+        if (curveTie(left.place.page, left.staff, xA, xB, y, spacing)) left.event.tie = true;
+      }
+    });
+  }
+  function restoreRepeats(score, layout) {
+    const first2 = layout.measures[0];
+    if (!first2 || score.measures[0].startRepeat) return;
+    const spacing = layout.spacing;
+    const staff = first2.system[0];
+    if (!staff) return;
+    const x0 = Math.round(first2.span.left - spacing * 3.2);
+    const x1 = Math.round(first2.span.left - spacing * 0.4);
+    let dots = 0;
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = staff[1]; y <= staff[3]; y += 1) {
+        if (grayAt(first2.page, x, y) < 80) dots += 1;
+      }
+    }
+    if (dots > spacing * 1.2) score.measures[0].startRepeat = true;
+  }
+  function layoutPrintedScore(pages, staffCount) {
+    const measures = [];
+    let spacing = 16;
+    for (const page of pages) {
+      const found = staffLines(page);
+      spacing = found.spacing || spacing;
+      const systems = systemsOf(found.staves, found.spacing);
+      for (const system of systems) {
+        if (system.length !== staffCount) continue;
+        const bars = barlines(page, system);
+        const spans = measureSpans(bars, found.spacing);
+        for (const span of spans) {
+          measures.push({ page, system, span, systemLeft: bars[0] || span.left });
+        }
+      }
+    }
+    return { spacing, measures };
+  }
+  var CHOIR_PARTS = /* @__PURE__ */ new Set(["soprano", "alto", "tenor", "bass-voice"]);
+  function unitsOf(event2) {
+    return eventUnits(event2, Boolean(event2.tupletGroup));
+  }
+  function choirNotes(events) {
+    return (events || []).filter((event2) => !event2.rest && !event2.hidden && event2.voice !== 2);
+  }
+  function choirPattern(events) {
+    let clock = 0;
+    const parts = [];
+    for (const event2 of events || []) {
+      if (event2.voice === 2) return null;
+      const units = unitsOf(event2);
+      if (!event2.hidden) {
+        parts.push(`${event2.rest ? "r" : "n"}:${units}:${event2.rest ? "" : foldLyric(event2.lyric)}`);
+      }
+      clock += units;
+    }
+    return parts.join("|");
+  }
+  function foldLyric(text) {
+    return String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9']/g, "");
+  }
+  function lyricWords(notes) {
+    return notes.map((note) => foldLyric(note.lyric)).filter(Boolean);
+  }
+  function sameWords(notes, words) {
+    const found = lyricWords(notes);
+    return found.length === words.length && found.every((word, index) => word === words[index]);
+  }
+  function matchChoirRhythm(reference, notes, words, capacity) {
+    if (!sameWords(notes, words)) return null;
+    const sung = reference.filter((event2) => !event2.rest && !event2.hidden);
+    let source = notes;
+    if (notes.length !== sung.length) {
+      const lyricNotes = notes.filter((note) => note.lyric);
+      if (lyricNotes.length !== sung.length) return null;
+      source = lyricNotes;
+    }
+    let index = 0;
+    let used = 0;
+    const rebuilt = [];
+    for (const event2 of reference) {
+      used += unitsOf(event2);
+      if (event2.rest || event2.hidden) {
+        rebuilt.push(makeEvent({
+          rest: true,
+          duration: event2.duration,
+          dots: event2.dots || 0,
+          hidden: Boolean(event2.hidden),
+          tupletGroup: event2.tupletGroup || null
+        }));
+        continue;
+      }
+      const note = source[index];
+      index += 1;
+      if (!note) return null;
+      rebuilt.push(makeEvent({
+        pitches: note.pitches,
+        duration: event2.duration,
+        dots: event2.dots || 0,
+        tupletGroup: event2.tupletGroup || null,
+        tie: Boolean(note.tie),
+        slur: Boolean(note.slur),
+        lyric: note.lyric || "",
+        verses: note.verses,
+        articulations: note.articulations,
+        ornament: note.ornament,
+        dynamic: note.dynamic,
+        chord: note.chord || ""
+      }));
+    }
+    if (index !== source.length || used !== capacity) return null;
+    return rebuilt;
+  }
+  function alignChoirSyllables(score) {
+    const staves = (score?.staves || []).filter((stave) => CHOIR_PARTS.has(stave.part));
+    if (staves.length < 3 || !score?.measures?.length) return score;
+    let capacity = 384;
+    try {
+      capacity = measureUnits(score.timeSignature);
+    } catch {
+      capacity = 384;
+    }
+    for (const measure of score.measures) {
+      const voices = [];
+      for (const stave of staves) {
+        const events = measure.events?.[stave.id] || [];
+        const key = choirPattern(events);
+        const notes = choirNotes(events);
+        if (!key || !notes.length) continue;
+        voices.push({ stave, events, key, notes });
+      }
+      if (voices.length < 3) continue;
+      const groups = /* @__PURE__ */ new Map();
+      for (const voice of voices) {
+        const list = groups.get(voice.key) || [];
+        list.push(voice);
+        groups.set(voice.key, list);
+      }
+      let majority = null;
+      for (const list of groups.values()) {
+        if (!majority || list.length > majority.length) majority = list;
+      }
+      if (!majority || majority.length < 3) continue;
+      const words = lyricWords(majority[0].notes);
+      if (!words.length) continue;
+      for (const voice of voices) {
+        if (voice.key === majority[0].key) continue;
+        const rebuilt = matchChoirRhythm(majority[0].events, voice.notes, words, capacity);
+        if (rebuilt) measure.events[voice.stave.id] = rebuilt;
+      }
+    }
+    return score;
+  }
+  function recoverPrintedScore(score, pages) {
+    if (!score?.staves?.length || !pages?.length) return score;
+    const layout = layoutPrintedScore(pages, score.staves.length);
+    if (layout.measures.length !== score.measures.length) return score;
+    hideUnprintedRests(score, layout);
+    reconcilePrintedRests(score, layout);
+    restoreTies(score, layout);
+    restoreRepeats(score, layout);
+    return score;
+  }
+  async function decodePdfPages(images) {
+    if (typeof createImageBitmap !== "function" || typeof document === "undefined") return [];
+    const pages = [];
+    for (const image of images || []) {
+      const bitmap = await createImageBitmap(new Blob([image.bytes], { type: image.mime || "image/jpeg" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context2 = canvas.getContext("2d", { willReadFrequently: true });
+      context2.drawImage(bitmap, 0, 0);
+      const pixels = context2.getImageData(0, 0, canvas.width, canvas.height).data;
+      const gray = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0, p = 0; i < pixels.length; i += 4, p += 1) {
+        gray[p] = pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114 | 0;
+      }
+      bitmap.close?.();
+      pages.push({ width: canvas.width, height: canvas.height, gray });
+    }
+    return pages;
+  }
+
   // src/import.js
   var MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
   var MINOR_KEYS = ["Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "C#m", "G#m", "D#m", "A#m"];
@@ -18147,6 +18860,7 @@
     let keySignature = "C";
     const staves = [];
     const columns = [];
+    const repeats = [];
     described.forEach((entry, partIndex) => {
       const identity = voiceIdentity(entry.name, Number.isFinite(entry.program) ? entry.program : null);
       const clefs = {};
@@ -18202,12 +18916,19 @@
             const named2 = mark ? elements(mark)[0]?.name : "";
             if (named2) dynamic = named2;
           }
-          if (child.name === "backup") cursor = Math.max(0, cursor - unitsOf(childText(child, "duration"), divisions));
-          if (child.name === "forward") cursor += unitsOf(childText(child, "duration"), divisions);
+          if (child.name === "backup") cursor = Math.max(0, cursor - unitsOf2(childText(child, "duration"), divisions));
+          if (child.name === "forward") cursor += unitsOf2(childText(child, "duration"), divisions);
+          if (child.name === "barline") {
+            const repeat = first(child, "repeat");
+            const direction = repeat?.attrs.direction || "";
+            const slot = repeats[measureIndex] || (repeats[measureIndex] = { start: false, end: false });
+            if (direction === "forward" || child.attrs.location === "left" && repeat) slot.start = true;
+            if (direction === "backward") slot.end = true;
+          }
           if (child.name !== "note" || first(child, "grace")) continue;
           const staff = Math.max(1, Math.min(staffCount, Number(childText(child, "staff") || 1)));
           const staveId = ids[staff - 1];
-          const duration = unitsOf(childText(child, "duration"), divisions);
+          const duration = unitsOf2(childText(child, "duration"), divisions);
           const type = TYPE[childText(child, "type")] || null;
           const dots = all(child, "dot").length;
           const shaped = type ? { duration: type, dots: Math.min(2, dots) } : fitDuration(duration || 96);
@@ -18220,7 +18941,9 @@
           const column = columns[measureIndex] || (columns[measureIndex] = []);
           if (chord) {
             const previous = [...column].reverse().find((item) => item.staveId === staveId && !item.rest);
-            if (previous && pitch) previous.pitches.push({ step, octave, accidental });
+            if (previous && pitch && !previous.pitches.some((item) => item.step === step && item.octave === octave && (item.accidental || null) === (accidental || null))) {
+              previous.pitches.push({ step, octave, accidental });
+            }
             continue;
           }
           const parts2 = lyricParts(child);
@@ -18235,6 +18958,7 @@
             verses: parts2.verses,
             tie: tieStarts(child),
             dynamic,
+            hidden: rest && child.attrs["print-object"] === "no",
             voice: Number(childText(child, "voice") || 1) > 1 ? 2 : 1
           });
           dynamic = null;
@@ -18252,7 +18976,7 @@
         }
       }
     });
-    return finishScore({
+    const score = finishScore({
       title: work || credit2("title") || "Partition import\xE9e",
       composer: creator("composer") || credit2("composer"),
       arranger: creator("arranger") || credit2("arranger"),
@@ -18262,8 +18986,75 @@
       staves,
       columns
     });
+    repeats.forEach((repeat, index) => {
+      if (!repeat || !score.measures[index]) return;
+      if (repeat.start) score.measures[index].startRepeat = true;
+      if (repeat.end) score.measures[index].endRepeat = true;
+    });
+    return alignChoirSyllables(repairImportedDurations(score));
   }
-  function unitsOf(value, divisions) {
+  function pitchKey(pitch) {
+    return `${pitch.step}:${pitch.octave}:${pitch.accidental || ""}`;
+  }
+  function restChain(units) {
+    const rests = [];
+    let left = Math.round(units);
+    while (left >= 3) {
+      const fit2 = fitDuration(left);
+      const got = unitsGuess(fit2);
+      if (got < 3 || got > left + 2) break;
+      rests.push(makeEvent({ rest: true, pitches: [], duration: fit2.duration, dots: fit2.dots, hidden: true }));
+      left -= got;
+    }
+    return rests;
+  }
+  function repairImportedDurations(score) {
+    if (!score?.measures?.length || !score.staves?.length) return score;
+    let capacity = 384;
+    try {
+      capacity = measureUnits(score.timeSignature);
+    } catch {
+      capacity = 384;
+    }
+    for (const measure of score.measures) {
+      for (const stave of score.staves) {
+        const events = measure.events[stave.id] || (measure.events[stave.id] = []);
+        for (const event2 of events) {
+          if (event2.rest || !event2.pitches?.length) continue;
+          const seen = /* @__PURE__ */ new Set();
+          event2.pitches = event2.pitches.filter((pitch) => {
+            const key = pitchKey(pitch);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        }
+        const voiceLength = (voice) => events.filter((event2) => (event2.voice === 2 ? 2 : 1) === voice).reduce((sum, event2) => sum + eventUnits(event2, Boolean(event2.tupletGroup)), 0);
+        let total = voiceLength(1);
+        if (total > capacity + 2) {
+          let overflow = total - capacity;
+          for (let index = events.length - 1; index >= 0 && overflow > 2; index -= 1) {
+            const event2 = events[index];
+            if (!event2.rest || event2.voice === 2) continue;
+            const length = eventUnits(event2, Boolean(event2.tupletGroup));
+            if (length <= overflow + 2) {
+              events.splice(index, 1);
+              overflow -= length;
+            } else {
+              const fit2 = fitDuration(length - overflow);
+              event2.duration = fit2.duration;
+              event2.dots = fit2.dots;
+              overflow = 0;
+            }
+          }
+        }
+        total = voiceLength(1);
+        if (total + 2 < capacity) events.push(...restChain(capacity - total));
+      }
+    }
+    return score;
+  }
+  function unitsOf2(value, divisions) {
     const duration = Number(value);
     if (!Number.isFinite(duration) || duration <= 0) return 0;
     return Math.max(3, Math.round(duration / Math.max(1, divisions) * 96));
@@ -18324,6 +19115,7 @@
             verses: item.verses,
             tie: item.tie,
             dynamic: item.dynamic,
+            ...item.hidden ? { hidden: true } : {},
             ...item.voice === 2 ? { voice: 2 } : {}
           }));
           if (item.voice !== 2) clock = Math.max(clock, item.start + unitsGuess(item));
@@ -18565,13 +19357,19 @@
     return raw.slice(start, end < 0 ? Math.min(raw.length, start + 48) : end);
   }
   function lengthOf(dict, raw) {
-    const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
-    if (indirect) {
-      const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+    const indirect = /\/Length\s+(\d+)\s+0\s+R/g;
+    let nested = null;
+    let found = indirect.exec(dict);
+    while (found) {
+      nested = found;
+      found = indirect.exec(dict);
+    }
+    if (nested) {
+      const value = /^\s*(\d+)/.exec(objectBody(raw, nested[1]));
       if (value) return Number(value[1]);
     }
-    const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
-    return direct ? Number(direct[1]) : 0;
+    const direct = [...dict.matchAll(/\/Length\s+(\d+)(?!\s+\d)/g)];
+    return direct.length ? Number(direct[direct.length - 1][1]) : 0;
   }
   function streamPayloads(bytes) {
     const raw = latin1(bytes);
@@ -18633,6 +19431,33 @@
     if (!match) return null;
     return new TextDecoder("utf-8").decode(bytes.subarray(match.index, match.index + match[0].length));
   }
+  function jsonFrom(bytes) {
+    const raw = latin1(bytes);
+    const marker = raw.lastIndexOf("%LUTRINJSON");
+    if (marker < 0) return null;
+    const start = raw.indexOf("{", marker);
+    const end = raw.indexOf("%LUTRIN", marker + 11);
+    const stop = end > start ? end : raw.length;
+    if (start < 0 || start > stop) return null;
+    try {
+      const score = JSON.parse(new TextDecoder("utf-8").decode(bytes.subarray(start, stop)).trim());
+      return isScore(score) ? score : null;
+    } catch {
+      return null;
+    }
+  }
+  async function recoverImportedPdf(score, bytes) {
+    if (!score) return score;
+    const embedded = jsonFrom(bytes);
+    if (embedded) return embedded;
+    repairImportedDurations(score);
+    try {
+      const pages = await decodePdfPages(pdfPageImages(bytes));
+      if (pages.length) recoverPrintedScore(score, pages);
+    } catch {
+    }
+    return alignChoirSyllables(score);
+  }
   function latin1(bytes) {
     const chars = new Array(bytes.length);
     for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
@@ -18646,16 +19471,133 @@
       return null;
     }
   }
+  function jpegImage(payload, dict) {
+    if (!payload || payload.length < 4 || payload[0] !== 255 || payload[1] !== 216) return null;
+    let end = payload.length;
+    for (let index = payload.length - 2; index >= 2; index -= 1) {
+      if (payload[index] === 255 && payload[index + 1] === 217) {
+        end = index + 2;
+        break;
+      }
+    }
+    const width = Number((/\/Width\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    const height = Number((/\/Height\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    return { mime: "image/jpeg", bytes: payload.subarray(0, end), width, height };
+  }
+  function streamStart(raw, from) {
+    const at = raw.indexOf("stream", from);
+    if (at < 0) return -1;
+    let start = at + 6;
+    if (raw[start] === "\r") start += 1;
+    if (raw[start] === "\n") start += 1;
+    return start;
+  }
+  function imageFromObject(bytes, raw, id) {
+    const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+    if (!found) return null;
+    const body = found.index + found[0].length;
+    const streamAt = raw.indexOf("stream", body);
+    if (streamAt < 0 || streamAt - body > 1600) return null;
+    const dict = raw.slice(body, streamAt);
+    if (!/\/Subtype\s*\/Image/.test(dict)) return null;
+    const payloadStart = streamStart(raw, body);
+    if (payloadStart < 0) return null;
+    const length = lengthOf(dict, raw);
+    let payload;
+    if (length > 0 && payloadStart + length <= bytes.length) payload = bytes.subarray(payloadStart, payloadStart + length);
+    else {
+      const end = raw.indexOf("endstream", payloadStart);
+      if (end < 0) return null;
+      payload = bytes.subarray(payloadStart, end);
+    }
+    return jpegImage(payload, dict);
+  }
+  function nestedDict(raw, from) {
+    const open = raw.indexOf("<<", from);
+    if (open < 0) return "";
+    let depth = 0;
+    for (let index = open; index < raw.length - 1; index += 1) {
+      if (raw[index] === "<" && raw[index + 1] === "<") {
+        depth += 1;
+        index += 1;
+      } else if (raw[index] === ">" && raw[index + 1] === ">") {
+        depth -= 1;
+        index += 1;
+        if (depth === 0) return raw.slice(open + 2, index - 1);
+      }
+    }
+    return "";
+  }
+  function resourceBody(raw, pageBody) {
+    const indirect = /\/Resources\s+(\d+)\s+0\s+R/.exec(pageBody);
+    if (indirect) return objectBody(raw, indirect[1]);
+    const at = pageBody.search(/\/Resources\s*<</);
+    return at < 0 ? "" : nestedDict(pageBody, at);
+  }
+  function pageImageIds(raw) {
+    const ids = [];
+    const pages = /\/Type\s*\/Page(?!s)\b/g;
+    let match = pages.exec(raw);
+    while (match) {
+      const obj = raw.lastIndexOf(" obj", match.index);
+      const end = raw.indexOf("endobj", match.index);
+      const pageBody = raw.slice(obj < 0 ? match.index : obj, end < 0 ? match.index + 400 : end);
+      const resources = resourceBody(raw, pageBody);
+      const xobject = /\/XObject\s*<<([^>]*)>>/.exec(resources);
+      if (xobject) {
+        const refs = xobject[1].matchAll(/\/[^\s/]+\s+(\d+)\s+0\s+R/g);
+        for (const ref of refs) ids.push(ref[1]);
+      }
+      match = pages.exec(raw);
+    }
+    return ids;
+  }
+  function imagesInFileOrder(bytes, raw) {
+    const images = [];
+    const marker = /stream\r?\n/g;
+    let match = marker.exec(raw);
+    while (match) {
+      const objAt = raw.lastIndexOf(" obj", match.index);
+      const dict = raw.slice(objAt < 0 ? Math.max(0, match.index - 800) : objAt, match.index);
+      if (/\/Subtype\s*\/Image/.test(dict)) {
+        const start = match.index + match[0].length;
+        const length = lengthOf(dict, raw);
+        let payload;
+        if (length > 0 && start + length <= bytes.length) payload = bytes.subarray(start, start + length);
+        else {
+          const end = raw.indexOf("endstream", start);
+          payload = end > start ? bytes.subarray(start, end) : null;
+        }
+        const image = jpegImage(payload, dict);
+        if (image) images.push(image);
+      }
+      match = marker.exec(raw);
+    }
+    return images;
+  }
+  function pdfPageImages(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (!data.length) return [];
+    const raw = latin1(data);
+    const ordered = [];
+    for (const id of pageImageIds(raw)) {
+      const image = imageFromObject(data, raw, id);
+      if (image) ordered.push(image);
+    }
+    return ordered.length ? ordered : imagesInFileOrder(data, raw);
+  }
   async function importPdf(bytes) {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const embedded = jsonFrom(data);
+    if (embedded) return embedded;
     const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));
-    if (plain) return plain;
+    if (plain) return recoverImportedPdf(plain, data);
     for (const payload of streamPayloads(data)) {
       const stored = await scoreFromXml(xmlFrom(payload)) || await scoreFromXml(await xmlInContainer(payload));
-      if (stored) return stored;
+      if (stored) return recoverImportedPdf(stored, data);
       for (const inflated of await inflate(payload)) {
         const found = await scoreFromXml(xmlFrom(inflated)) || await scoreFromXml(await xmlInContainer(inflated));
-        if (found) return found;
+        if (found) return recoverImportedPdf(found, data);
       }
     }
     return null;
