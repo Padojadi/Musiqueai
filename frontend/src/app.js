@@ -1,6 +1,7 @@
 import { allows, startAccess } from "./access.js";
 import { correctHarmony, harmonize } from "./harmony.js";
-import { importDocument } from "./import.js";
+import { importDocument, pdfPageImages } from "./import.js";
+import { loadVoiceTake, voiceRangeLabel } from "./saved-voice.js";
 import { exportMidi } from "./midi.js";
 import {
   assignInstrumentStaves,
@@ -15,7 +16,7 @@ import { attachScore, renderScorePdf } from "./pdf.js";
 import { Performance, mp3Bytes } from "./playback.js";
 import { loadNeuralVoices } from "./neural.js";
 import { transcribe } from "./sing.js";
-import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
+import { LYRIC_COLORS, LYRIC_FONTS, LYRIC_HIGHLIGHTS, cartoucheLook, creditLook, frameAt, hitAt, lyricLook, renderScore } from "./render.js";
 import {
   addChordPitch,
   addMeasure,
@@ -33,6 +34,13 @@ import {
   insertMeasures,
   addStave,
   addWriting,
+  cartoucheOf,
+  cartoucheStyleAt,
+  creditStyleOf,
+  styleCartouche,
+  styleCartoucheSelection,
+  styleCredit,
+  writeCartouche,
   capturePassage,
   combineVoices,
   separateVoices,
@@ -107,6 +115,7 @@ import {
 } from "./theory.js";
 
 const LIBRARY = "lutrin.library.v1";
+const CLOSED = "lutrin.closed.v1";
 const NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
 const player = new Performance();
 let voiceExporting = false;
@@ -115,6 +124,8 @@ let pinnedStatus = "";
 player.volume = 0.9;
 
 const songsEl = document.querySelector("#songs");
+const scoreMenuEl = document.querySelector("#score-menu");
+const scoreMenuToggle = document.querySelector("#score-menu-toggle");
 const scoreEl = document.querySelector("#score");
 const pianoEl = document.querySelector("#piano");
 const statusEl = document.querySelector("#status");
@@ -125,6 +136,7 @@ const tempoEl = document.querySelector("#tempo");
 const instrumentEl = document.querySelector("#instrument");
 const choirEl = document.querySelector("#choir");
 const voicesOnlyEl = document.querySelector("#voices-only");
+const myVoiceEl = document.querySelector("#my-voice");
 const neuralVoicesEl = document.querySelector("#neural-voices");
 let neuralAvailable = false;
 const voiceLevelsEl = document.querySelector("#voice-levels");
@@ -160,17 +172,46 @@ const lyricFamilyEl = document.querySelector("#lyric-family");
 const lyricSizeEl = document.querySelector("#lyric-size");
 const lyricSizeValueEl = document.querySelector("#lyric-size-value");
 const lyricPreviewEl = document.querySelector("#lyric-preview");
+const cartoucheEl = document.querySelector("#cartouche");
+const cartoucheOpenEl = document.querySelector("#cartouche-open");
+const cartoucheStyleEl = document.querySelector("#cartouche-style");
+const cartoucheFamilyEl = document.querySelector("#cartouche-family");
+const cartoucheSizeEl = document.querySelector("#cartouche-size");
+const cartoucheSizeValueEl = document.querySelector("#cartouche-size-value");
+const cartouchePreviewEl = document.querySelector("#cartouche-preview");
+const cartoucheColorPickEl = document.querySelector("#cartouche-color-pick");
+const cartoucheBackgroundPickEl = document.querySelector("#cartouche-background-pick");
+const cartoucheBorderPickEl = document.querySelector("#cartouche-border-pick");
+const creditFontEl = document.querySelector("#credit-font");
+const creditStyleEl = document.querySelector("#credit-style");
+const creditFamilyEl = document.querySelector("#credit-family");
+const creditSizeEl = document.querySelector("#credit-size");
+const creditSizeValueEl = document.querySelector("#credit-size-value");
+const creditPreviewEl = document.querySelector("#credit-preview");
+const creditColorPickEl = document.querySelector("#credit-color-pick");
+const creditBackgroundPickEl = document.querySelector("#credit-background-pick");
 const chordEl = document.querySelector("#chord");
 const fileEl = document.querySelector("#file");
 const pdfFileEl = document.querySelector("#pdf-file");
 const mediaFileEl = document.querySelector("#media-file");
 const menuEl = document.querySelector("#menu");
+const CARTOUCHE_BACKGROUNDS = [
+  { id: "#fffaf2", label: "Papier" },
+  { id: "#fff4d6", label: "Crème" },
+  { id: "#f6c1cf", label: "Rose" },
+  { id: "#c9ddff", label: "Bleu" },
+  { id: "#b6e3c2", label: "Vert" },
+  { id: "#221c16", label: "Encre" },
+];
 
 let score = null;
 let staveId = null;
 let selectedId = null;
 let writingId = null;
 let placingWriting = false;
+let editingCartouche = false;
+let creditKind = "composer";
+let cartoucheRange = { start: 0, end: 0 };
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let selection = null;
@@ -243,6 +284,18 @@ document.addEventListener("click", (event) => {
   closeLyricStyle();
 });
 document.addEventListener("click", (event) => {
+  if (!editingCartouche && (!cartoucheStyleEl || cartoucheStyleEl.hidden)) return;
+  if (cartoucheStyleEl?.contains(event.target) || cartoucheOpenEl?.contains(event.target) || cartoucheEl?.contains(event.target)) return;
+  if (event.target?.closest?.("[data-cartouche]")) return;
+  closeCartoucheEdit();
+});
+document.addEventListener("click", (event) => {
+  if (!creditStyleEl || creditStyleEl.hidden) return;
+  if (creditStyleEl.contains(event.target) || creditFontEl?.contains(event.target)) return;
+  if (event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']")) return;
+  closeCreditStyle();
+});
+document.addEventListener("click", (event) => {
   if (voiceMixEl.hidden) return;
   if (voiceMixEl.contains(event.target) || voiceLevelsEl.contains(event.target)) return;
   closeVoiceMix();
@@ -291,6 +344,36 @@ choirEl.addEventListener("click", (event) => {
   paintSingers();
   remember();
 });
+let myVoiceAudio = null;
+async function paintMyVoice() {
+  if (!myVoiceEl) return;
+  const take = await loadVoiceTake();
+  if (!take?.range) {
+    myVoiceEl.hidden = true;
+    return;
+  }
+  myVoiceEl.hidden = false;
+  myVoiceEl.textContent = `Ma voix ${voiceRangeLabel(take.range)}`;
+  myVoiceEl.dataset.ready = take.bytes ? "1" : "";
+}
+myVoiceEl?.addEventListener("click", async () => {
+  const take = await loadVoiceTake();
+  if (!take?.range) return;
+  if (!take.bytes) {
+    statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+    return;
+  }
+  if (myVoiceAudio) {
+    myVoiceAudio.pause();
+    myVoiceAudio = null;
+  }
+  myVoiceAudio = new Audio(URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" })));
+  myVoiceAudio.play().catch(() => {
+    statusEl.textContent = "La voix enregistrée n'a pas pu être lue.";
+  });
+  statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+});
+paintMyVoice();
 voicesOnlyEl.addEventListener("click", () => {
   if (!score || !allows("instruments")) return;
   score.voicesOnly = !score.voicesOnly;
@@ -377,6 +460,8 @@ soloGenderEl.addEventListener("change", () => {
   remember();
 });
 fillLyricStyle();
+fillCartoucheStyle();
+fillCreditStyle();
 lyricFamilyEl.addEventListener("change", () => {
   if (!score || !allows("paroles")) return;
   ensureLyricStyle().font = lyricFamilyEl.value;
@@ -401,6 +486,130 @@ lyricStyleEl.addEventListener("click", (event) => {
   remember();
   draw();
   paintLyricStyle();
+});
+function rememberCartoucheRange() {
+  if (!cartoucheEl || cartoucheEl.hidden) return;
+  cartoucheRange = { start: cartoucheEl.selectionStart || 0, end: cartoucheEl.selectionEnd || 0 };
+}
+
+function currentCartoucheRange() {
+  if (cartoucheEl && document.activeElement === cartoucheEl) rememberCartoucheRange();
+  return cartoucheRange;
+}
+
+function applyCartouchePatch(patch) {
+  const range = currentCartoucheRange();
+  if (range.end > range.start) styleCartoucheSelection(score, range.start, range.end, patch);
+  else styleCartouche(score, patch);
+  remember();
+  draw();
+  paintCartoucheStyle();
+  if (cartoucheEl && editingCartouche) {
+    cartoucheEl.focus({ preventScroll: true });
+    cartoucheEl.setSelectionRange(range.start, range.end);
+    rememberCartoucheRange();
+  }
+}
+
+cartoucheFamilyEl?.addEventListener("change", () => {
+  if (!score || !allows("paroles")) return;
+  applyCartouchePatch({ font: cartoucheFamilyEl.value });
+});
+cartoucheSizeEl?.addEventListener("input", () => {
+  if (!score || !allows("paroles")) return;
+  applyCartouchePatch({ size: Number(cartoucheSizeEl.value) });
+});
+cartoucheStyleEl?.addEventListener("mousedown", (event) => {
+  if (event.target.closest("button")) event.preventDefault();
+});
+cartoucheStyleEl?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
+  if (!button || !score || !allows("paroles")) return;
+  const range = currentCartoucheRange();
+  const look = range.end > range.start ? cartoucheStyleAt(score, range.start) : cartoucheOf(score);
+  if (button.dataset.cartoucheStyle) applyCartouchePatch({ [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+  if (button.dataset.cartoucheAlign) applyCartouchePatch({ align: button.dataset.cartoucheAlign });
+  if ("cartoucheColor" in button.dataset) applyCartouchePatch({ color: button.dataset.cartoucheColor });
+  if ("cartoucheBackground" in button.dataset) applyCartouchePatch({ background: button.dataset.cartoucheBackground });
+  if ("cartoucheBorder" in button.dataset) applyCartouchePatch({ border: button.dataset.cartoucheBorder });
+});
+for (const [el, key] of [
+  [cartoucheColorPickEl, "color"],
+  [cartoucheBackgroundPickEl, "background"],
+  [cartoucheBorderPickEl, "border"],
+]) {
+  el?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    applyCartouchePatch({ [key]: el.value });
+  });
+}
+cartoucheEl?.addEventListener("select", rememberCartoucheRange);
+cartoucheEl?.addEventListener("keyup", rememberCartoucheRange);
+cartoucheEl?.addEventListener("mouseup", rememberCartoucheRange);
+cartoucheEl?.addEventListener("input", () => {
+  if (!score || !allows("paroles")) return;
+  const start = cartoucheEl.selectionStart;
+  const end = cartoucheEl.selectionEnd;
+  writeCartouche(score, cartoucheEl.value);
+  remember();
+  draw();
+  paintCartoucheStyle();
+  cartoucheEl.focus({ preventScroll: true });
+  cartoucheEl.setSelectionRange(start, end);
+  rememberCartoucheRange();
+});
+cartoucheEl?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeCartoucheEdit();
+  }
+});
+creditFamilyEl?.addEventListener("change", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { font: creditFamilyEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditSizeEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { size: Number(creditSizeEl.value) });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditStyleEl?.addEventListener("click", (event) => {
+  const kindButton = event.target.closest("[data-credit-kind]");
+  if (kindButton) {
+    creditKind = kindButton.dataset.creditKind === "arranger" || kindButton.dataset.creditKind === "title"
+      ? kindButton.dataset.creditKind
+      : "composer";
+    paintCreditStyle();
+    return;
+  }
+  const button = event.target.closest("[data-credit-style], [data-credit-color], [data-credit-background]");
+  if (!button || !score || !allows("ecrire")) return;
+  const look = creditStyleOf(score, creditKind);
+  if (button.dataset.creditStyle) styleCredit(score, creditKind, { [button.dataset.creditStyle]: !look[button.dataset.creditStyle] });
+  if ("creditColor" in button.dataset) styleCredit(score, creditKind, { color: button.dataset.creditColor });
+  if ("creditBackground" in button.dataset) styleCredit(score, creditKind, { background: button.dataset.creditBackground });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditColorPickEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { color: creditColorPickEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
+});
+creditBackgroundPickEl?.addEventListener("input", () => {
+  if (!score || !allows("ecrire")) return;
+  styleCredit(score, creditKind, { background: creditBackgroundPickEl.value });
+  remember();
+  draw();
+  paintCreditStyle();
 });
 metronomeEl.addEventListener("click", () => { score.metronome = !score.metronome; remember(); markButtons(); });
 loopEl.addEventListener("click", () => { score.loop = !score.loop; remember(); markButtons(); });
@@ -523,11 +732,45 @@ songsEl.addEventListener("click", (event) => {
   const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
   if (next) openScore(next);
 });
+scoreMenuToggle?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const open = scoreMenuEl.hidden;
+  scoreMenuEl.hidden = !open;
+  scoreMenuToggle.setAttribute("aria-expanded", String(open));
+  if (open) paintScoreMenu();
+});
+scoreMenuEl?.addEventListener("click", (event) => {
+  const close = event.target.closest("[data-close-score]");
+  if (close) {
+    closeScore(close.dataset.closeScore);
+    return;
+  }
+  const open = event.target.closest("[data-open-score]");
+  if (!open) return;
+  const next = loadLibrary().find((item) => item.id === open.dataset.openScore);
+  if (!next) return;
+  openScore(next);
+  hideScoreMenu();
+});
+document.addEventListener("click", (event) => {
+  if (!scoreMenuEl || scoreMenuEl.hidden) return;
+  if (event.composedPath().some((node) => node.classList?.contains("score-menu-wrap"))) return;
+  hideScoreMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") hideScoreMenu();
+});
 window.addEventListener("resize", () => {
   if (score) draw();
   if (!lyricStyleEl.hidden) placeLyricStyle();
+  if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
+  if (creditStyleEl && !creditStyleEl.hidden) placeCreditStyle();
   if (!voiceMixEl.hidden) placeVoiceMix();
 });
+window.addEventListener("scroll", () => {
+  if (editingCartouche) placeCartoucheEditor();
+  if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
+}, true);
 
 startAccess().then((session) => { if (session) boot(); });
 
@@ -637,7 +880,7 @@ function paintBorrowSpans(source) {
 function paintBorrow() {
   if (!borrowScoreEl) return;
   const previous = borrowScoreEl.value;
-  const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id);
+  const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id && !isClosed(item.id));
   borrowScoreEl.replaceChildren();
   if (!scores.length) {
     const option = document.createElement("option");
@@ -660,7 +903,7 @@ function paintBorrow() {
 }
 
 function paintSongs() {
-  const scores = loadLibrary();
+  const scores = openScores();
   songsEl.replaceChildren();
   for (const item of scores) {
     const tab = document.createElement("button");
@@ -671,10 +914,81 @@ function paintSongs() {
     tab.setAttribute("aria-pressed", String(item.id === score?.id));
     songsEl.appendChild(tab);
   }
+  paintScoreMenu();
   paintBorrow();
 }
 
+function hideScoreMenu() {
+  if (!scoreMenuEl || !scoreMenuToggle) return;
+  scoreMenuEl.hidden = true;
+  scoreMenuToggle.setAttribute("aria-expanded", "false");
+}
+
+function paintScoreMenu() {
+  if (!scoreMenuEl) return;
+  const scores = loadLibrary();
+  const opened = scores.filter((item) => !isClosed(item.id));
+  const closed = scores.filter((item) => isClosed(item.id));
+  scoreMenuEl.replaceChildren();
+  const note = document.createElement("p");
+  note.textContent = opened.length
+    ? "Touchez Fermer pour retirer une partition de l'écran."
+    : "Aucune partition ouverte.";
+  scoreMenuEl.appendChild(note);
+  for (const item of opened) scoreMenuEl.appendChild(scoreMenuRow(item, false));
+  if (closed.length) {
+    const closedNote = document.createElement("p");
+    closedNote.textContent = "Partitions fermées";
+    scoreMenuEl.appendChild(closedNote);
+    for (const item of closed) scoreMenuEl.appendChild(scoreMenuRow(item, true));
+  }
+}
+
+function scoreMenuRow(item, closed) {
+  const row = document.createElement("div");
+  row.className = "score-row";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "score-open";
+  open.dataset.openScore = item.id;
+  open.setAttribute("role", "menuitem");
+  open.textContent = item.title || "Sans titre";
+  if (!closed && item.id === score?.id) open.setAttribute("aria-current", "true");
+  row.appendChild(open);
+  if (!closed) {
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "score-close";
+    close.dataset.closeScore = item.id;
+    close.setAttribute("role", "menuitem");
+    close.setAttribute("aria-label", `Fermer ${item.title || "Sans titre"}`);
+    close.textContent = "Fermer";
+    row.appendChild(close);
+  }
+  return row;
+}
+
+function closeScore(id) {
+  const scores = loadLibrary();
+  const item = scores.find((entry) => entry.id === id);
+  if (!item || isClosed(id)) return;
+  if (score?.id === id) remember();
+  setClosed(id, true);
+  sessions.delete(id);
+  const remaining = openScores();
+  if (score?.id === id) openScore(remaining[0] || createScore());
+  else paintSongs();
+  pinStatus(`${item.title || "Partition"} fermée.`);
+}
+
 let accountSync = Promise.resolve();
+
+function portPianoScore(target) {
+  if (!isPianoReduction(target)) return false;
+  assignInstrumentStaves(target);
+  assignVoiceStaves(target);
+  return true;
+}
 
 function portImportedScores(scores) {
   let done = [];
@@ -692,7 +1006,11 @@ function portImportedScores(scores) {
     seen.add(item.id);
     changed = true;
   }
-  localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+  try {
+    localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+  } catch {
+    /* Le report des portées déjà fait reste valable pour cette ouverture. */
+  }
   return changed;
 }
 
@@ -701,7 +1019,7 @@ function boot() {
   let separated = false;
   for (const item of scores) if (separateVoices(item)) separated = true;
   if (portImportedScores(scores) || separated) saveLibrary(scores);
-  openScore(scores[0] || createScore());
+  openScore(scores.find((item) => !isClosed(item.id)) || createScore());
   takeInbox();
   accountSync = restoreAccount();
 }
@@ -719,7 +1037,72 @@ function snapshotSession() {
   });
 }
 
+let pdfView = null;
+
+function clearPdfView() {
+  if (!pdfView) return;
+  for (const url of pdfView.urls) URL.revokeObjectURL(url);
+  if (pdfView.frameUrl) URL.revokeObjectURL(pdfView.frameUrl);
+  pdfView = null;
+}
+
+function paintPdfView() {
+  if (!pdfView) return;
+  scoreEl.replaceChildren();
+  const sheet = document.createElement("div");
+  sheet.className = "pdf-pages";
+  if (pdfView.urls.length) {
+    pdfView.urls.forEach((url, index) => {
+      const image = document.createElement("img");
+      image.className = "pdf-page";
+      image.src = url;
+      image.alt = `Page ${index + 1}, ${pdfView.name}`;
+      sheet.appendChild(image);
+    });
+  } else if (pdfView.frameUrl) {
+    const frame = document.createElement("iframe");
+    frame.className = "pdf-frame";
+    frame.src = pdfView.frameUrl;
+    frame.title = pdfView.name;
+    sheet.appendChild(frame);
+  }
+  scoreEl.appendChild(sheet);
+}
+
+function revealScore() {
+  const bar = document.querySelector(".bar");
+  const sticky = bar && getComputedStyle(bar).position === "sticky";
+  const gap = sticky ? bar.getBoundingClientRect().height + 8 : 8;
+  const top = scoreEl.getBoundingClientRect().top + window.scrollY - gap;
+  window.scrollTo(0, Math.max(0, top));
+}
+
+function showImportedPdf(name, bytes) {
+  clearPdfView();
+  const images = pdfPageImages(bytes);
+  pdfView = { name: name || "partition.pdf", urls: [], frameUrl: "" };
+  if (images.length) {
+    pdfView.urls = images.map((image) => URL.createObjectURL(new Blob([image.bytes], { type: image.mime })));
+  } else {
+    pdfView.frameUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  }
+  player.stop(false);
+  if (titleEl) titleEl.value = pdfView.name.replace(/\.pdf$/i, "");
+  paintPdfView();
+  const pages = pdfView.urls.length;
+  pinStatus(pages
+    ? `PDF affiché : ${pdfView.name}, ${pages} page${pages > 1 ? "s" : ""}.`
+    : `PDF affiché : ${pdfView.name}.`);
+  revealScore();
+  const first = scoreEl.querySelector("img.pdf-page");
+  const settle = () => requestAnimationFrame(() => revealScore());
+  if (first && first.complete && first.naturalWidth) settle();
+  else first?.addEventListener("load", settle, { once: true });
+}
+
 function openScore(next) {
+  clearPdfView();
+  if (next?.id) setClosed(next.id, false);
   if (score && score.id !== next.id) {
     snapshotSession();
     if (worthKeeping(score)) remember();
@@ -730,6 +1113,7 @@ function openScore(next) {
   importedAudio = null;
   score = cloneScore(next);
   separateVoices(score);
+  portPianoScore(score);
   if (!score.id) score.id = uid("p");
   if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
   const saved = sessions.get(score.id);
@@ -755,6 +1139,9 @@ function openScore(next) {
   tuplet = null;
   writingId = null;
   placingWriting = false;
+  editingCartouche = false;
+  if (cartoucheEl) cartoucheEl.hidden = true;
+  closeCartoucheStyle();
   chordMode = false;
   pinnedStatus = "";
   draw();
@@ -766,6 +1153,7 @@ function syncForm() {
   setControl(titleEl, score.title || "");
   setControl(composerEl, score.composer || "");
   setControl(arrangerEl, score.arranger || "");
+  paintCreditFields();
   setControl(tempoEl, String(score.tempo));
   if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
     score.singers = [score.playbackInstrument];
@@ -810,6 +1198,8 @@ function syncForm() {
   if (!writing) writingId = null;
   writingEl.hidden = !writing;
   if (writing) setControl(writingEl, writing.text);
+  if (cartoucheEl && !editingCartouche) cartoucheEl.hidden = true;
+  if (cartoucheEl && editingCartouche) setControl(cartoucheEl, cartoucheOf(score).text);
   paintLyricLines();
   setControl(chordEl, place?.event.chord || "");
 }
@@ -819,7 +1209,17 @@ function setControl(element, value) {
   if (element.value !== value) element.value = value;
 }
 
+function scoreWidth() {
+  const style = getComputedStyle(scoreEl);
+  const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return Math.max(320, Math.floor(scoreEl.clientWidth - pad));
+}
+
 function draw() {
+  if (pdfView) {
+    paintPdfView();
+    return;
+  }
   nameVoices(score);
   clampCursor();
   syncForm();
@@ -830,18 +1230,25 @@ function draw() {
       selectedId,
       selectedIds,
       cursor: { ...cursor, staveId },
-      width: scoreEl.clientWidth,
+      width: scoreWidth(),
       passage: measureSpan(),
       pitchFocus: pitchFocus(),
       writingId,
+      cartoucheEdit: editingCartouche,
     });
   } catch (error) {
     scoreEl.replaceChildren();
+    noteIndex = new Map();
+    litNotes = new Set();
+    playingPaint = "";
     pinnedStatus = "Portée illisible.";
     statusEl.textContent = pinnedStatus;
     console.error(error);
     return;
   }
+  indexNotes();
+  litNotes = new Set();
+  playingPaint = "";
   paintPiano();
   paintInstrumentMix();
   markButtons();
@@ -855,10 +1262,17 @@ function draw() {
           ? `${tuplet.notes.length}/3`
           : passageLabel();
   }
+  if (editingCartouche) {
+    placeCartoucheEditor();
+    return;
+  }
   const caret = scoreEl.querySelector("[data-caret]");
   if (!caret) return;
   const box = caret.getBoundingClientRect();
-  if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
+  const caretNearView = box.bottom >= -80 && box.top <= window.innerHeight + 80;
+  if (caretNearView && (box.bottom < 64 || box.top > window.innerHeight - 24)) {
+    caret.scrollIntoView({ block: "center", inline: "nearest" });
+  }
 }
 
 function passageLabel() {
@@ -1681,6 +2095,16 @@ function onClick(event) {
     else closeLyricStyle();
     return;
   }
+  if (cmd === "cartouche") {
+    if (!allows("paroles")) return;
+    openCartouche();
+    return;
+  }
+  if (cmd === "credit-style") {
+    if (creditStyleEl?.hidden) openCreditStyle(creditKind);
+    else closeCreditStyle();
+    return;
+  }
   if (cmd === "harmonize") return runHarmony("harmonize");
   if (cmd === "correct-harmony") return runHarmony("correct");
   if (cmd === "add-instruments") return addInstrumentChoice();
@@ -1832,10 +2256,21 @@ function onScore(event) {
   const x = point.x;
   const y = point.y;
   const writingNode = event.target?.closest?.("[data-writing-id]");
+  const cartoucheNode = event.target?.closest?.("[data-cartouche]");
+  const creditNode = event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']");
   if (placingWriting && allows("paroles")) {
     placeWriting(x, y);
     return;
   }
+  if (cartoucheNode && allows("paroles")) {
+    openCartouche();
+    return;
+  }
+  if (creditNode && allows("ecrire")) {
+    openCreditStyle(creditNode.getAttribute("data-heading"));
+    return;
+  }
+  if (editingCartouche) closeCartoucheEdit();
   if (writingNode && allows("paroles")) {
     writingId = writingNode.getAttribute("data-writing-id");
     selectedId = null;
@@ -1880,12 +2315,23 @@ function onScore(event) {
 
 function onKey(event) {
   if (!score) return;
+  if (pdfView) return;
   if (!menuEl.hidden) {
     closeMenu();
     if (event.key === "Escape") {
       event.preventDefault();
       return;
     }
+  }
+  if (event.key === "Escape" && editingCartouche) {
+    event.preventDefault();
+    closeCartoucheEdit();
+    return;
+  }
+  if (event.key === "Escape" && creditStyleEl && !creditStyleEl.hidden) {
+    event.preventDefault();
+    closeCreditStyle();
+    return;
   }
   if (event.target.matches("input, select, textarea")) return;
   if (event.key === "Escape" && placingWriting) {
@@ -2274,6 +2720,275 @@ function paintLyricStyle() {
   lyricEl.style.fontWeight = look.bold ? "700" : "400";
   lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
   lyricEl.style.color = look.color;
+}
+
+function fillCartoucheStyle() {
+  if (!cartoucheFamilyEl) return;
+  cartoucheFamilyEl.replaceChildren();
+  for (const font of LYRIC_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    option.style.fontFamily = font.family;
+    cartoucheFamilyEl.append(option);
+  }
+  const swatch = (parent, items, key) => {
+    if (!parent) return;
+    parent.replaceChildren();
+    for (const item of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset[key] = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id;
+      parent.append(button);
+    }
+  };
+  swatch(document.querySelector("#cartouche-color"), LYRIC_COLORS, "cartoucheColor");
+  swatch(document.querySelector("#cartouche-background"), CARTOUCHE_BACKGROUNDS, "cartoucheBackground");
+  swatch(document.querySelector("#cartouche-border"), [...LYRIC_COLORS, { id: "#fffaf2", label: "Papier" }], "cartoucheBorder");
+}
+
+function openCartouche() {
+  if (!score || !allows("paroles")) return;
+  editingCartouche = true;
+  writingId = null;
+  placingWriting = false;
+  closeLyricStyle();
+  draw();
+  cartoucheEl.hidden = false;
+  placeCartoucheEditor();
+  openCartoucheStyle();
+  cartoucheEl.focus({ preventScroll: true });
+  const oval = scoreEl.querySelector("[data-cartouche]");
+  oval?.scrollIntoView({ block: "center", inline: "nearest" });
+  placeCartoucheEditor();
+  placeCartoucheStyle();
+  statusEl.textContent = "Écrivez le texte du cartouche, puis réglez police, taille, couleurs et fond.";
+}
+
+function openCartoucheStyle() {
+  if (!cartoucheStyleEl) return;
+  cartoucheStyleEl.hidden = false;
+  cartoucheOpenEl?.setAttribute("aria-expanded", "true");
+  paintCartoucheStyle();
+  placeCartoucheStyle();
+}
+
+function closeCartoucheStyle() {
+  if (!cartoucheStyleEl) return;
+  cartoucheStyleEl.hidden = true;
+  cartoucheOpenEl?.setAttribute("aria-expanded", "false");
+}
+
+function closeCartoucheEdit() {
+  const wasEditing = editingCartouche;
+  editingCartouche = false;
+  if (cartoucheEl) cartoucheEl.hidden = true;
+  closeCartoucheStyle();
+  if (wasEditing && score) {
+    draw();
+    scoreEl.querySelector("[data-cartouche]")?.scrollIntoView({ block: "center", inline: "nearest" });
+  }
+}
+
+function placeCartoucheStyle() {
+  if (!cartoucheStyleEl || !cartoucheOpenEl) return;
+  const rect = cartoucheOpenEl.getBoundingClientRect();
+  const width = cartoucheStyleEl.offsetWidth || 300;
+  const height = cartoucheStyleEl.offsetHeight || 360;
+  const buttonVisible = rect.bottom > 8 && rect.top < window.innerHeight - 8;
+  const left = buttonVisible
+    ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    : Math.max(8, Math.round((window.innerWidth - width) / 2));
+  let top = buttonVisible ? rect.bottom + 8 : 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  cartoucheStyleEl.style.left = `${left}px`;
+  cartoucheStyleEl.style.top = `${top}px`;
+}
+
+function placeCartoucheEditor() {
+  if (!cartoucheEl || cartoucheEl.hidden) return;
+  const hit = hits.find((item) => item.kind === "cartouche");
+  const svg = scoreEl.querySelector("svg");
+  if (!hit || !svg) return;
+  const rect = svg.getBoundingClientRect();
+  const box = svg.viewBox?.baseVal;
+  const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+  const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+  const sx = rect.width / width;
+  const sy = rect.height / height;
+  const look = cartoucheLook(score);
+  cartoucheEl.style.left = `${rect.left + (hit.x + hit.w * 0.14) * sx}px`;
+  cartoucheEl.style.top = `${rect.top + (hit.y + hit.h * 0.18) * sy}px`;
+  cartoucheEl.style.width = `${Math.max(80, hit.w * 0.72 * sx)}px`;
+  cartoucheEl.style.height = `${Math.max(36, hit.h * 0.64 * sy)}px`;
+  cartoucheEl.style.fontFamily = look.family;
+  cartoucheEl.style.fontSize = `${Math.max(12, look.size * sy)}px`;
+  cartoucheEl.style.fontWeight = look.bold ? "700" : "400";
+  cartoucheEl.style.fontStyle = look.italic ? "italic" : "normal";
+  cartoucheEl.style.textDecoration = look.underline ? "underline" : "none";
+  cartoucheEl.style.color = look.color;
+  cartoucheEl.style.textAlign = look.align;
+}
+
+function paintCartoucheStyle() {
+  if (!score || !cartoucheStyleEl) return;
+  const look = cartoucheLook(score);
+  const range = currentCartoucheRange();
+  const part = range.end > range.start ? cartoucheStyleAt(score, range.start) : look;
+  const fond = range.end > range.start ? (part.highlight || look.background) : look.background;
+  cartoucheFamilyEl.value = part.font;
+  cartoucheSizeEl.value = String(part.size);
+  cartoucheSizeValueEl.textContent = String(part.size);
+  cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(part.bold));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(part.italic));
+  cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(part.underline));
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === part.color));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === fond));
+  });
+  cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
+  });
+  if (cartoucheColorPickEl) cartoucheColorPickEl.value = part.color;
+  if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = fond;
+  if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
+  cartouchePreviewEl.textContent = look.text.trim() || "Écrire ici";
+  cartouchePreviewEl.style.fontFamily = look.family;
+  cartouchePreviewEl.style.fontSize = `${Math.min(look.size, 28)}px`;
+  cartouchePreviewEl.style.fontWeight = look.bold ? "700" : "400";
+  cartouchePreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  cartouchePreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+  cartouchePreviewEl.style.color = look.color;
+  cartouchePreviewEl.style.background = look.background;
+  cartouchePreviewEl.style.borderColor = look.border;
+  cartouchePreviewEl.style.textAlign = look.align;
+  if (editingCartouche) placeCartoucheEditor();
+  if (!cartoucheStyleEl.hidden) placeCartoucheStyle();
+}
+
+function fillCreditStyle() {
+  if (!creditFamilyEl) return;
+  creditFamilyEl.replaceChildren();
+  for (const font of LYRIC_FONTS) {
+    const option = document.createElement("option");
+    option.value = font.id;
+    option.textContent = font.label;
+    option.style.fontFamily = font.family;
+    creditFamilyEl.append(option);
+  }
+  const parent = document.querySelector("#credit-color");
+  if (!parent) return;
+  parent.replaceChildren();
+  for (const item of LYRIC_COLORS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.creditColor = item.id;
+    button.title = item.label;
+    button.setAttribute("aria-label", item.label);
+    button.style.background = item.id;
+    parent.append(button);
+  }
+  const backgrounds = document.querySelector("#credit-background");
+  if (!backgrounds) return;
+  backgrounds.replaceChildren();
+  for (const item of [{ id: "", label: "Aucun" }, ...CARTOUCHE_BACKGROUNDS]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.creditBackground = item.id;
+    button.title = item.label;
+    button.setAttribute("aria-label", item.label);
+    button.style.background = item.id || "#fffaf2";
+    backgrounds.append(button);
+  }
+}
+
+function openCreditStyle(kind) {
+  if (!score || !allows("ecrire") || !creditStyleEl) return;
+  creditKind = kind === "arranger" || kind === "title" ? kind : "composer";
+  closeLyricStyle();
+  closeCartoucheStyle();
+  creditStyleEl.hidden = false;
+  creditFontEl?.setAttribute("aria-expanded", "true");
+  paintCreditStyle();
+  placeCreditStyle();
+}
+
+function closeCreditStyle() {
+  if (!creditStyleEl) return;
+  creditStyleEl.hidden = true;
+  creditFontEl?.setAttribute("aria-expanded", "false");
+}
+
+function placeCreditStyle() {
+  if (!creditStyleEl || !creditFontEl) return;
+  const rect = creditFontEl.getBoundingClientRect();
+  const width = creditStyleEl.offsetWidth || 300;
+  const height = creditStyleEl.offsetHeight || 320;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+  creditStyleEl.style.left = `${left}px`;
+  creditStyleEl.style.top = `${top}px`;
+}
+
+function paintCreditFields() {
+  if (!score) return;
+  for (const [el, kind] of [[titleEl, "title"], [composerEl, "composer"], [arrangerEl, "arranger"]]) {
+    const look = creditLook(score, kind);
+    el.style.fontFamily = look.family;
+    el.style.fontWeight = look.bold ? "700" : "400";
+    el.style.fontStyle = look.italic ? "italic" : "normal";
+    el.style.textDecoration = look.underline ? "underline" : "none";
+    el.style.color = look.color;
+    el.style.background = look.background || "";
+  }
+}
+
+function paintCreditStyle() {
+  if (!score || !creditStyleEl) return;
+  const look = creditLook(score, creditKind);
+  creditStyleEl.querySelectorAll("[data-credit-kind]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditKind === creditKind));
+  });
+  creditFamilyEl.value = look.font;
+  creditSizeEl.min = creditKind === "title" ? "14" : "10";
+  creditSizeEl.max = creditKind === "title" ? "40" : "22";
+  creditSizeEl.value = String(look.size);
+  creditSizeValueEl.textContent = String(look.size);
+  creditStyleEl.querySelector("[data-credit-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
+  creditStyleEl.querySelector("[data-credit-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+  creditStyleEl.querySelector("[data-credit-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+  creditStyleEl.querySelectorAll("[data-credit-color]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditColor === look.color));
+  });
+  creditStyleEl.querySelectorAll("[data-credit-background]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.creditBackground === look.background));
+  });
+  if (creditColorPickEl) creditColorPickEl.value = look.color;
+  if (creditBackgroundPickEl) creditBackgroundPickEl.value = look.background || "#fffaf2";
+  const sample = creditKind === "title"
+    ? (score.title || "Titre")
+    : creditKind === "arranger"
+      ? (score.arranger || "Arrangement")
+      : (score.composer || "Compositeur");
+  creditPreviewEl.textContent = sample;
+  creditPreviewEl.style.fontFamily = look.family;
+  creditPreviewEl.style.fontSize = `${look.size}px`;
+  creditPreviewEl.style.fontWeight = look.bold ? "700" : "400";
+  creditPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+  creditPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+  creditPreviewEl.style.color = look.color;
+  creditPreviewEl.style.background = look.background || "transparent";
+  paintCreditFields();
+  if (!creditStyleEl.hidden) placeCreditStyle();
 }
 
 function fillLanguages() {
@@ -3411,6 +4126,31 @@ function queueAccountSave() {
   }, 700);
 }
 
+function closedIds() {
+  try {
+    const data = JSON.parse(localStorage.getItem(CLOSED) || "[]");
+    return new Set(Array.isArray(data) ? data.filter((id) => typeof id === "string" && id) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function isClosed(id) {
+  return Boolean(id) && closedIds().has(id);
+}
+
+function setClosed(id, closed) {
+  if (!id) return;
+  const ids = closedIds();
+  if (closed) ids.add(id);
+  else ids.delete(id);
+  localStorage.setItem(CLOSED, JSON.stringify([...ids].slice(-60)));
+}
+
+function openScores() {
+  return loadLibrary().filter((item) => item.id && !isClosed(item.id));
+}
+
 function loadLibrary() {
   try {
     const data = JSON.parse(localStorage.getItem(LIBRARY) || "[]");
@@ -3420,8 +4160,27 @@ function loadLibrary() {
   }
 }
 
+function quotaExceeded(error) {
+  return error?.name === "QuotaExceededError" || error?.code === 22 || error?.code === 1014;
+}
+
 function saveLibrary(scores) {
-  localStorage.setItem(LIBRARY, JSON.stringify(scores));
+  let kept = Array.isArray(scores) ? scores.slice(0, 30) : [];
+  while (kept.length) {
+    try {
+      localStorage.setItem(LIBRARY, JSON.stringify(kept));
+      return kept;
+    } catch (error) {
+      if (!quotaExceeded(error)) return [];
+      kept = kept.slice(0, -1);
+    }
+  }
+  try {
+    localStorage.removeItem(LIBRARY);
+  } catch {
+    /* Le chant ouvert reste en mémoire même si le navigateur refuse d'écrire. */
+  }
+  return [];
 }
 
 function worthKeeping(item) {
@@ -3533,7 +4292,8 @@ async function restoreAccount() {
     const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
     if (!useful.length) return;
     saveLibrary(useful);
-    if (!score || !worthKeeping(score)) openScore(useful[0]);
+    const reopen = useful.find((item) => !isClosed(item.id));
+    if ((!score || !worthKeeping(score)) && reopen) openScore(reopen);
     else paintSongs();
   } catch {
     /* la bibliothèque de ce navigateur reste utilisable */
@@ -3639,19 +4399,21 @@ async function receiveFile(input) {
   }
   input.value = "";
   await new Promise((resolve) => setTimeout(resolve, 20));
+  let data;
   try {
-    const data = await importDocument(name, bytes);
-    data.id = uid("p");
-    const notes = noteCount(data);
-    openScore(data);
-    pinStatus(notes
-      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
-      : "Le fichier ne contient aucune note.");
+    data = await importDocument(name, bytes);
   } catch (error) {
-    pinStatus(error?.message === "pdf"
-      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
-      : "Fichier illisible. Le chant en cours est conservé.");
+    if (error?.message === "pdf") showImportedPdf(name, bytes);
+    else pinStatus("Fichier illisible. Le chant en cours est conservé.");
+    return;
   }
+  data.id = uid("p");
+  const notes = noteCount(data);
+  openScore(data);
+  pinStatus(notes
+    ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+    : "Le fichier ne contient aucune note.");
+  revealScore();
 }
 
 async function takeInbox() {
@@ -3678,19 +4440,23 @@ async function takeInbox() {
     return;
   }
   if (!record?.bytes) return;
+  const name = record.name || "partition.pdf";
+  const bytes = new Uint8Array(record.bytes);
+  let data;
   try {
-    const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
-    data.id = uid("p");
-    const notes = noteCount(data);
-    openScore(data);
-    pinStatus(notes
-      ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
-      : "Le fichier ne contient aucune note.");
+    data = await importDocument(name, bytes);
   } catch (error) {
-    pinStatus(error?.message === "pdf"
-      ? "Ce PDF est une image : ses notes ne peuvent pas être lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistré depuis Lutrin."
-      : "Fichier illisible. Le chant en cours est conservé.");
+    if (error?.message === "pdf") showImportedPdf(name, bytes);
+    else pinStatus("Fichier illisible. Le chant en cours est conservé.");
+    return;
   }
+  data.id = uid("p");
+  const notes = noteCount(data);
+  openScore(data);
+  pinStatus(notes
+    ? `Partition importée : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.`
+    : "Le fichier ne contient aucune note.");
+  revealScore();
 }
 
 function fileBase(value) {
@@ -3729,7 +4495,7 @@ async function download(kind) {
         statusEl.textContent = "PDF impossible";
         return;
       }
-      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score), exportJson(score));
       saveFile(file, "application/pdf", `${base}.pdf`);
       statusEl.textContent = "PDF enregistré en portrait, avec quatre mesures par ligne. Il pourra être réimporté, modifié et écouté.";
     } catch {
@@ -3762,6 +4528,7 @@ function markButtons() {
   document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
   document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
   document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
+  document.querySelector("[data-cmd='cartouche']")?.setAttribute("aria-pressed", String(editingCartouche));
   document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
   const harmonyButton = document.querySelector("[data-cmd='harmonize']");
   if (harmonyButton) {
@@ -3803,27 +4570,72 @@ function pianoKey(key, left, width, black) {
   return button;
 }
 
+let noteIndex = new Map();
+let litNotes = new Set();
+let playingPaint = "";
+
+function indexNotes() {
+  noteIndex = new Map();
+  const svg = scoreEl.querySelector("svg");
+  if (!svg) return;
+  svg.querySelectorAll("[data-note-id]").forEach((element) => {
+    const id = element.getAttribute("data-note-id");
+    if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+  });
+  svg.querySelectorAll("[id]").forEach((element) => {
+    const id = element.id.startsWith("vf-") ? element.id.slice(3) : element.id;
+    if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+  });
+}
+
+const PLAY_FILL = "#6e221e";
+
+function colorNote(id, fill, bold = false) {
+  const element = noteIndex.get(id);
+  if (!element) return;
+  element.querySelectorAll("path").forEach((path) => {
+    path.setAttribute("fill", fill);
+    path.setAttribute("stroke", fill);
+    if (bold) {
+      if (!path.hasAttribute("data-play-stroke")) {
+        path.setAttribute("data-play-stroke", path.getAttribute("stroke-width") || "");
+      }
+      const base = Number(path.getAttribute("data-play-stroke"));
+      path.setAttribute("stroke-width", String((Number.isFinite(base) && base > 0 ? base : 0.8) + 1.6));
+      path.setAttribute("stroke-linejoin", "round");
+    } else if (path.hasAttribute("data-play-stroke")) {
+      const previous = path.getAttribute("data-play-stroke");
+      if (previous) path.setAttribute("stroke-width", previous);
+      else path.removeAttribute("stroke-width");
+      path.removeAttribute("data-play-stroke");
+    }
+  });
+}
+
+function restingFill(id) {
+  if (id === selectedId) return "#8c2f2a";
+  if (noteIndex.get(id)?.getAttribute("data-correction")) return "#2458a6";
+  return "#221c16";
+}
+
 function paintPlaying(ids, midis) {
   activeMidis = midis;
-  const svg = scoreEl.querySelector("svg");
-  if (svg && score) {
-    const active = new Set(ids);
-    for (const measure of score.measures) {
-      for (const stave of score.staves) {
-        for (const event of measure.events[stave.id] || []) {
-          const element = svg.querySelector(`[id="${event.id}"], [id="vf-${event.id}"]`);
-          if (!element) continue;
-          const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : event.correction ? "#2458a6" : "#221c16";
-          element.querySelectorAll("path").forEach((path) => {
-            path.setAttribute("fill", fill);
-            path.setAttribute("stroke", fill);
-          });
-        }
-      }
-    }
+  const key = `${ids.join(",")}|${[...midis].join(",")}|${selectedId || ""}`;
+  if (key === playingPaint && noteIndex.size) {
+    return;
   }
-  pianoEl.querySelectorAll("[data-midi]").forEach((key) => {
-    key.classList.toggle("on", midis.has(Number(key.dataset.midi)));
+  playingPaint = key;
+  if (scoreEl.querySelector("svg") && score) {
+    if (!noteIndex.size) indexNotes();
+    const active = new Set(ids);
+    for (const id of litNotes) {
+      if (!active.has(id)) colorNote(id, restingFill(id));
+    }
+    for (const id of active) colorNote(id, PLAY_FILL, true);
+    litNotes = active;
+  }
+  pianoEl.querySelectorAll("[data-midi]").forEach((keyEl) => {
+    keyEl.classList.toggle("on", midis.has(Number(keyEl.dataset.midi)));
   });
 }
 
@@ -3840,12 +4652,21 @@ function clamp(value, min, max) {
 
 document.querySelector("#play").addEventListener("click", () => {
   if (!allows("ecouter") || !score) return;
+  if (player.starting) return;
+  if (portPianoScore(score)) {
+    remember();
+    draw();
+  }
   player.prime();
-  if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Préparation des voix neuronales…";
+  if (player.state !== "paused") {
+    statusEl.textContent = score.neuralVoices && neuralAvailable
+      ? "Préparation des voix neuronales…"
+      : "Préparation de la lecture…";
+  }
   const job = player.state === "paused" ? player.resume() : player.play(score, 0);
   Promise.resolve(job).then(() => {
     if (player.muted) statusEl.textContent = "Le volume est à zéro.";
-    else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+    else if (player.blocked || (player.state === "playing" && player.context?.state !== "running" && player.output?.paused)) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
     else if (player.state !== "playing") statusEl.textContent = "Aucune note à jouer.";
     else statusEl.textContent = "Lecture…";
   }).catch(() => {

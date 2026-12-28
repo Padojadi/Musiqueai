@@ -396,11 +396,14 @@ async function runPool(items, limit, worker) {
   await Promise.all(runners);
 }
 
+let clipDecoder = null;
+
 async function decodeClip(wav) {
   const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!Context) return null;
-  const context = new Context(1, 1, 22050);
-  const buffer = await context.decodeAudioData(wav.slice(0));
+  // Safari limite le nombre de contextes audio. Un seul décodeur sert toutes les syllabes.
+  if (!clipDecoder) clipDecoder = new Context(1, 1, 22050);
+  const buffer = await clipDecoder.decodeAudioData(wav.slice(0));
   return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
 }
 
@@ -553,6 +556,8 @@ export class Performance {
     this.onstop = () => {};
     this.onprogress = () => {};
     this.spoken = new Map();
+    this.holder = null;
+    this.starting = false;
   }
 
   level() {
@@ -615,6 +620,38 @@ export class Performance {
         if (output.paused || output.error) direct();
       }).catch(direct);
     } else if (output.paused) direct();
+    this.holdOutput();
+  }
+
+  holdOutput() {
+    if (!this.context || !this.sink || this.holder) return;
+    try {
+      const osc = this.context.createOscillator();
+      const gain = this.context.createGain();
+      gain.gain.value = 0.00001;
+      osc.connect(gain);
+      gain.connect(this.sink);
+      osc.start();
+      this.holder = { osc, gain };
+    } catch {
+      this.holder = null;
+    }
+    if (this.output?.paused) this.hearDirect();
+  }
+
+  releaseOutput() {
+    if (!this.holder) return;
+    try {
+      this.holder.osc.stop();
+    } catch {
+      /* déjà arrêté */
+    }
+    try {
+      this.holder.gain.disconnect();
+    } catch {
+      /* déjà retiré */
+    }
+    this.holder = null;
   }
 
   async wakeOutput() {
@@ -627,12 +664,15 @@ export class Performance {
     }
     if (!this.output || !this.liveStream) return;
     if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
-    if (!this.output.paused) return;
-    try {
-      await this.output.play();
-    } catch {
-      this.hearDirect();
+    if (this.output.paused) {
+      try {
+        await this.output.play();
+      } catch {
+        this.hearDirect();
+      }
     }
+    if (this.output.paused) this.hearDirect();
+    if (this.context?.state !== "running" && this.output.paused) this.blocked = true;
   }
 
   hearDirect() {
@@ -686,6 +726,7 @@ export class Performance {
 
   async playUrl(url, score, fromSeconds) {
     this.stop(false);
+    this.starting = true;
     this.blocked = false;
     this.muted = false;
     this.score = score;
@@ -693,6 +734,7 @@ export class Performance {
     const level = this.level();
     if (level <= 0.001) {
       this.muted = true;
+      this.starting = false;
       return;
     }
     const output = this.ensureOutput();
@@ -705,6 +747,7 @@ export class Performance {
     const pending = output.play();
     this.mode = "file";
     this.state = "playing";
+    this.starting = false;
     try {
       this.timeline = buildTimeline(score);
     } catch {
@@ -745,6 +788,8 @@ export class Performance {
   async prepareNeural(score) {
     this.neural = new Map();
     if (!score?.neuralVoices || (score.language || "fr") !== "fr") return;
+    const hasLyric = (score.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+    if (!hasLyric) return;
     const listed = await loadNeuralVoices();
     if (!listed?.available) return;
     this.onprogress("Préparation des voix neuronales…");
@@ -850,6 +895,7 @@ export class Performance {
     }
     this.stop(false);
     const generation = this.generation;
+    this.starting = true;
     this.blocked = false;
     this.voiced = 0;
     this.score = score;
@@ -860,27 +906,41 @@ export class Performance {
     } catch {
       this.neural = new Map();
     }
-    if (this.generation !== generation) return;
+    if (this.generation !== generation) {
+      this.starting = false;
+      return;
+    }
     await this.wakeOutput();
     if (this.context?.state === "suspended") this.hearDirect();
-    if (!this.context || !this.output) return;
+    if (this.blocked || !this.context || !this.output) {
+      this.starting = false;
+      return;
+    }
     const tempo = Math.min(240, Math.max(36, Number(score?.tempo) || 96));
     try {
       this.timeline = buildTimeline(score);
     } catch {
       this.timeline = null;
+      this.starting = false;
       return;
     }
     this.unit = (60 / tempo) / 96;
     this.total = this.timeline.total * this.unit;
-    if (!(this.total > 0) || !Number.isFinite(this.total)) return;
+    if (!(this.total > 0) || !Number.isFinite(this.total)) {
+      this.starting = false;
+      return;
+    }
     const level = this.level();
     if (level <= 0.001) {
       this.muted = true;
+      this.starting = false;
       return;
     }
     this.muted = false;
-    if (this.generation !== generation) return;
+    if (this.generation !== generation) {
+      this.starting = false;
+      return;
+    }
     this.master = this.context.createGain();
     this.master.connect(this.sink);
     this.master.gain.value = 1;
@@ -930,10 +990,12 @@ export class Performance {
           : Math.max(audioAt, this.context.currentTime + 0.02);
         if (audioAt == null) this.origin = startAt - cursor;
         this.playSlice(buffer, startAt);
+        this.starting = false;
         audioAt = startAt + Math.min(step, this.total - cursor);
       }
       cursor += step;
     }
+    if (this.generation === generation) this.starting = false;
   }
 
   async renderSlice(from, until, tail) {
@@ -1327,6 +1389,7 @@ export class Performance {
     this.slices = [];
     this.plan = null;
     this.noteStartOnly = false;
+    this.releaseOutput();
     if (this.output) {
       this.output.onended = null;
       this.output.pause();
@@ -1342,6 +1405,7 @@ export class Performance {
     this.master = null;
     this.mode = null;
     this.state = "stopped";
+    this.starting = false;
     this.timeline = null;
     if (notify) this.onstop();
   }

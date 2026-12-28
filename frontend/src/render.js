@@ -21,8 +21,8 @@ import {
   Volta,
   Flow,
 } from "vexflow";
-import { completeTupletGroups, scoreLines, staveOnMeasure } from "./score.js";
-import { vexKey } from "./theory.js";
+import { cartoucheOf, completeTupletGroups, creditStyleOf, scoreLines, staveOnMeasure } from "./score.js";
+import { eventUnits, vexKey } from "./theory.js";
 import { voiceCarrier } from "./voice.js";
 
 export const LYRIC_FONTS = [
@@ -50,6 +50,29 @@ export const LYRIC_COLORS = [
   { id: "#1d4e89", label: "Bleu" },
   { id: "#c47b12", label: "Or" },
 ];
+
+export function cartoucheLook(score) {
+  const item = cartoucheOf(score);
+  const font = LYRIC_FONTS.find((entry) => entry.id === item.font) || LYRIC_FONTS[0];
+  return { ...item, family: font.family };
+}
+
+export function creditLook(score, kind) {
+  const item = creditStyleOf(score, kind);
+  const font = LYRIC_FONTS.find((entry) => entry.id === item.font) || LYRIC_FONTS[1];
+  return { ...item, family: font.family };
+}
+
+function cartoucheFamily(fontId) {
+  const font = LYRIC_FONTS.find((entry) => entry.id === fontId) || LYRIC_FONTS[0];
+  return font.family;
+}
+
+function cartoucheCharWidth(char, style) {
+  const wide = style.bold ? 0.58 : 0.52;
+  const factor = style.font === "Caveat" ? 0.46 : style.font === "Courier" ? 0.62 : wide;
+  return Math.max(4, (char === " " ? 0.34 : factor) * style.size);
+}
 
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
@@ -330,7 +353,17 @@ function paintScore(container, score, options = {}) {
   const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
   const longestLabel = score.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
   const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-  const heading = 72;
+  const titleLook = creditLook(score, "title");
+  const composerLook = creditLook(score, "composer");
+  const arrangerLook = creditLook(score, "arranger");
+  const titleSize = options.compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+  const composerDraw = options.compact ? Math.max(composerLook.size, Math.round(composerLook.size * 18 / 13)) : composerLook.size;
+  const arrangerDraw = options.compact ? Math.max(arrangerLook.size, Math.round(arrangerLook.size * 18 / 13)) : arrangerLook.size;
+  const heading = Math.max(
+    72,
+    titleSize + 16,
+    28 + composerDraw + arrangerDraw + 16 + 2 * (6 + composerDraw) + 2 * (6 + arrangerDraw),
+  );
   const layouts = [];
   let lineTop = heading;
   for (let line = 0; line < lines; line += 1) {
@@ -347,7 +380,8 @@ function paintScore(container, score, options = {}) {
     layouts.push({ from, count, staves, ...layout, top: lineTop });
     lineTop += layout.systemHeight + SYSTEM_GAP;
   }
-  const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
+  const footer = cartoucheBlock(score, width, options);
+  const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0) + footer.height;
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -360,14 +394,14 @@ function paintScore(container, score, options = {}) {
     const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop } = layout;
     const left = 8 + labelPad;
     const right = Math.max(left + 48, width - 8);
-    const slot = (right - left) / count;
+    const widths = lineMeasureWidths(score, from, count, lineStaves.map((stave) => stave.id), right - left);
     const system = Array.from({ length: lineStaves.length }, () => []);
+    let x = left;
     for (let offset = 0; offset < count; offset += 1) {
       const measureIndex = from + offset;
       const measure = score.measures[measureIndex];
       const nextOnSystem = offset + 1 < count ? score.measures[measureIndex + 1] : null;
-      const x = left + offset * slot;
-      const staveWidth = offset === count - 1 ? right - x : slot;
+      const staveWidth = offset === count - 1 ? right - x : widths[offset];
       const passage = options.passage;
       const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
       const columns = [];
@@ -443,8 +477,24 @@ function paintScore(container, score, options = {}) {
       }
       for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
       const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
-      new Formatter().joinVoices(voices).format(voices, noteWidth);
-      if (options.compact) spreadVoicesEvenly(voices, noteWidth);
+      const byStaff = new Map();
+      groups.forEach((group, index) => {
+        const id = group.column.model.id;
+        if (!byStaff.has(id)) byStaff.set(id, []);
+        byStaff.get(id).push(voices[index]);
+      });
+      for (const staffVoices of byStaff.values()) {
+        new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
+      }
+      spreadVoicesEvenly(groups, noteWidth);
+      const widthMark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      widthMark.setAttribute("data-measure-width", String(measureIndex));
+      widthMark.setAttribute("data-width", String(Math.round(staveWidth * 10) / 10));
+      widthMark.setAttribute("data-figures", String(measureFigures(measure, lineStaves.map((stave) => stave.id))));
+      widthMark.setAttribute("width", "0");
+      widthMark.setAttribute("height", "0");
+      widthMark.setAttribute("fill", "none");
+      context.svg.appendChild(widthMark);
       const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
       voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
       const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
@@ -562,6 +612,7 @@ function paintScore(container, score, options = {}) {
           slots,
         });
       }
+      x += staveWidth;
     }
     const slice = score.measures.slice(from, from + count);
     for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
@@ -578,7 +629,6 @@ function paintScore(container, score, options = {}) {
       );
       for (let lyricLine = 1; lyricLine <= lines; lyricLine += 1) {
         const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
-        drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score.lyricLine || 1));
         for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
       }
     }
@@ -618,7 +668,151 @@ function paintScore(container, score, options = {}) {
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   drawWritings(context, score, frames, hits, options.writingId);
+  drawCartouche(context, score, width, height, options, hits);
   return hits;
+}
+
+function cartoucheChars(look, placeholder) {
+  if (placeholder) {
+    const style = {
+      font: look.font,
+      size: look.size,
+      bold: look.bold,
+      italic: true,
+      underline: false,
+      color: "#6d6458",
+      highlight: "",
+    };
+    return [..."Écrire ici"].map((char) => ({ char, style }));
+  }
+  const chars = [];
+  for (const run of look.runs || []) {
+    for (const char of run.text) chars.push({ char, style: run });
+  }
+  return chars;
+}
+
+function wrapCartoucheChars(chars, maxWidth) {
+  const lines = [];
+  let line = [];
+  let width = 0;
+  const pushLine = () => {
+    lines.push(line);
+    line = [];
+    width = 0;
+  };
+  for (const item of chars) {
+    if (item.char === "\n") {
+      pushLine();
+      continue;
+    }
+    const charW = cartoucheCharWidth(item.char, item.style);
+    if (line.length && width + charW > maxWidth && item.char !== " ") {
+      while (line.length && line[line.length - 1].char === " ") line.pop();
+      pushLine();
+    }
+    if (!line.length && item.char === " ") continue;
+    line.push(item);
+    width += charW;
+  }
+  if (line.length || !lines.length) lines.push(line);
+  return lines.slice(0, 16);
+}
+
+function cartoucheStyleKey(style) {
+  return [style.font, style.size, style.bold, style.italic, style.underline, style.color, style.highlight].join("|");
+}
+
+function cartoucheLineWidth(line) {
+  return line.reduce((sum, item) => sum + cartoucheCharWidth(item.char, item.style), 0);
+}
+
+function cartoucheLineSize(line, fallback) {
+  return line.reduce((max, item) => Math.max(max, item.style.size), fallback);
+}
+
+function cartoucheBlock(score, width, options = {}) {
+  const look = cartoucheLook(score);
+  const ovalW = Math.min(Math.max(260, width - 48), Math.max(320, width * 0.78));
+  const innerW = ovalW * 0.7;
+  const raw = look.text.trim();
+  const placeholder = !raw && !options.compact;
+  const lines = wrapCartoucheChars(cartoucheChars(look, placeholder), innerW);
+  const lineHeights = lines.map((line) => cartoucheLineSize(line, look.size) + 6);
+  const textH = Math.max(look.size + 6, lineHeights.reduce((sum, value) => sum + value, 0));
+  const ovalH = Math.max(78, textH + 42);
+  return { look, lines, lineHeights, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+}
+
+function drawCartouche(context, score, width, height, options, hits) {
+  const block = cartoucheBlock(score, width, options);
+  const cx = width / 2;
+  const top = height - block.height + 10;
+  const cy = top + block.ovalH / 2;
+  const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  group.setAttribute("data-cartouche", "1");
+  const oval = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+  oval.setAttribute("cx", String(cx));
+  oval.setAttribute("cy", String(cy));
+  oval.setAttribute("rx", String(block.ovalW / 2));
+  oval.setAttribute("ry", String(block.ovalH / 2));
+  oval.setAttribute("fill", block.look.background);
+  oval.setAttribute("stroke", block.look.border);
+  oval.setAttribute("stroke-width", "2.4");
+  group.appendChild(oval);
+  const blockH = block.lineHeights.reduce((sum, value) => sum + value, 0);
+  let y = cy - blockH / 2;
+  block.lines.forEach((line, lineIndex) => {
+      const size = cartoucheLineSize(line, block.look.size);
+      const lineW = cartoucheLineWidth(line);
+      let x = block.look.align === "left"
+        ? cx - block.innerW / 2
+        : block.look.align === "right"
+          ? cx + block.innerW / 2 - lineW
+          : cx - lineW / 2;
+      const baseline = y + size * 0.78;
+      let index = 0;
+      while (index < line.length) {
+        const style = line[index].style;
+        const styleKey = cartoucheStyleKey(style);
+        let piece = "";
+        let pieceW = 0;
+        while (index < line.length && cartoucheStyleKey(line[index].style) === styleKey) {
+          piece += line[index].char;
+          pieceW += cartoucheCharWidth(line[index].char, style);
+          index += 1;
+        }
+        if (style.highlight) {
+          const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          mark.setAttribute("x", String(x));
+          mark.setAttribute("y", String(baseline - style.size * 0.78));
+          mark.setAttribute("width", String(Math.max(2, pieceW)));
+          mark.setAttribute("height", String(style.size + 4));
+          mark.setAttribute("rx", "3");
+          mark.setAttribute("fill", style.highlight);
+          mark.setAttribute("data-cartouche-highlight", "1");
+          group.appendChild(mark);
+        }
+        const text = svgText(piece, x, baseline, "start", String(style.size));
+        text.setAttribute("data-cartouche-text", "1");
+        text.setAttribute("font-family", cartoucheFamily(style.font));
+        text.setAttribute("font-weight", style.bold ? "700" : "400");
+        text.setAttribute("font-style", style.italic || block.placeholder ? "italic" : "normal");
+        text.setAttribute("text-decoration", style.underline && !block.placeholder ? "underline" : "none");
+        text.setAttribute("fill", style.color);
+        group.appendChild(text);
+        x += pieceW;
+      }
+      y += block.lineHeights[lineIndex];
+    });
+  context.svg.appendChild(group);
+  hits.push({
+    kind: "cartouche",
+    x: cx - block.ovalW / 2,
+    y: top,
+    w: block.ovalW,
+    h: block.ovalH,
+  });
 }
 
 function drawWritings(context, score, frames, hits, writingId) {
@@ -712,30 +906,86 @@ function slotOf(systems, box) {
   return null;
 }
 
-function spreadVoicesEvenly(voices, noteWidth) {
-  const contexts = [];
-  const seen = new Set();
-  for (const voice of voices) {
-    for (const tickable of voice.getTickables()) {
-      const context = tickable.getTickContext();
-      if (!context || seen.has(context)) continue;
-      seen.add(context);
-      contexts.push(context);
+function measureFigures(measure, staveIds) {
+  let count = 1;
+  for (const id of staveIds) {
+    for (const layer of layersOf(measure?.events?.[id] || [])) {
+      count = Math.max(count, layer.events.length || 1);
     }
   }
-  contexts.sort((left, right) => left.getX() - right.getX());
-  if (!contexts.length) return;
+  return count;
+}
+
+function lineMeasureWidths(score, from, count, staveIds, span) {
+  const weights = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    const measureIndex = from + offset;
+    const figures = measureFigures(score.measures[measureIndex], staveIds);
+    const lead = offset === 0 ? (measureIndex === 0 ? 2.2 : 1.4) : 0;
+    weights.push(figures + lead);
+  }
+  const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+  const minWidth = Math.min(96, span / Math.max(1, count));
+  const widths = weights.map((weight) => Math.max(minWidth, (span * weight) / total));
+  const used = widths.reduce((sum, width) => sum + width, 0);
+  if (used > span && used > 0) {
+    const scale = span / used;
+    for (let index = 0; index < widths.length; index += 1) widths[index] *= scale;
+  } else if (used < span) {
+    const extra = span - used;
+    const flexible = widths.reduce((sum, width, index) => sum + (width > minWidth + 0.01 ? weights[index] : 0), 0) || total;
+    for (let index = 0; index < widths.length; index += 1) {
+      if (widths[index] > minWidth + 0.01) widths[index] += extra * (weights[index] / flexible);
+    }
+  }
+  const rounded = widths.map((width) => Math.round(width * 10) / 10);
+  const drift = span - rounded.reduce((sum, width) => sum + width, 0);
+  if (rounded.length) rounded[rounded.length - 1] = Math.round((rounded[rounded.length - 1] + drift) * 10) / 10;
+  return rounded;
+}
+
+function spreadVoicesEvenly(groups, noteWidth) {
+  const byOnset = new Map();
+  for (const group of groups) {
+    const complete = completeTupletGroups(group.events);
+    let onset = 0;
+    group.tickables.forEach((tickable, index) => {
+      const context = tickable.getTickContext();
+      if (context) {
+        const key = onset.toFixed(3);
+        if (!byOnset.has(key)) byOnset.set(key, []);
+        const slot = byOnset.get(key);
+        if (!slot.includes(context)) slot.push(context);
+      }
+      const event = group.events[index];
+      if (event) onset += eventUnits(event, complete.has(event.tupletGroup));
+      else {
+        const ticks = tickable.getTicks?.();
+        onset += ticks && typeof ticks.value === "function" ? ticks.value() : 0;
+      }
+    });
+  }
+  const onsets = [...byOnset.keys()].map(Number).sort((left, right) => left - right);
+  if (!onsets.length) return;
   const inset = 10;
   const head = 22;
   const first = inset;
   const last = Math.max(first, noteWidth - inset - head);
-  if (contexts.length === 1) {
-    contexts[0].setX((first + last) / 2);
-    return;
-  }
-  const step = (last - first) / (contexts.length - 1);
-  contexts.forEach((context, index) => {
-    context.setX(first + step * index);
+  const step = onsets.length === 1 ? 0 : (last - first) / (onsets.length - 1);
+  onsets.forEach((onset, index) => {
+    const contexts = byOnset.get(onset.toFixed(3));
+    let x = first + step * index;
+    if (onsets.length === 1) {
+      let glyph = 12;
+      for (const context of contexts) {
+        for (const tickable of context.getTickables()) {
+          const width = typeof tickable.getGlyphWidth === "function" ? tickable.getGlyphWidth() : 0;
+          if (width > glyph) glyph = width;
+        }
+      }
+      x = Math.max(inset, (noteWidth - glyph) / 2);
+    }
+    for (const context of contexts) context.setX(x);
   });
 }
 
@@ -776,17 +1026,9 @@ function containInMeasures(svg) {
     const slot = anchor ? slotOf(systems, anchor) : null;
     if (!slot) continue;
     const inset = 3;
-    const room = slot.right - slot.left - inset * 2;
     for (let step = 0; step < 8; step += 1) {
       const box = boxOf(text);
       if (!box) break;
-      if (box.width > room) {
-        const size = Number(text.getAttribute("font-size")) || 12;
-        if (size > 10) {
-          text.setAttribute("font-size", String(size - 1));
-          continue;
-        }
-      }
       if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
       const width = box.width;
       let x = Number(text.getAttribute("x")) || (box.x + box.right) / 2;
@@ -799,22 +1041,6 @@ function containInMeasures(svg) {
     }
   }
   const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-  for (let step = 0; step < 6; step += 1) {
-    let tight = false;
-    for (let index = 0; index < lyrics.length; index += 1) {
-      const box = boxOf(lyrics[index]);
-      const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
-      if (!box || !next) continue;
-      if (Math.abs(box.y - next.y) > 8) continue;
-      if (box.right + 2 <= next.x) continue;
-      tight = true;
-      for (const text of [lyrics[index], lyrics[index + 1]]) {
-        const size = Number(text.getAttribute("font-size")) || 12;
-        if (size > 9) text.setAttribute("font-size", String(size - 1));
-      }
-    }
-    if (!tight) break;
-  }
   for (let step = 0; step < 4; step += 1) {
     let moved = false;
     for (let index = 0; index < lyrics.length - 1; index += 1) {
@@ -855,16 +1081,58 @@ function shiftLyric(text, delta, systems) {
 
 function drawHeading(context, score, width, compact = false) {
   const svg = context.svg;
-  const title = svgText(score.title || "Sans titre", width / 2, 30, "middle", compact ? "25" : "22");
+  const titleLook = creditLook(score, "title");
+  const titleSize = compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+  const titleY = Math.max(30, titleSize + 8);
+  const titleValue = score.title || "Sans titre";
+  const title = svgText(titleValue, width / 2, titleY, "middle", String(titleSize));
   title.setAttribute("data-heading", "title");
+  title.setAttribute("font-family", titleLook.family);
+  title.setAttribute("font-weight", titleLook.bold ? "700" : "400");
+  title.setAttribute("font-style", titleLook.italic ? "italic" : "normal");
+  title.setAttribute("text-decoration", titleLook.underline ? "underline" : "none");
+  title.setAttribute("fill", titleLook.color);
+  if (titleLook.background) {
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    const titleW = Math.max(24, titleValue.length * titleSize * 0.52);
+    mark.setAttribute("x", String(width / 2 - titleW / 2 - 8));
+    mark.setAttribute("y", String(titleY - titleSize));
+    mark.setAttribute("width", String(titleW + 16));
+    mark.setAttribute("height", String(titleSize + 10));
+    mark.setAttribute("rx", "8");
+    mark.setAttribute("fill", titleLook.background);
+    mark.setAttribute("data-heading-background", "title");
+    svg.appendChild(mark);
+  }
   svg.appendChild(title);
+  const composer = creditLook(score, "composer");
+  const arranger = creditLook(score, "arranger");
+  const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
+  const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
   const credits = [
-    ["composer", score.composer, 20],
-    ["arranger", score.arranger, 40],
+    ["composer", score.composer, 8 + composerSize + 1.5 + 2 * (6 + composerSize), composer, composerSize],
+    ["arranger", score.arranger, 14 + composerSize + arrangerSize + 1.5 + 2 * (6 + arrangerSize), arranger, arrangerSize],
   ];
-  for (const [kind, value, y] of credits) {
-    const text = svgText(value || "", width - 16, y, "end", compact ? "18" : "13");
+  for (const [kind, value, y, look, size] of credits) {
+    const text = svgText(value || "", width - 16, y, "end", String(size));
     text.setAttribute("data-heading", kind);
+    text.setAttribute("font-family", look.family);
+    text.setAttribute("font-weight", look.bold ? "700" : "400");
+    text.setAttribute("font-style", look.italic ? "italic" : "normal");
+    text.setAttribute("text-decoration", look.underline ? "underline" : "none");
+    text.setAttribute("fill", look.color);
+    if (look.background && value) {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      const creditW = Math.max(16, String(value).length * size * 0.52);
+      mark.setAttribute("x", String(width - 16 - creditW - 6));
+      mark.setAttribute("y", String(y - size));
+      mark.setAttribute("width", String(creditW + 12));
+      mark.setAttribute("height", String(size + 8));
+      mark.setAttribute("rx", "6");
+      mark.setAttribute("fill", look.background);
+      mark.setAttribute("data-heading-background", kind);
+      svg.appendChild(mark);
+    }
     svg.appendChild(text);
   }
 }
@@ -998,21 +1266,6 @@ function lyricDepthOf(score) {
     }
   }
   return depth;
-}
-
-function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
-  if (!staves.length) return;
-  const first = staves[0];
-  const last = staves[staves.length - 1];
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  line.setAttribute("data-lyric-line", String(lyricLine));
-  line.setAttribute("x1", String(first.getX()));
-  line.setAttribute("x2", String(last.getX() + last.getWidth()));
-  line.setAttribute("y1", String(y));
-  line.setAttribute("y2", String(y));
-  line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
-  line.setAttribute("stroke-width", "1");
-  context.svg.appendChild(line);
 }
 
 function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
