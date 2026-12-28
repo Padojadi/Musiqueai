@@ -53735,6 +53735,7 @@ ${xml}
 
   // src/app.js
   var LIBRARY = "lutrin.library.v1";
+  var CLOSED = "lutrin.closed.v1";
   var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var voiceExporting = false;
@@ -53742,6 +53743,8 @@ ${xml}
   var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
+  var scoreMenuEl = document.querySelector("#score-menu");
+  var scoreMenuToggle = document.querySelector("#score-menu-toggle");
   var scoreEl = document.querySelector("#score");
   var pianoEl = document.querySelector("#piano");
   var statusEl = document.querySelector("#status");
@@ -54336,6 +54339,34 @@ ${xml}
     const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
     if (next) openScore(next);
   });
+  scoreMenuToggle?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = scoreMenuEl.hidden;
+    scoreMenuEl.hidden = !open;
+    scoreMenuToggle.setAttribute("aria-expanded", String(open));
+    if (open) paintScoreMenu();
+  });
+  scoreMenuEl?.addEventListener("click", (event) => {
+    const close = event.target.closest("[data-close-score]");
+    if (close) {
+      closeScore(close.dataset.closeScore);
+      return;
+    }
+    const open = event.target.closest("[data-open-score]");
+    if (!open) return;
+    const next = loadLibrary().find((item) => item.id === open.dataset.openScore);
+    if (!next) return;
+    openScore(next);
+    hideScoreMenu();
+  });
+  document.addEventListener("click", (event) => {
+    if (!scoreMenuEl || scoreMenuEl.hidden) return;
+    if (event.composedPath().some((node) => node.classList?.contains("score-menu-wrap"))) return;
+    hideScoreMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideScoreMenu();
+  });
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
@@ -54449,7 +54480,7 @@ ${xml}
   function paintBorrow() {
     if (!borrowScoreEl) return;
     const previous = borrowScoreEl.value;
-    const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id);
+    const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id && !isClosed(item.id));
     borrowScoreEl.replaceChildren();
     if (!scores.length) {
       const option = document.createElement("option");
@@ -54471,7 +54502,7 @@ ${xml}
     paintBorrowSpans(loadLibrary().find((item) => item.id === borrowScoreEl.value) || null);
   }
   function paintSongs() {
-    const scores = loadLibrary();
+    const scores = openScores();
     songsEl.replaceChildren();
     for (const item of scores) {
       const tab = document.createElement("button");
@@ -54482,7 +54513,65 @@ ${xml}
       tab.setAttribute("aria-pressed", String(item.id === score?.id));
       songsEl.appendChild(tab);
     }
+    paintScoreMenu();
     paintBorrow();
+  }
+  function hideScoreMenu() {
+    if (!scoreMenuEl || !scoreMenuToggle) return;
+    scoreMenuEl.hidden = true;
+    scoreMenuToggle.setAttribute("aria-expanded", "false");
+  }
+  function paintScoreMenu() {
+    if (!scoreMenuEl) return;
+    const scores = loadLibrary();
+    const opened = scores.filter((item) => !isClosed(item.id));
+    const closed = scores.filter((item) => isClosed(item.id));
+    scoreMenuEl.replaceChildren();
+    const note = document.createElement("p");
+    note.textContent = opened.length ? "Touchez Fermer pour retirer une partition de l'\xE9cran." : "Aucune partition ouverte.";
+    scoreMenuEl.appendChild(note);
+    for (const item of opened) scoreMenuEl.appendChild(scoreMenuRow(item, false));
+    if (closed.length) {
+      const closedNote = document.createElement("p");
+      closedNote.textContent = "Partitions ferm\xE9es";
+      scoreMenuEl.appendChild(closedNote);
+      for (const item of closed) scoreMenuEl.appendChild(scoreMenuRow(item, true));
+    }
+  }
+  function scoreMenuRow(item, closed) {
+    const row = document.createElement("div");
+    row.className = "score-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "score-open";
+    open.dataset.openScore = item.id;
+    open.setAttribute("role", "menuitem");
+    open.textContent = item.title || "Sans titre";
+    if (!closed && item.id === score?.id) open.setAttribute("aria-current", "true");
+    row.appendChild(open);
+    if (!closed) {
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "score-close";
+      close.dataset.closeScore = item.id;
+      close.setAttribute("role", "menuitem");
+      close.setAttribute("aria-label", `Fermer ${item.title || "Sans titre"}`);
+      close.textContent = "Fermer";
+      row.appendChild(close);
+    }
+    return row;
+  }
+  function closeScore(id) {
+    const scores = loadLibrary();
+    const item = scores.find((entry2) => entry2.id === id);
+    if (!item || isClosed(id)) return;
+    if (score?.id === id) remember();
+    setClosed(id, true);
+    sessions.delete(id);
+    const remaining = openScores();
+    if (score?.id === id) openScore(remaining[0] || createScore());
+    else paintSongs();
+    pinStatus(`${item.title || "Partition"} ferm\xE9e.`);
   }
   var accountSync = Promise.resolve();
   function portImportedScores(scores) {
@@ -54509,7 +54598,7 @@ ${xml}
     let separated = false;
     for (const item of scores) if (separateVoices(item)) separated = true;
     if (portImportedScores(scores) || separated) saveLibrary(scores);
-    openScore(scores[0] || createScore());
+    openScore(scores.find((item) => !isClosed(item.id)) || createScore());
     takeInbox();
     accountSync = restoreAccount();
   }
@@ -54526,6 +54615,7 @@ ${xml}
     });
   }
   function openScore(next) {
+    if (next?.id) setClosed(next.id, false);
     if (score && score.id !== next.id) {
       snapshotSession();
       if (worthKeeping(score)) remember();
@@ -57423,6 +57513,27 @@ ${xml}
       });
     }, 700);
   }
+  function closedIds() {
+    try {
+      const data = JSON.parse(localStorage.getItem(CLOSED) || "[]");
+      return new Set(Array.isArray(data) ? data.filter((id) => typeof id === "string" && id) : []);
+    } catch {
+      return /* @__PURE__ */ new Set();
+    }
+  }
+  function isClosed(id) {
+    return Boolean(id) && closedIds().has(id);
+  }
+  function setClosed(id, closed) {
+    if (!id) return;
+    const ids = closedIds();
+    if (closed) ids.add(id);
+    else ids.delete(id);
+    localStorage.setItem(CLOSED, JSON.stringify([...ids].slice(-60)));
+  }
+  function openScores() {
+    return loadLibrary().filter((item) => item.id && !isClosed(item.id));
+  }
   function loadLibrary() {
     try {
       const data = JSON.parse(localStorage.getItem(LIBRARY) || "[]");
@@ -57536,7 +57647,8 @@ ${xml}
       const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
       if (!useful.length) return;
       saveLibrary(useful);
-      if (!score || !worthKeeping(score)) openScore(useful[0]);
+      const reopen = useful.find((item) => !isClosed(item.id));
+      if ((!score || !worthKeeping(score)) && reopen) openScore(reopen);
       else paintSongs();
     } catch {
     }
