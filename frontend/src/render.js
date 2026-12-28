@@ -79,14 +79,16 @@ function voltaType(measures, index) {
   return Volta.type.MID;
 }
 
-function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphScale = 28) {
-  const restScale = Math.max(16, Math.round(glyphScale * 34 / 28));
+const PDF_NOTE_SCALE = 42;
+const PDF_REST_SCALE = 34;
+
+function buildNote(event, clef, selectedIds, pitchFocus, compact = false, glyphScale = PDF_NOTE_SCALE) {
   const note = new StaveNote({
     keys: event.rest ? ["r/4"] : event.pitches.map(vexKey),
     duration: event.rest ? `${event.duration}r` : event.duration,
     clef,
     auto_stem: !event.rest,
-    ...(event.rest ? { glyph_font_scale: compact ? restScale : 64 } : compact ? { glyph_font_scale: glyphScale } : {}),
+    ...(event.rest ? { glyph_font_scale: compact ? PDF_REST_SCALE : 64 } : compact ? { glyph_font_scale: glyphScale } : {}),
   });
   if (!event.rest) {
     event.pitches.forEach((pitch, index) => {
@@ -295,7 +297,7 @@ export function renderScore(container, score, options = {}) {
   try {
     if (!options.compact) return paintScore(container, score, options);
     let hits = [];
-    for (const glyphScale of [28, 24, 20, 16, 14]) {
+    for (const glyphScale of [42, 36, 30, 26, 22]) {
       hits = paintScore(container, score, { ...options, glyphScale });
       if (!container.querySelector("[data-overflow]")) return hits;
     }
@@ -422,8 +424,8 @@ function paintScore(container, score, options = {}) {
         const layers = layersOf(events);
         for (const layer of layers) {
           const tickables = layer.events.length
-            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, options.compact, options.glyphScale || 28))
-            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: options.compact ? Math.max(16, Math.round((options.glyphScale || 28) * 34 / 28)) : 64 })];
+            ? layer.events.map((event) => buildNote(event, column.model.clef, selectedIds, options.pitchFocus, options.compact, options.glyphScale || PDF_NOTE_SCALE))
+            : [new StaveNote({ keys: ["r/4"], duration: "wr", clef: column.model.clef, glyph_font_scale: options.compact ? PDF_REST_SCALE : 64 })];
           layer.events.forEach((event, index) => {
             notes.set(event.id, tickables[index]);
           });
