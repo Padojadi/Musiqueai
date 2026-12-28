@@ -4466,7 +4466,7 @@ async function download(kind) {
         statusEl.textContent = "PDF impossible";
         return;
       }
-      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+      const file = attachScore(await renderScorePdf(svg), exportMusicXml(score), exportJson(score));
       saveFile(file, "application/pdf", `${base}.pdf`);
       statusEl.textContent = "PDF enregistré en portrait, avec quatre mesures par ligne. Il pourra être réimporté, modifié et écouté.";
     } catch {
