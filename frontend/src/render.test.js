@@ -381,3 +381,52 @@ test("un texte libre s'écrit sur la partition, à part des paroles", async () =
   const frame = frameAt(hits, 20, hits.find((hit) => hit.kind === "frame").originY);
   assert.equal(frame.measureIndex, 0);
 });
+
+test("un cartouche ovale se place tout en bas de la partition", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 40, y: 80, width: 48, height: 18 });
+  const { createScore, writeCartouche, styleCartouche } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  writeCartouche(score, "À la chorale");
+  styleCartouche(score, {
+    font: "Outfit",
+    size: 22,
+    bold: true,
+    italic: false,
+    underline: true,
+    align: "left",
+    color: "#1d4e89",
+    background: "#c9ddff",
+    border: "#1f6b4a",
+  });
+  const hits = renderScore(host, score, { width: 1000 });
+  const oval = host.querySelector("[data-cartouche] ellipse");
+  const text = host.querySelector("[data-cartouche-text]");
+  const svg = host.querySelector("svg");
+  const systems = [...host.querySelectorAll("[data-system]")];
+  const last = systems[systems.length - 1];
+  assert.ok(oval);
+  assert.equal(oval.getAttribute("fill"), "#c9ddff");
+  assert.equal(oval.getAttribute("stroke"), "#1f6b4a");
+  assert.equal(text.textContent, "À la chorale");
+  assert.match(text.getAttribute("font-family"), /Outfit/);
+  assert.equal(text.getAttribute("font-size"), "22");
+  assert.equal(text.getAttribute("font-weight"), "700");
+  assert.equal(text.getAttribute("font-style"), "normal");
+  assert.equal(text.getAttribute("text-decoration"), "underline");
+  assert.equal(text.getAttribute("text-anchor"), "start");
+  assert.equal(text.getAttribute("fill"), "#1d4e89");
+  assert.ok(hits.some((hit) => hit.kind === "cartouche"));
+  const ovalBottom = Number(oval.getAttribute("cy")) + Number(oval.getAttribute("ry"));
+  assert.ok(ovalBottom <= Number(svg.getAttribute("height")));
+  assert.ok(Number(oval.getAttribute("cy")) > Number(last.getAttribute("data-top")));
+  assert.equal(
+    Number(last.getAttribute("data-top")) + Number(last.getAttribute("data-height")),
+    Number(svg.getAttribute("height")),
+  );
+});

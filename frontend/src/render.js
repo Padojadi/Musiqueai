@@ -21,7 +21,7 @@ import {
   Volta,
   Flow,
 } from "vexflow";
-import { completeTupletGroups, scoreLines, staveOnMeasure } from "./score.js";
+import { cartoucheOf, completeTupletGroups, scoreLines, staveOnMeasure } from "./score.js";
 import { eventUnits, vexKey } from "./theory.js";
 import { voiceCarrier } from "./voice.js";
 
@@ -50,6 +50,12 @@ export const LYRIC_COLORS = [
   { id: "#1d4e89", label: "Bleu" },
   { id: "#c47b12", label: "Or" },
 ];
+
+export function cartoucheLook(score) {
+  const item = cartoucheOf(score);
+  const font = LYRIC_FONTS.find((entry) => entry.id === item.font) || LYRIC_FONTS[0];
+  return { ...item, family: font.family };
+}
 
 export function lyricLook(score) {
   const style = score?.lyricStyle || {};
@@ -347,7 +353,8 @@ function paintScore(container, score, options = {}) {
     layouts.push({ from, count, staves, ...layout, top: lineTop });
     lineTop += layout.systemHeight + SYSTEM_GAP;
   }
-  const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
+  const footer = cartoucheBlock(score, width, options);
+  const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0) + footer.height;
   const renderer = new Renderer(host, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const context = renderer.getContext();
@@ -630,7 +637,93 @@ function paintScore(container, score, options = {}) {
     svg.setAttribute("aria-label", score.title || "Partition");
   }
   drawWritings(context, score, frames, hits, options.writingId);
+  drawCartouche(context, score, width, height, options, hits);
   return hits;
+}
+
+function wrapCartouche(text, maxWidth, size) {
+  const maxChars = Math.max(8, Math.floor(maxWidth / Math.max(6, size * 0.52)));
+  const paragraphs = String(text || "").split(/\n/);
+  const lines = [];
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (next.length > maxChars && line) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) lines.push(line);
+  }
+  return lines.slice(0, 16);
+}
+
+function cartoucheBlock(score, width, options = {}) {
+  const look = cartoucheLook(score);
+  const ovalW = Math.min(Math.max(260, width - 48), Math.max(320, width * 0.78));
+  const innerW = ovalW * 0.7;
+  const raw = look.text.trim();
+  const placeholder = !raw && !options.compact;
+  const source = placeholder ? "Écrire ici" : raw;
+  const lines = wrapCartouche(source, innerW, look.size);
+  const lineH = look.size + 6;
+  const textH = Math.max(lineH, Math.max(1, lines.length) * lineH);
+  const ovalH = Math.max(78, textH + 42);
+  return { look, lines, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+}
+
+function drawCartouche(context, score, width, height, options, hits) {
+  const block = cartoucheBlock(score, width, options);
+  const cx = width / 2;
+  const top = height - block.height + 10;
+  const cy = top + block.ovalH / 2;
+  const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  group.setAttribute("data-cartouche", "1");
+  const oval = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+  oval.setAttribute("cx", String(cx));
+  oval.setAttribute("cy", String(cy));
+  oval.setAttribute("rx", String(block.ovalW / 2));
+  oval.setAttribute("ry", String(block.ovalH / 2));
+  oval.setAttribute("fill", block.look.background);
+  oval.setAttribute("stroke", block.look.border);
+  oval.setAttribute("stroke-width", "2.4");
+  group.appendChild(oval);
+  const anchor = block.look.align === "left" ? "start" : block.look.align === "right" ? "end" : "middle";
+  const textX = block.look.align === "left"
+    ? cx - block.innerW / 2
+    : block.look.align === "right"
+      ? cx + block.innerW / 2
+      : cx;
+  const lineH = block.look.size + 6;
+  const blockH = Math.max(1, block.lines.length) * lineH;
+  let y = cy - blockH / 2 + block.look.size * 0.78;
+  if (!options.cartoucheEdit) {
+    for (const line of block.lines) {
+      const text = svgText(line, textX, y, anchor, String(block.look.size));
+      text.setAttribute("data-cartouche-text", "1");
+      text.setAttribute("font-family", block.look.family);
+      text.setAttribute("font-weight", block.look.bold ? "700" : "400");
+      text.setAttribute("font-style", block.look.italic || block.placeholder ? "italic" : "normal");
+      text.setAttribute("text-decoration", block.look.underline && !block.placeholder ? "underline" : "none");
+      text.setAttribute("fill", block.placeholder ? "#6d6458" : block.look.color);
+      group.appendChild(text);
+      y += lineH;
+    }
+  }
+  context.svg.appendChild(group);
+  hits.push({
+    kind: "cartouche",
+    x: cx - block.ovalW / 2,
+    y: top,
+    w: block.ovalW,
+    h: block.ovalH,
+  });
 }
 
 function drawWritings(context, score, frames, hits, writingId) {

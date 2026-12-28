@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=118">
+  <link rel="stylesheet" href="styles.css?v=119">
 </head>
 <body>
   <header class="bar">
@@ -90,6 +90,7 @@
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
       <button type="button" data-cmd="writing" title="Écrire un autre texte, n'importe où sur le chant">Texte</button>
+      <button type="button" id="cartouche-open" data-cmd="cartouche" title="Texte libre dans l'ovale du bas de partition" aria-expanded="false" aria-controls="cartouche-style">Cartouche</button>
       <select id="lyric-line" aria-label="Ligne de paroles" title="Ligne de paroles"></select>
       <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
@@ -224,6 +225,36 @@
     <div id="lyric-color" class="swatches" role="group" aria-label="Surbrillance"></div>
     <p id="lyric-preview">Au clair de la lune</p>
   </div>
+  <textarea id="cartouche" aria-label="Texte du cartouche" placeholder="Écrire ici" hidden></textarea>
+  <div id="cartouche-style" class="lyric-style" hidden>
+    <p class="lyric-style-title">Cartouche du bas</p>
+    <label>Police <select id="cartouche-family" aria-label="Police du cartouche"></select></label>
+    <label>Taille
+      <input id="cartouche-size" type="range" min="12" max="36" step="1" value="18" aria-label="Taille du cartouche">
+      <span id="cartouche-size-value">18</span>
+    </label>
+    <div class="lyric-toggles" role="group" aria-label="Graisse et style du cartouche">
+      <button type="button" data-cartouche-style="bold">Gras</button>
+      <button type="button" data-cartouche-style="italic">Italique</button>
+      <button type="button" data-cartouche-style="underline">Souligné</button>
+    </div>
+    <p>Alignement</p>
+    <div class="lyric-toggles" role="group" aria-label="Alignement du cartouche">
+      <button type="button" data-cartouche-align="left">Gauche</button>
+      <button type="button" data-cartouche-align="center">Centre</button>
+      <button type="button" data-cartouche-align="right">Droite</button>
+    </div>
+    <p>Couleur du texte</p>
+    <div id="cartouche-color" class="swatches" role="group" aria-label="Couleur du texte"></div>
+    <label class="cartouche-pick">Autre couleur <input id="cartouche-color-pick" type="color" value="#221c16" aria-label="Autre couleur du texte"></label>
+    <p>Fond</p>
+    <div id="cartouche-background" class="swatches" role="group" aria-label="Fond du cartouche"></div>
+    <label class="cartouche-pick">Autre fond <input id="cartouche-background-pick" type="color" value="#fffaf2" aria-label="Autre fond du cartouche"></label>
+    <p>Bordure</p>
+    <div id="cartouche-border" class="swatches" role="group" aria-label="Bordure du cartouche"></div>
+    <label class="cartouche-pick">Autre bordure <input id="cartouche-border-pick" type="color" value="#8c2f2a" aria-label="Autre bordure du cartouche"></label>
+    <p id="cartouche-preview">Écrire ici</p>
+  </div>
   <div id="piano" class="piano" data-module="ecrire" aria-label="Clavier"></div>
   <p id="access-note" class="status" hidden></p>
   <p id="status" class="status" aria-live="polite"></p>
@@ -269,6 +300,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=118"></script>
+  <script src="dist/app.js?v=119"></script>
 </body>
 </html>
