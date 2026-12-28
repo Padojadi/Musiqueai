@@ -18451,6 +18451,121 @@
     }
     return { spacing, measures };
   }
+  var CHOIR_PARTS = /* @__PURE__ */ new Set(["soprano", "alto", "tenor", "bass-voice"]);
+  function unitsOf(event2) {
+    return eventUnits(event2, Boolean(event2.tupletGroup));
+  }
+  function choirNotes(events) {
+    return (events || []).filter((event2) => !event2.rest && !event2.hidden && event2.voice !== 2);
+  }
+  function choirPattern(events) {
+    let clock = 0;
+    const parts = [];
+    for (const event2 of events || []) {
+      if (event2.voice === 2) return null;
+      const units = unitsOf(event2);
+      if (!event2.hidden) {
+        parts.push(`${event2.rest ? "r" : "n"}:${units}:${event2.rest ? "" : foldLyric(event2.lyric)}`);
+      }
+      clock += units;
+    }
+    return parts.join("|");
+  }
+  function foldLyric(text) {
+    return String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9']/g, "");
+  }
+  function lyricWords(notes) {
+    return notes.map((note) => foldLyric(note.lyric)).filter(Boolean);
+  }
+  function sameWords(notes, words) {
+    const found = lyricWords(notes);
+    return found.length === words.length && found.every((word, index) => word === words[index]);
+  }
+  function matchChoirRhythm(reference, notes, words, capacity) {
+    if (!sameWords(notes, words)) return null;
+    const sung = reference.filter((event2) => !event2.rest && !event2.hidden);
+    let source = notes;
+    if (notes.length !== sung.length) {
+      const lyricNotes = notes.filter((note) => note.lyric);
+      if (lyricNotes.length !== sung.length) return null;
+      source = lyricNotes;
+    }
+    let index = 0;
+    let used = 0;
+    const rebuilt = [];
+    for (const event2 of reference) {
+      used += unitsOf(event2);
+      if (event2.rest || event2.hidden) {
+        rebuilt.push(makeEvent({
+          rest: true,
+          duration: event2.duration,
+          dots: event2.dots || 0,
+          hidden: Boolean(event2.hidden),
+          tupletGroup: event2.tupletGroup || null
+        }));
+        continue;
+      }
+      const note = source[index];
+      index += 1;
+      if (!note) return null;
+      rebuilt.push(makeEvent({
+        pitches: note.pitches,
+        duration: event2.duration,
+        dots: event2.dots || 0,
+        tupletGroup: event2.tupletGroup || null,
+        tie: Boolean(note.tie),
+        slur: Boolean(note.slur),
+        lyric: note.lyric || "",
+        verses: note.verses,
+        articulations: note.articulations,
+        ornament: note.ornament,
+        dynamic: note.dynamic,
+        chord: note.chord || ""
+      }));
+    }
+    if (index !== source.length || used !== capacity) return null;
+    return rebuilt;
+  }
+  function alignChoirSyllables(score) {
+    const staves = (score?.staves || []).filter((stave) => CHOIR_PARTS.has(stave.part));
+    if (staves.length < 3 || !score?.measures?.length) return score;
+    let capacity = 384;
+    try {
+      capacity = measureUnits(score.timeSignature);
+    } catch {
+      capacity = 384;
+    }
+    for (const measure of score.measures) {
+      const voices = [];
+      for (const stave of staves) {
+        const events = measure.events?.[stave.id] || [];
+        const key = choirPattern(events);
+        const notes = choirNotes(events);
+        if (!key || !notes.length) continue;
+        voices.push({ stave, events, key, notes });
+      }
+      if (voices.length < 3) continue;
+      const groups = /* @__PURE__ */ new Map();
+      for (const voice of voices) {
+        const list = groups.get(voice.key) || [];
+        list.push(voice);
+        groups.set(voice.key, list);
+      }
+      let majority = null;
+      for (const list of groups.values()) {
+        if (!majority || list.length > majority.length) majority = list;
+      }
+      if (!majority || majority.length < 3) continue;
+      const words = lyricWords(majority[0].notes);
+      if (!words.length) continue;
+      for (const voice of voices) {
+        if (voice.key === majority[0].key) continue;
+        const rebuilt = matchChoirRhythm(majority[0].events, voice.notes, words, capacity);
+        if (rebuilt) measure.events[voice.stave.id] = rebuilt;
+      }
+    }
+    return score;
+  }
   function recoverPrintedScore(score, pages) {
     if (!score?.staves?.length || !pages?.length) return score;
     const layout = layoutPrintedScore(pages, score.staves.length);
@@ -18801,8 +18916,8 @@
             const named2 = mark ? elements(mark)[0]?.name : "";
             if (named2) dynamic = named2;
           }
-          if (child.name === "backup") cursor = Math.max(0, cursor - unitsOf(childText(child, "duration"), divisions));
-          if (child.name === "forward") cursor += unitsOf(childText(child, "duration"), divisions);
+          if (child.name === "backup") cursor = Math.max(0, cursor - unitsOf2(childText(child, "duration"), divisions));
+          if (child.name === "forward") cursor += unitsOf2(childText(child, "duration"), divisions);
           if (child.name === "barline") {
             const repeat = first(child, "repeat");
             const direction = repeat?.attrs.direction || "";
@@ -18813,7 +18928,7 @@
           if (child.name !== "note" || first(child, "grace")) continue;
           const staff = Math.max(1, Math.min(staffCount, Number(childText(child, "staff") || 1)));
           const staveId = ids[staff - 1];
-          const duration = unitsOf(childText(child, "duration"), divisions);
+          const duration = unitsOf2(childText(child, "duration"), divisions);
           const type = TYPE[childText(child, "type")] || null;
           const dots = all(child, "dot").length;
           const shaped = type ? { duration: type, dots: Math.min(2, dots) } : fitDuration(duration || 96);
@@ -18876,7 +18991,7 @@
       if (repeat.start) score.measures[index].startRepeat = true;
       if (repeat.end) score.measures[index].endRepeat = true;
     });
-    return repairImportedDurations(score);
+    return alignChoirSyllables(repairImportedDurations(score));
   }
   function pitchKey(pitch) {
     return `${pitch.step}:${pitch.octave}:${pitch.accidental || ""}`;
@@ -18939,7 +19054,7 @@
     }
     return score;
   }
-  function unitsOf(value, divisions) {
+  function unitsOf2(value, divisions) {
     const duration = Number(value);
     if (!Number.isFinite(duration) || duration <= 0) return 0;
     return Math.max(3, Math.round(duration / Math.max(1, divisions) * 96));
@@ -19338,10 +19453,10 @@
     repairImportedDurations(score);
     try {
       const pages = await decodePdfPages(pdfPageImages(bytes));
-      return pages.length ? recoverPrintedScore(score, pages) : score;
+      if (pages.length) recoverPrintedScore(score, pages);
     } catch {
-      return score;
     }
+    return alignChoirSyllables(score);
   }
   function latin1(bytes) {
     const chars = new Array(bytes.length);

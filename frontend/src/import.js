@@ -1,7 +1,7 @@
 import { pitchFromMidi } from "./sing.js";
 import { blankMeasure, createScore, isScore, makeEvent, nameVoices, uid } from "./score.js";
 import { eventUnits, measureUnits, signatureMap } from "./theory.js";
-import { decodePdfPages, recoverPrintedScore } from "./recover.js";
+import { alignChoirSyllables, decodePdfPages, recoverPrintedScore } from "./recover.js";
 
 const MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
 const MINOR_KEYS = ["Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "C#m", "G#m", "D#m", "A#m"];
@@ -388,7 +388,7 @@ export function importMusicXml(source) {
     if (repeat.start) score.measures[index].startRepeat = true;
     if (repeat.end) score.measures[index].endRepeat = true;
   });
-  return repairImportedDurations(score);
+  return alignChoirSyllables(repairImportedDurations(score));
 }
 
 function pitchKey(pitch) {
@@ -879,10 +879,11 @@ async function recoverImportedPdf(score, bytes) {
   repairImportedDurations(score);
   try {
     const pages = await decodePdfPages(pdfPageImages(bytes));
-    return pages.length ? recoverPrintedScore(score, pages) : score;
+    if (pages.length) recoverPrintedScore(score, pages);
   } catch {
-    return score;
+    // La lecture du PDF peut échouer ; l'alignement des voix reste possible.
   }
+  return alignChoirSyllables(score);
 }
 
 function latin1(bytes) {
