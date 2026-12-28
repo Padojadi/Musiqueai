@@ -121,8 +121,9 @@ svg [data-correction="1"] { filter: drop-shadow(0 0 0.6px #2458a6); }
 .toolbar button:hover, .bar button:hover { background: var(--sheet); }
 button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
 .bar button.play, .bar button.play[aria-pressed="true"] {
-  background: var(--moss);
+  background: var(--wax-dark);
   color: white;
+  font-weight: 700;
 }
 .bar button#mic[aria-pressed="true"] {
   background: var(--wax);
@@ -139,6 +140,46 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 .identity { display: flex; align-items: flex-start; gap: 16px; }
 .credits { display: flex; flex-direction: column; gap: 2px; }
+.score-menu-wrap { position: relative; }
+.score-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 8;
+  width: min(320px, calc(100vw - 28px));
+  max-height: min(360px, 70vh);
+  overflow: auto;
+  padding: 8px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(34, 28, 22, 0.16);
+}
+.score-menu p {
+  margin: 4px 6px 8px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.score-menu .score-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.score-menu .score-row + .score-row { margin-top: 4px; }
+.score-menu .score-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.score-menu .score-close {
+  flex: 0 0 auto;
+  min-width: 40px;
+  color: var(--wax);
+}
 .songs {
   display: flex;
   flex-wrap: nowrap;
@@ -156,6 +197,15 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 #title { width: 180px; font-family: "Literata", Georgia, serif; font-size: 18px; }
 #composer, #arranger { width: 160px; }
+#credit-font { align-self: flex-start; min-height: 28px; padding: 2px 8px; font-size: 13px; }
+#credit-preview {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  line-height: 1.3;
+  text-align: right;
+}
 #tempo { width: 64px; }
 #stave { max-width: 148px; }
 #part, #borrow-span { max-width: 220px; }
@@ -181,11 +231,15 @@ input[type="text"], input[type="password"], input:not([type]), input[type="numbe
 }
 .more summary::-webkit-details-marker { display: none; }
 .toolbar.extra { padding: 0 0 12px; }
-.score { padding: 12px 22px 0; outline: none; }
+.score { padding: 12px 22px 28px; outline: none; }
+.pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.pdf-page { display: block; width: min(100%, 1100px); height: auto; background: #fff; box-shadow: 0 1px 6px rgba(34, 28, 22, 0.16); }
+.pdf-frame { width: 100%; height: 80vh; border: 0; background: #fff; }
+svg [data-cartouche] { scroll-margin-block: 28px; }
 .sheet { width: 100%; }
 .sheet svg {
   display: block;
-  background: var(--sheet);
+  background: #fff;
   border-radius: 20px;
 }
 .piano {
@@ -223,6 +277,7 @@ dialog li span { flex: 1 1 160px; }
 .form-error { min-height: 1.2em; margin: 8px 0; color: var(--wax); }
 .status { min-height: 1.2em; margin: 0 22px 16px; color: var(--muted); }
 .choir { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#my-voice { border-color: var(--wax); color: var(--wax-dark); font-weight: 600; }
 .choir select { margin-left: 6px; }
 .choir button {
   min-width: 0;
@@ -284,13 +339,50 @@ dialog li span { flex: 1 1 160px; }
   border: 2px solid transparent;
 }
 .swatches button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
-#lyric-preview {
+#lyric-preview, #cartouche-preview {
   margin: 4px 0 0;
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--paper);
   line-height: 1.3;
 }
+#cartouche-preview {
+  min-height: 52px;
+  border: 2px solid var(--wax);
+  border-radius: 50% / 42%;
+  text-align: center;
+}
+.cartouche-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cartouche-pick input[type="color"] {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+#cartouche {
+  position: fixed;
+  z-index: 23;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 10px 18px;
+  outline: none;
+  overflow: auto;
+  line-height: 1.25;
+  color: transparent;
+  caret-color: #221c16;
+}
+#cartouche::placeholder { color: transparent; }
+#cartouche::selection { background: rgba(140, 47, 42, 0.28); color: transparent; }
+.cartouche-hint { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 .menu {
   position: fixed;
   z-index: 30;
@@ -320,6 +412,9 @@ dialog li span { flex: 1 1 160px; }
 .menu .open > .submenu { display: block; }
 
 @media (max-width: 720px) {
+  .bar {
+    position: static;
+  }
   .bar, .toolbar, .score { padding-left: 14px; padding-right: 14px; }
   .write-score { width: 100%; }
   .songs { max-width: none; }

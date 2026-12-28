@@ -1,6 +1,7 @@
 import { pitchFromMidi } from "./sing.js";
 import { blankMeasure, createScore, isScore, makeEvent, nameVoices, uid } from "./score.js";
-import { signatureMap } from "./theory.js";
+import { eventUnits, measureUnits, signatureMap } from "./theory.js";
+import { alignChoirSyllables, decodePdfPages, recoverPrintedScore } from "./recover.js";
 
 const MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
 const MINOR_KEYS = ["Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "C#m", "G#m", "D#m", "A#m"];
@@ -256,6 +257,7 @@ export function importMusicXml(source) {
   let keySignature = "C";
   const staves = [];
   const columns = [];
+  const repeats = [];
   described.forEach((entry, partIndex) => {
     const identity = voiceIdentity(entry.name, Number.isFinite(entry.program) ? entry.program : null);
     const clefs = {};
@@ -313,6 +315,13 @@ export function importMusicXml(source) {
         }
         if (child.name === "backup") cursor = Math.max(0, cursor - unitsOf(childText(child, "duration"), divisions));
         if (child.name === "forward") cursor += unitsOf(childText(child, "duration"), divisions);
+        if (child.name === "barline") {
+          const repeat = first(child, "repeat");
+          const direction = repeat?.attrs.direction || "";
+          const slot = repeats[measureIndex] || (repeats[measureIndex] = { start: false, end: false });
+          if (direction === "forward" || child.attrs.location === "left" && repeat) slot.start = true;
+          if (direction === "backward") slot.end = true;
+        }
         if (child.name !== "note" || first(child, "grace")) continue;
         const staff = Math.max(1, Math.min(staffCount, Number(childText(child, "staff") || 1)));
         const staveId = ids[staff - 1];
@@ -329,7 +338,9 @@ export function importMusicXml(source) {
         const column = columns[measureIndex] || (columns[measureIndex] = []);
         if (chord) {
           const previous = [...column].reverse().find((item) => item.staveId === staveId && !item.rest);
-          if (previous && pitch) previous.pitches.push({ step, octave, accidental });
+          if (previous && pitch && !previous.pitches.some((item) => item.step === step && item.octave === octave && (item.accidental || null) === (accidental || null))) {
+            previous.pitches.push({ step, octave, accidental });
+          }
           continue;
         }
         const parts = lyricParts(child);
@@ -344,6 +355,7 @@ export function importMusicXml(source) {
           verses: parts.verses,
           tie: tieStarts(child),
           dynamic,
+          hidden: rest && child.attrs["print-object"] === "no",
           voice: Number(childText(child, "voice") || 1) > 1 ? 2 : 1,
         });
         dynamic = null;
@@ -361,7 +373,7 @@ export function importMusicXml(source) {
       }
     }
   });
-  return finishScore({
+  const score = finishScore({
     title: work || credit("title") || "Partition importée",
     composer: creator("composer") || credit("composer"),
     arranger: creator("arranger") || credit("arranger"),
@@ -371,6 +383,78 @@ export function importMusicXml(source) {
     staves,
     columns,
   });
+  repeats.forEach((repeat, index) => {
+    if (!repeat || !score.measures[index]) return;
+    if (repeat.start) score.measures[index].startRepeat = true;
+    if (repeat.end) score.measures[index].endRepeat = true;
+  });
+  return alignChoirSyllables(repairImportedDurations(score));
+}
+
+function pitchKey(pitch) {
+  return `${pitch.step}:${pitch.octave}:${pitch.accidental || ""}`;
+}
+
+function restChain(units) {
+  const rests = [];
+  let left = Math.round(units);
+  while (left >= 3) {
+    const fit = fitDuration(left);
+    const got = unitsGuess(fit);
+    if (got < 3 || got > left + 2) break;
+    rests.push(makeEvent({ rest: true, pitches: [], duration: fit.duration, dots: fit.dots, hidden: true }));
+    left -= got;
+  }
+  return rests;
+}
+
+export function repairImportedDurations(score) {
+  if (!score?.measures?.length || !score.staves?.length) return score;
+  let capacity = 384;
+  try {
+    capacity = measureUnits(score.timeSignature);
+  } catch {
+    capacity = 384;
+  }
+  for (const measure of score.measures) {
+    for (const stave of score.staves) {
+      const events = measure.events[stave.id] || (measure.events[stave.id] = []);
+      for (const event of events) {
+        if (event.rest || !event.pitches?.length) continue;
+        const seen = new Set();
+        event.pitches = event.pitches.filter((pitch) => {
+          const key = pitchKey(pitch);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
+      const voiceLength = (voice) => events
+        .filter((event) => (event.voice === 2 ? 2 : 1) === voice)
+        .reduce((sum, event) => sum + eventUnits(event, Boolean(event.tupletGroup)), 0);
+      let total = voiceLength(1);
+      if (total > capacity + 2) {
+        let overflow = total - capacity;
+        for (let index = events.length - 1; index >= 0 && overflow > 2; index -= 1) {
+          const event = events[index];
+          if (!event.rest || event.voice === 2) continue;
+          const length = eventUnits(event, Boolean(event.tupletGroup));
+          if (length <= overflow + 2) {
+            events.splice(index, 1);
+            overflow -= length;
+          } else {
+            const fit = fitDuration(length - overflow);
+            event.duration = fit.duration;
+            event.dots = fit.dots;
+            overflow = 0;
+          }
+        }
+      }
+      total = voiceLength(1);
+      if (total + 2 < capacity) events.push(...restChain(capacity - total));
+    }
+  }
+  return score;
 }
 
 function unitsOf(value, divisions) {
@@ -437,6 +521,7 @@ function finishScore({ title, composer, arranger, tempo, timeSignature, keySigna
           verses: item.verses,
           tie: item.tie,
           dynamic: item.dynamic,
+          ...(item.hidden ? { hidden: true } : {}),
           ...(item.voice === 2 ? { voice: 2 } : {}),
         }));
         if (item.voice !== 2) clock = Math.max(clock, item.start + unitsGuess(item));
@@ -692,13 +777,19 @@ function objectBody(raw, id) {
 }
 
 function lengthOf(dict, raw) {
-  const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
-  if (indirect) {
-    const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+  const indirect = /\/Length\s+(\d+)\s+0\s+R/g;
+  let nested = null;
+  let found = indirect.exec(dict);
+  while (found) {
+    nested = found;
+    found = indirect.exec(dict);
+  }
+  if (nested) {
+    const value = /^\s*(\d+)/.exec(objectBody(raw, nested[1]));
     if (value) return Number(value[1]);
   }
-  const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
-  return direct ? Number(direct[1]) : 0;
+  const direct = [...dict.matchAll(/\/Length\s+(\d+)(?!\s+\d)/g)];
+  return direct.length ? Number(direct[direct.length - 1][1]) : 0;
 }
 
 function streamPayloads(bytes) {
@@ -765,6 +856,36 @@ function xmlFrom(bytes) {
   return new TextDecoder("utf-8").decode(bytes.subarray(match.index, match.index + match[0].length));
 }
 
+function jsonFrom(bytes) {
+  const raw = latin1(bytes);
+  const marker = raw.lastIndexOf("%LUTRINJSON");
+  if (marker < 0) return null;
+  const start = raw.indexOf("{", marker);
+  const end = raw.indexOf("%LUTRIN", marker + 11);
+  const stop = end > start ? end : raw.length;
+  if (start < 0 || start > stop) return null;
+  try {
+    const score = JSON.parse(new TextDecoder("utf-8").decode(bytes.subarray(start, stop)).trim());
+    return isScore(score) ? score : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recoverImportedPdf(score, bytes) {
+  if (!score) return score;
+  const embedded = jsonFrom(bytes);
+  if (embedded) return embedded;
+  repairImportedDurations(score);
+  try {
+    const pages = await decodePdfPages(pdfPageImages(bytes));
+    if (pages.length) recoverPrintedScore(score, pages);
+  } catch {
+    // La lecture du PDF peut échouer ; l'alignement des voix reste possible.
+  }
+  return alignChoirSyllables(score);
+}
+
 function latin1(bytes) {
   const chars = new Array(bytes.length);
   for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
@@ -780,16 +901,142 @@ async function scoreFromXml(xml) {
   }
 }
 
+function jpegImage(payload, dict) {
+  if (!payload || payload.length < 4 || payload[0] !== 0xff || payload[1] !== 0xd8) return null;
+  let end = payload.length;
+  for (let index = payload.length - 2; index >= 2; index -= 1) {
+    if (payload[index] === 0xff && payload[index + 1] === 0xd9) {
+      end = index + 2;
+      break;
+    }
+  }
+  const width = Number((/\/Width\s+(\d+)/.exec(dict) || [])[1]) || 0;
+  const height = Number((/\/Height\s+(\d+)/.exec(dict) || [])[1]) || 0;
+  return { mime: "image/jpeg", bytes: payload.subarray(0, end), width, height };
+}
+
+function streamStart(raw, from) {
+  const at = raw.indexOf("stream", from);
+  if (at < 0) return -1;
+  let start = at + 6;
+  if (raw[start] === "\r") start += 1;
+  if (raw[start] === "\n") start += 1;
+  return start;
+}
+
+function imageFromObject(bytes, raw, id) {
+  const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+  if (!found) return null;
+  const body = found.index + found[0].length;
+  const streamAt = raw.indexOf("stream", body);
+  if (streamAt < 0 || streamAt - body > 1600) return null;
+  const dict = raw.slice(body, streamAt);
+  if (!/\/Subtype\s*\/Image/.test(dict)) return null;
+  const payloadStart = streamStart(raw, body);
+  if (payloadStart < 0) return null;
+  const length = lengthOf(dict, raw);
+  let payload;
+  if (length > 0 && payloadStart + length <= bytes.length) payload = bytes.subarray(payloadStart, payloadStart + length);
+  else {
+    const end = raw.indexOf("endstream", payloadStart);
+    if (end < 0) return null;
+    payload = bytes.subarray(payloadStart, end);
+  }
+  return jpegImage(payload, dict);
+}
+
+function nestedDict(raw, from) {
+  const open = raw.indexOf("<<", from);
+  if (open < 0) return "";
+  let depth = 0;
+  for (let index = open; index < raw.length - 1; index += 1) {
+    if (raw[index] === "<" && raw[index + 1] === "<") {
+      depth += 1;
+      index += 1;
+    } else if (raw[index] === ">" && raw[index + 1] === ">") {
+      depth -= 1;
+      index += 1;
+      if (depth === 0) return raw.slice(open + 2, index - 1);
+    }
+  }
+  return "";
+}
+
+function resourceBody(raw, pageBody) {
+  const indirect = /\/Resources\s+(\d+)\s+0\s+R/.exec(pageBody);
+  if (indirect) return objectBody(raw, indirect[1]);
+  const at = pageBody.search(/\/Resources\s*<</);
+  return at < 0 ? "" : nestedDict(pageBody, at);
+}
+
+function pageImageIds(raw) {
+  const ids = [];
+  const pages = /\/Type\s*\/Page(?!s)\b/g;
+  let match = pages.exec(raw);
+  while (match) {
+    const obj = raw.lastIndexOf(" obj", match.index);
+    const end = raw.indexOf("endobj", match.index);
+    const pageBody = raw.slice(obj < 0 ? match.index : obj, end < 0 ? match.index + 400 : end);
+    const resources = resourceBody(raw, pageBody);
+    const xobject = /\/XObject\s*<<([^>]*)>>/.exec(resources);
+    if (xobject) {
+      const refs = xobject[1].matchAll(/\/[^\s/]+\s+(\d+)\s+0\s+R/g);
+      for (const ref of refs) ids.push(ref[1]);
+    }
+    match = pages.exec(raw);
+  }
+  return ids;
+}
+
+function imagesInFileOrder(bytes, raw) {
+  const images = [];
+  const marker = /stream\r?\n/g;
+  let match = marker.exec(raw);
+  while (match) {
+    const objAt = raw.lastIndexOf(" obj", match.index);
+    const dict = raw.slice(objAt < 0 ? Math.max(0, match.index - 800) : objAt, match.index);
+    if (/\/Subtype\s*\/Image/.test(dict)) {
+      const start = match.index + match[0].length;
+      const length = lengthOf(dict, raw);
+      let payload;
+      if (length > 0 && start + length <= bytes.length) payload = bytes.subarray(start, start + length);
+      else {
+        const end = raw.indexOf("endstream", start);
+        payload = end > start ? bytes.subarray(start, end) : null;
+      }
+      const image = jpegImage(payload, dict);
+      if (image) images.push(image);
+    }
+    match = marker.exec(raw);
+  }
+  return images;
+}
+
+/** Pages JPEG d'un PDF, dans l'ordre des pages quand le fichier les range ainsi. */
+export function pdfPageImages(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (!data.length) return [];
+  const raw = latin1(data);
+  const ordered = [];
+  for (const id of pageImageIds(raw)) {
+    const image = imageFromObject(data, raw, id);
+    if (image) ordered.push(image);
+  }
+  return ordered.length ? ordered : imagesInFileOrder(data, raw);
+}
+
 export async function importPdf(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const embedded = jsonFrom(data);
+  if (embedded) return embedded;
   const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));
-  if (plain) return plain;
+  if (plain) return recoverImportedPdf(plain, data);
   for (const payload of streamPayloads(data)) {
     const stored = await scoreFromXml(xmlFrom(payload)) || await scoreFromXml(await xmlInContainer(payload));
-    if (stored) return stored;
+    if (stored) return recoverImportedPdf(stored, data);
     for (const inflated of await inflate(payload)) {
       const found = await scoreFromXml(xmlFrom(inflated)) || await scoreFromXml(await xmlInContainer(inflated));
-      if (found) return found;
+      if (found) return recoverImportedPdf(found, data);
     }
   }
   return null;

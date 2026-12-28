@@ -18702,6 +18702,214 @@
     score2.writings = (score2.writings || []).filter((writing) => writing.id !== id);
     return score2.writings.length !== before;
   }
+  var CARTOUCHE_FONTS = ["Literata", "Georgia", "Garamond", "Palatino", "Outfit", "Caveat", "Courier"];
+  var CARTOUCHE_ALIGNS = ["left", "center", "right"];
+  function hexColor(value, fallback) {
+    const text2 = String(value || "").trim();
+    return /^#[0-9a-fA-F]{6}$/.test(text2) ? text2.toLowerCase() : fallback;
+  }
+  var CARTOUCHE_RUN_KEYS = ["font", "size", "bold", "italic", "underline", "color", "highlight"];
+  function defaultCartouche() {
+    return {
+      text: "",
+      font: "Literata",
+      size: 18,
+      bold: false,
+      italic: true,
+      underline: false,
+      align: "center",
+      color: "#221c16",
+      background: "#fffaf2",
+      border: "#8c2f2a",
+      runs: []
+    };
+  }
+  function cartoucheBaseStyle(item) {
+    return {
+      font: item.font,
+      size: item.size,
+      bold: item.bold,
+      italic: item.italic,
+      underline: item.underline,
+      color: item.color,
+      highlight: ""
+    };
+  }
+  function cleanRunStyle(raw, fallback) {
+    const item = raw && typeof raw === "object" ? raw : {};
+    return {
+      font: CARTOUCHE_FONTS.includes(item.font) ? item.font : fallback.font,
+      size: Math.max(12, Math.min(36, Math.round(Number(item.size) || fallback.size))),
+      bold: item.bold == null ? fallback.bold : Boolean(item.bold),
+      italic: item.italic == null ? fallback.italic : Boolean(item.italic),
+      underline: item.underline == null ? fallback.underline : Boolean(item.underline),
+      color: hexColor(item.color, fallback.color),
+      highlight: item.highlight ? hexColor(item.highlight, "") : ""
+    };
+  }
+  function sameRunStyle(left, right) {
+    return CARTOUCHE_RUN_KEYS.every((key) => left[key] === right[key]);
+  }
+  function stylesOfRuns(runs, text2, fallback) {
+    const styles = [];
+    for (const run of Array.isArray(runs) ? runs : []) {
+      const style = cleanRunStyle(run, fallback);
+      const piece = String(run?.text ?? "");
+      for (let index = 0; index < piece.length && styles.length < text2.length; index += 1) styles.push(style);
+    }
+    while (styles.length < text2.length) styles.push({ ...fallback });
+    return styles;
+  }
+  function runsFromStyles(text2, styles, fallback) {
+    const runs = [];
+    for (let index = 0; index < text2.length; index += 1) {
+      const style = styles[index] || fallback;
+      const last = runs[runs.length - 1];
+      if (last && sameRunStyle(last, style)) last.text += text2[index];
+      else runs.push({ text: text2[index], ...style });
+    }
+    return runs;
+  }
+  function remapCartoucheRuns(oldText, newText, runs, fallback) {
+    const oldStyles = stylesOfRuns(runs, oldText, fallback);
+    let prefix2 = 0;
+    while (prefix2 < oldText.length && prefix2 < newText.length && oldText[prefix2] === newText[prefix2]) prefix2 += 1;
+    let suffix = 0;
+    while (suffix < oldText.length - prefix2 && suffix < newText.length - prefix2 && oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]) suffix += 1;
+    const insertStyle = oldStyles[prefix2 - 1] || oldStyles[prefix2] || fallback;
+    const nextStyles = [];
+    for (let index = 0; index < prefix2; index += 1) nextStyles.push(oldStyles[index]);
+    const inserted = newText.length - prefix2 - suffix;
+    for (let index = 0; index < inserted; index += 1) nextStyles.push({ ...insertStyle });
+    for (let index = 0; index < suffix; index += 1) nextStyles.push(oldStyles[oldText.length - suffix + index]);
+    return runsFromStyles(newText, nextStyles, fallback);
+  }
+  function cartoucheOf(score2) {
+    const base = defaultCartouche();
+    const raw = score2?.cartouche && typeof score2.cartouche === "object" ? score2.cartouche : {};
+    const item = {
+      text: String(raw.text ?? "").slice(0, 1200),
+      font: CARTOUCHE_FONTS.includes(raw.font) ? raw.font : base.font,
+      size: Math.max(12, Math.min(36, Math.round(Number(raw.size) || base.size))),
+      bold: Boolean(raw.bold),
+      italic: raw.italic == null ? base.italic : Boolean(raw.italic),
+      underline: Boolean(raw.underline),
+      align: CARTOUCHE_ALIGNS.includes(raw.align) ? raw.align : base.align,
+      color: hexColor(raw.color, base.color),
+      background: hexColor(raw.background, base.background),
+      border: hexColor(raw.border, base.border),
+      runs: []
+    };
+    const fallback = cartoucheBaseStyle(item);
+    item.runs = runsFromStyles(item.text, stylesOfRuns(raw.runs, item.text, fallback), fallback);
+    return item;
+  }
+  function cartoucheStyleAt(score2, index) {
+    const item = cartoucheOf(score2);
+    const fallback = cartoucheBaseStyle(item);
+    if (!item.text) return fallback;
+    const at = Math.max(0, Math.min(item.text.length - 1, Math.round(Number(index) || 0)));
+    return stylesOfRuns(item.runs, item.text, fallback)[at] || fallback;
+  }
+  function ensureCartouche(score2) {
+    score2.cartouche = cartoucheOf(score2);
+    return score2.cartouche;
+  }
+  function writeCartouche(score2, text2) {
+    const item = ensureCartouche(score2);
+    const next = String(text2 ?? "").slice(0, 1200);
+    const fallback = cartoucheBaseStyle(item);
+    item.runs = remapCartoucheRuns(item.text, next, item.runs, fallback);
+    item.text = next;
+    return item;
+  }
+  function styleCartouche(score2, patch = {}) {
+    const current = cartoucheOf(score2);
+    const next = cartoucheOf({ cartouche: { ...current, ...patch, runs: current.runs } });
+    const textPatch = {};
+    for (const key of CARTOUCHE_RUN_KEYS) {
+      if (key === "highlight") continue;
+      if (key in patch) textPatch[key] = next[key];
+    }
+    if (Object.keys(textPatch).length) {
+      const fallback = cartoucheBaseStyle(next);
+      const styles = stylesOfRuns(current.runs, current.text, cartoucheBaseStyle(current)).map((style) => cleanRunStyle({ ...style, ...textPatch }, fallback));
+      next.runs = runsFromStyles(next.text, styles, fallback);
+    } else {
+      next.runs = current.runs;
+    }
+    score2.cartouche = next;
+    return score2.cartouche;
+  }
+  function styleCartoucheSelection(score2, start, end, patch = {}) {
+    const from = Math.max(0, Math.round(Number(start) || 0));
+    const to = Math.max(from, Math.round(Number(end) || 0));
+    if (to <= from) return styleCartouche(score2, patch);
+    const item = ensureCartouche(score2);
+    const fallback = cartoucheBaseStyle(item);
+    const styles = stylesOfRuns(item.runs, item.text, fallback);
+    const textPatch = {};
+    for (const key of CARTOUCHE_RUN_KEYS) {
+      if (key in patch) textPatch[key] = patch[key];
+    }
+    if ("background" in patch && !("highlight" in patch)) textPatch.highlight = patch.background;
+    for (let index = from; index < Math.min(to, styles.length); index += 1) {
+      styles[index] = cleanRunStyle({ ...styles[index], ...textPatch }, fallback);
+    }
+    item.runs = runsFromStyles(item.text, styles, fallback);
+    if ("align" in patch) item.align = CARTOUCHE_ALIGNS.includes(patch.align) ? patch.align : item.align;
+    if ("border" in patch) item.border = hexColor(patch.border, item.border);
+    score2.cartouche = cartoucheOf({ cartouche: item });
+    return score2.cartouche;
+  }
+  var CREDIT_KINDS = ["title", "composer", "arranger"];
+  function defaultCreditStyle(kind = "composer") {
+    if (kind === "title") {
+      return {
+        font: "Georgia",
+        size: 22,
+        bold: false,
+        italic: false,
+        underline: false,
+        color: "#221c16",
+        background: ""
+      };
+    }
+    return {
+      font: "Georgia",
+      size: 13,
+      bold: false,
+      italic: false,
+      underline: false,
+      color: "#221c16",
+      background: ""
+    };
+  }
+  function creditLookOf(raw, kind) {
+    const base = defaultCreditStyle(kind);
+    const item = raw && typeof raw === "object" ? raw : {};
+    const min = kind === "title" ? 14 : 10;
+    const max = kind === "title" ? 40 : 22;
+    return {
+      font: CARTOUCHE_FONTS.includes(item.font) ? item.font : base.font,
+      size: Math.max(min, Math.min(max, Math.round(Number(item.size) || base.size))),
+      bold: Boolean(item.bold),
+      italic: Boolean(item.italic),
+      underline: Boolean(item.underline),
+      color: hexColor(item.color, base.color),
+      background: item.background ? hexColor(item.background, "") : ""
+    };
+  }
+  function creditStyleOf(score2, kind) {
+    const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
+    return creditLookOf(score2?.creditStyle?.[key], key);
+  }
+  function styleCredit(score2, kind, patch = {}) {
+    const key = CREDIT_KINDS.includes(kind) ? kind : "composer";
+    if (!score2.creditStyle || typeof score2.creditStyle !== "object") score2.creditStyle = {};
+    score2.creditStyle[key] = creditLookOf({ ...creditStyleOf(score2, key), ...patch }, key);
+    return score2.creditStyle[key];
+  }
   function shiftWritings(score2, at, count) {
     for (const writing of score2.writings || []) {
       if (writing.measure >= at) writing.measure += count;
@@ -18982,12 +19190,16 @@
             const chord = pitchIndex > 0 ? "<chord/>" : "";
             return `${chord}<pitch><step>${stepName[pitch.step]}</step>${acc}<octave>${pitch.octave}</octave></pitch>`;
           });
-          return backup + heads.map((head) => `<note>${head}<duration>${duration}</duration>${dot}<type>${typeName[event.duration] || "quarter"}</type>${lyric}${staff}</note>`).join("");
+          const hidden = event.rest && event.hidden ? ' print-object="no"' : "";
+          const voice = event.voice === 2 ? "<voice>2</voice>" : "";
+          const tie = event.tie && !event.rest ? '<tie type="start"/>' : "";
+          return backup + heads.map((head) => `<note${hidden}>${head}<duration>${duration}</duration>${voice}${dot}<type>${typeName[event.duration] || "quarter"}</type>${tie}${lyric}${staff}</note>`).join("");
         }).join("");
       }).join("");
       const attributes = index === 0 ? `<attributes><divisions>${divisions}</divisions><key><fifths>${fifths}</fifths><mode>${major ? "major" : "minor"}</mode></key><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time>${score2.staves.map((stave, staveIndex) => `<clef${score2.staves.length > 1 ? ` number="${staveIndex + 1}"` : ""}><sign>${{ treble: "G", bass: "F", alto: "C", tenor: "C", percussion: "percussion" }[stave.clef]}</sign><line>${{ treble: 2, bass: 4, alto: 3, tenor: 4, percussion: 2 }[stave.clef]}</line></clef>`).join("")}${score2.staves.length > 1 ? `<staves>${score2.staves.length}</staves>` : ""}</attributes>` : "";
+      const startBar = measure.startRepeat ? `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>` : "";
       const barline = measure.endBar === "final" || measure.endRepeat ? `<barline location="right">${measure.endRepeat ? '<bar-style>light-heavy</bar-style><repeat direction="backward"/>' : "<bar-style>light-heavy</bar-style>"}</barline>` : "";
-      return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score2.tempo}</per-minute></metronome></direction-type><sound tempo="${score2.tempo}"/></direction>${notes}${barline}</measure>`;
+      return `<measure number="${index + 1}">${attributes}${startBar}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score2.tempo}</per-minute></metronome></direction-type><sound tempo="${score2.tempo}"/></direction>${notes}${barline}</measure>`;
     }).join("");
     const title = score2.title || "Sans titre";
     const credits = [
@@ -19251,8 +19463,8 @@
     const slices = melodySlices(score2, source.id);
     const sounding2 = [];
     slices.forEach((slice, sliceIndex) => {
-      slice.notes.forEach((midi, noteIndex) => {
-        if (midi != null) sounding2.push({ sliceIndex, noteIndex });
+      slice.notes.forEach((midi, noteIndex2) => {
+        if (midi != null) sounding2.push({ sliceIndex, noteIndex: noteIndex2 });
       });
     });
     const last = sounding2[sounding2.length - 1];
@@ -19260,11 +19472,11 @@
     let prevVoices = null;
     return slices.map((slice, sliceIndex) => ({
       measureIndex: slice.measureIndex,
-      row: slice.notes.map((midi, noteIndex) => {
-        const event = slice.events[noteIndex];
+      row: slice.notes.map((midi, noteIndex2) => {
+        const event = slice.events[noteIndex2];
         if (midi == null) return { event, voices: null, chord: null };
         const rel = mod(midi - tonic);
-        const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex);
+        const isLast = Boolean(last && last.sliceIndex === sliceIndex && last.noteIndex === noteIndex2);
         const chord = placeChord(chooseChord(rel, minor, previous, isLast), tonic);
         const voices = voiceChord(chord, midi, prevVoices, strict);
         previous = chord;
@@ -19811,6 +20023,715 @@
     return events;
   }
 
+  // src/recover.js
+  function grayAt(page, x, y) {
+    if (x < 0 || y < 0 || x >= page.width || y >= page.height) return 255;
+    return page.gray[y * page.width + x];
+  }
+  function rowCoverage(page, y, thr) {
+    let dark = 0;
+    const row = y * page.width;
+    for (let x = 0; x < page.width; x += 1) if (page.gray[row + x] < thr) dark += 1;
+    return dark / page.width;
+  }
+  function lineCenters(page, thr) {
+    const rows = [];
+    for (let y = 0; y < page.height; y += 1) {
+      if (rowCoverage(page, y, 180) > thr) rows.push(y);
+    }
+    const groups = [];
+    for (const y of rows) {
+      if (!groups.length || y - groups[groups.length - 1][groups[groups.length - 1].length - 1] > 3) groups.push([y]);
+      else groups[groups.length - 1].push(y);
+    }
+    return groups.map((group) => Math.round(group.reduce((sum, y) => sum + y, 0) / group.length));
+  }
+  function nearestLine(lines, y, tol) {
+    let best = null;
+    for (const line of lines) {
+      if (Math.abs(line - y) > tol) continue;
+      if (best == null || Math.abs(line - y) < Math.abs(best - y)) best = line;
+    }
+    return best;
+  }
+  function staffLines(page) {
+    const strong = lineCenters(page, 0.55);
+    const weak = lineCenters(page, 0.24);
+    const gaps = [];
+    for (let i = 1; i < strong.length; i += 1) gaps.push(strong[i] - strong[i - 1]);
+    const ranked = gaps.filter((gap) => gap >= 12 && gap <= 32).sort((a, b) => a - b);
+    const spacing = ranked[Math.floor(ranked.length / 2)] || 16;
+    const staves = [];
+    const used = /* @__PURE__ */ new Set();
+    for (const y of strong) {
+      if (used.has(y)) continue;
+      const staff = [y];
+      let complete = true;
+      for (let step = 1; step < 5; step += 1) {
+        const expect = y + step * spacing;
+        const hit = nearestLine(strong, expect, 4) ?? nearestLine(weak, expect, 5);
+        if (hit == null) {
+          complete = false;
+          break;
+        }
+        staff.push(hit);
+      }
+      if (!complete || new Set(staff).size !== 5) continue;
+      staff.forEach((line) => used.add(line));
+      staves.push(staff);
+    }
+    return { spacing, staves };
+  }
+  function systemsOf(staves, spacing) {
+    const systems = [];
+    for (const staff of staves) {
+      const current = systems[systems.length - 1];
+      if (current && staff[0] - current[current.length - 1][4] < spacing * 12) current.push(staff);
+      else systems.push([staff]);
+    }
+    return systems;
+  }
+  function verticalCover(page, staff, x, thr) {
+    const top = staff[0];
+    const bot = staff[4];
+    let dark = 0;
+    let total = 0;
+    for (let y = top; y <= bot; y += 1) {
+      let best = 255;
+      for (let dx = -2; dx <= 2; dx += 1) best = Math.min(best, grayAt(page, x + dx, y));
+      if (best < thr) dark += 1;
+      total += 1;
+    }
+    return total ? dark / total : 0;
+  }
+  function barlines(page, system) {
+    const xs = [];
+    for (let x = 2; x < page.width - 2; x += 1) {
+      if (system.every((staff) => verticalCover(page, staff, x, 175) >= 0.88)) xs.push(x);
+    }
+    const groups = [];
+    for (const x of xs) {
+      if (!groups.length || x - groups[groups.length - 1][groups[groups.length - 1].length - 1] > 4) groups.push([x]);
+      else groups[groups.length - 1].push(x);
+    }
+    return groups.map((group) => Math.round(group.reduce((sum, x) => sum + x, 0) / group.length));
+  }
+  function measureSpans(bars, spacing) {
+    const spans = [];
+    for (let i = 0; i < bars.length - 1; i += 1) spans.push({ left: bars[i], right: bars[i + 1] });
+    while (spans.length && spans[0].right - spans[0].left < spacing * 12.5) spans.shift();
+    return spans;
+  }
+  function glyphInk(page, staff, x0, x1) {
+    const left = Math.max(0, Math.round(x0));
+    const right = Math.min(page.width, Math.round(x1));
+    if (right - left < 3) return 0;
+    const spacing = staff[1] - staff[0];
+    const top = Math.max(0, Math.round(staff[0] - spacing * 2));
+    const bot = Math.min(page.height - 1, Math.round(staff[4] + spacing * 2));
+    let count = 0;
+    for (let y = top; y <= bot; y += 1) {
+      const line = staff.find((item) => Math.abs(y - item) <= 1);
+      for (let x = left; x < right; x += 1) {
+        if (grayAt(page, x, y) >= 150) continue;
+        if (line != null) {
+          const above = grayAt(page, x, y - 2) < 150 || grayAt(page, x, y - 3) < 150;
+          const below = grayAt(page, x, y + 2) < 150 || grayAt(page, x, y + 3) < 150;
+          if (!above && !below) continue;
+        }
+        count += 1;
+      }
+    }
+    return count;
+  }
+  function noteArea(span, spacing, systemLeft) {
+    const startsAtClef = span.left <= systemLeft + spacing;
+    const left = startsAtClef ? span.left + spacing * 9.4 : span.left + spacing * 0.35;
+    const right = span.right - spacing * 1.6;
+    return { left, right: Math.max(left + 4, right) };
+  }
+  function lineOnlyInk(page, staff, x, y) {
+    if (!staff.some((line) => Math.abs(y - line) <= 1)) return false;
+    const above = grayAt(page, x, y - 2) < 150 || grayAt(page, x, y - 3) < 150;
+    const below = grayAt(page, x, y + 2) < 150 || grayAt(page, x, y + 3) < 150;
+    return !above && !below;
+  }
+  function glyphBox(page, staff, left, from, to, top, bot) {
+    let ink = 0;
+    let y0 = bot;
+    let y1 = top;
+    for (let index = from; index <= to; index += 1) {
+      const x = left + index;
+      for (let y = top; y <= bot; y += 1) {
+        if (grayAt(page, x, y) >= 150 || lineOnlyInk(page, staff, x, y)) continue;
+        ink += 1;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    return { ink, y0, y1 };
+  }
+  function restDot(page, staff, x1, y0, y1) {
+    const spacing = staff[1] - staff[0];
+    const mid = (y0 + y1) / 2;
+    const left = Math.round(x1 + 1);
+    const right = Math.min(page.width - 1, Math.round(x1 + spacing * 0.9));
+    const top = Math.max(0, Math.round(mid - spacing * 0.5));
+    const bot = Math.min(page.height - 1, Math.round(mid + spacing * 0.5));
+    let ink = 0;
+    let minX = right;
+    let maxX = left;
+    let minY = bot;
+    let maxY = top;
+    for (let y = top; y <= bot; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        if (grayAt(page, x, y) >= 150 || lineOnlyInk(page, staff, x, y)) continue;
+        ink += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (ink < 3 || maxX < minX) return false;
+    return maxX - minX + 1 <= spacing * 0.45 && maxY - minY + 1 <= spacing * 0.45;
+  }
+  function blockDuration(staff, y0, y1) {
+    const spacing = staff[1] - staff[0];
+    const hang = y0 <= staff[1] + spacing * 0.3 && y1 <= staff[2] + spacing * 0.15;
+    const sit = y1 >= staff[2] - spacing * 0.3 && y0 >= staff[1] - spacing * 0.15;
+    if (hang && !sit) return "w";
+    if (sit && !hang) return "h";
+    const mid = ((y0 + y1) / 2 - staff[0]) / spacing;
+    return mid < 1.55 ? "w" : "h";
+  }
+  function printedRests(page, staff, area) {
+    const spacing = staff[1] - staff[0];
+    const top = Math.max(0, Math.round(staff[0] - spacing * 1.6));
+    const bot = Math.min(page.height - 1, Math.round(staff[4] + spacing * 1.8));
+    const left = Math.max(0, Math.round(area.left));
+    const right = Math.min(page.width - 1, Math.round(area.right));
+    if (right - left < 4) return [];
+    const columns = [];
+    for (let x = left; x <= right; x += 1) {
+      let ink = 0;
+      for (let y = top; y <= bot; y += 1) {
+        if (grayAt(page, x, y) < 150 && !lineOnlyInk(page, staff, x, y)) ink += 1;
+      }
+      columns.push(ink);
+    }
+    const groups = [];
+    let start = null;
+    columns.forEach((ink, index) => {
+      if (ink >= 2) {
+        if (start == null) start = index;
+      } else if (start != null) {
+        groups.push([start, index - 1]);
+        start = null;
+      }
+    });
+    if (start != null) groups.push([start, columns.length - 1]);
+    const merged = [];
+    for (const group of groups) {
+      const previous = merged[merged.length - 1];
+      if (previous && group[0] - previous[1] <= 2) previous[1] = group[1];
+      else merged.push(group);
+    }
+    const found = [];
+    for (const [from, to] of merged) {
+      const box = glyphBox(page, staff, left, from, to, top, bot);
+      if (box.ink < 10 || box.y1 < box.y0) continue;
+      let width = to - from + 1;
+      let height = box.y1 - box.y0 + 1;
+      let fill = box.ink / (width * height);
+      const mid = ((box.y0 + box.y1) / 2 - staff[0]) / spacing;
+      if (width <= spacing * 0.45 && height <= spacing * 0.45) continue;
+      let bodyTo = to;
+      let dots = 0;
+      const block = height <= spacing * 0.7 && width >= spacing * 0.6 && fill >= 0.55 && mid >= 0.7 && mid <= 2.2;
+      if (block && width > spacing * 1.15) {
+        const cut = Math.max(from + Math.round(spacing * 0.55), to - Math.round(spacing * 0.4));
+        const tail = glyphBox(page, staff, left, cut, to, top, bot);
+        if (tail.ink >= 3 && tail.y1 - tail.y0 + 1 <= spacing * 0.45) {
+          bodyTo = cut - 1;
+          dots = 1;
+          const body = glyphBox(page, staff, left, from, bodyTo, top, bot);
+          box.ink = body.ink;
+          box.y0 = body.y0;
+          box.y1 = body.y1;
+          width = bodyTo - from + 1;
+          height = box.y1 - box.y0 + 1;
+          fill = box.ink / Math.max(1, width * height);
+        }
+      }
+      const eighth = height >= spacing * 1.15 && height <= spacing * 1.9 && width >= spacing * 0.45 && width <= spacing * 1.25 && fill < 0.7;
+      const quarter = height >= spacing * 2 && height <= spacing * 3.1 && width >= spacing * 0.5 && width <= spacing * 1.4 && fill < 0.65;
+      const solid = height <= spacing * 0.7 && width >= spacing * 0.6 && fill >= 0.55 && mid >= 0.7 && mid <= 2.2;
+      if (!solid && !eighth && !quarter) continue;
+      const duration = solid ? blockDuration(staff, box.y0, box.y1) : quarter ? "q" : "8";
+      const x1 = left + bodyTo;
+      if (!dots && restDot(page, staff, x1, box.y0, box.y1)) dots = 1;
+      found.push({ duration, dots, x: left + (from + bodyTo) / 2 });
+    }
+    return found;
+  }
+  function printedRestCount(page, staff, area) {
+    return printedRests(page, staff, area).length;
+  }
+  function capacityOf(score2) {
+    try {
+      return measureUnits(score2.timeSignature);
+    } catch {
+      return 384;
+    }
+  }
+  function hiddenPad(units) {
+    const grid = [[384, "w", 0], [288, "h", 1], [192, "h", 0], [144, "q", 1], [96, "q", 0], [72, "8", 1], [48, "8", 0], [24, "16", 0]];
+    const rests = [];
+    let left = Math.round(units);
+    while (left >= 24) {
+      const row = grid.find((item) => item[0] <= left);
+      if (!row) break;
+      rests.push(makeEvent({ rest: true, pitches: [], duration: row[1], dots: row[2], hidden: true }));
+      left -= row[0];
+    }
+    return rests;
+  }
+  function reconcilePrintedRests(score2, layout) {
+    const capacity = capacityOf(score2);
+    layout.measures.forEach((place, measureIndex) => {
+      const measure = score2.measures[measureIndex];
+      if (!measure) return;
+      score2.staves.forEach((stave, staffIndex) => {
+        const staff = place.system[staffIndex];
+        if (!staff) return;
+        const events = measure.events[stave.id] || [];
+        if (!events.length) return;
+        const area = noteArea(place.span, layout.spacing, place.systemLeft);
+        const glyphs = printedRests(place.page, staff, area);
+        if (!glyphs.length) return;
+        if (!events.every((event) => event.rest)) return;
+        const used = glyphs.reduce((sum, glyph) => sum + eventUnits(glyph, false), 0);
+        const next = glyphs.map((glyph) => makeEvent({
+          rest: true,
+          pitches: [],
+          duration: glyph.duration,
+          dots: glyph.dots
+        }));
+        if (used + 2 < capacity) next.push(...hiddenPad(capacity - used));
+        measure.events[stave.id] = next;
+      });
+    });
+  }
+  function onsetXs(events, area) {
+    const onsets2 = [];
+    let clock = 0;
+    for (const event of events) {
+      onsets2.push(clock);
+      clock += eventUnits(event, false);
+    }
+    if (events.length === 1) return [(area.left + area.right) / 2];
+    const total = Math.max(clock, 1);
+    return onsets2.map((onset) => area.left + (area.right - area.left) * onset / total);
+  }
+  function hideUnprintedRests(score2, layout) {
+    const spacing = layout.spacing;
+    const minInk = Math.max(8, Math.round(spacing * spacing * 0.04));
+    const radius = Math.max(8, Math.round(spacing * 1.5));
+    let hidden = 0;
+    layout.measures.forEach((place, measureIndex) => {
+      const measure = score2.measures[measureIndex];
+      if (!measure) return;
+      score2.staves.forEach((stave, staffIndex) => {
+        const staff = place.system[staffIndex];
+        if (!staff) return;
+        const events = measure.events[stave.id] || [];
+        if (!events.some((event) => event.rest)) return;
+        const area = noteArea(place.span, spacing, place.systemLeft);
+        const body = glyphInk(place.page, staff, area.left, area.right);
+        const xs = onsetXs(events, area);
+        const sourceRests = events.filter((event) => event.rest && !event.hidden);
+        const printed = printedRestCount(place.page, staff, area);
+        if (sourceRests.length && printed === sourceRests.length) {
+          events.forEach((event) => {
+            if (event.rest && event.hidden) hidden += 1;
+          });
+          return;
+        }
+        events.forEach((event, index) => {
+          if (!event.rest) return;
+          if (event.hidden) {
+            if (events.length === 1 && body >= minInk) event.hidden = false;
+            else hidden += 1;
+            return;
+          }
+          const x = xs[index];
+          const local = Number.isFinite(x) && glyphInk(place.page, staff, x - radius, x + radius) >= minInk;
+          const printed2 = body >= minInk && (events.length === 1 || local);
+          if (printed2) return;
+          event.hidden = true;
+          hidden += 1;
+        });
+      });
+    });
+    return hidden;
+  }
+  var PITCH_STEPS = { c: 0, d: 1, e: 2, f: 3, g: 4, a: 5, b: 6 };
+  function pitchY(staff, clef, pitch) {
+    const spacing = staff[1] - staff[0] || 16;
+    const bottom = clef === "bass" ? 18 : clef === "alto" ? 24 : clef === "tenor" ? 22 : 30;
+    const step = (pitch.octave || 4) * 7 + (PITCH_STEPS[pitch.step] ?? 0);
+    return Math.round(staff[4] - (step - bottom) * (spacing / 2));
+  }
+  function noteInk(page, x, y) {
+    if (grayAt(page, x, y) >= 155) return false;
+    if (grayAt(page, x, y - 3) >= 160 && grayAt(page, x, y + 3) >= 160 && grayAt(page, x, y - 4) >= 160 && grayAt(page, x, y + 4) >= 160) return false;
+    return true;
+  }
+  function headsAt(page, y, area, spacing) {
+    const runs = [];
+    let start = null;
+    for (let x = area.left; x <= area.right; x += 1) {
+      const dark = noteInk(page, x, y) || noteInk(page, x, y - 2) || noteInk(page, x, y + 2);
+      if (dark) {
+        if (start == null) start = x;
+      } else if (start != null) {
+        runs.push([start, x - 1]);
+        start = null;
+      }
+    }
+    if (start != null) runs.push([start, area.right]);
+    return runs.filter(([from, to]) => {
+      const width = to - from + 1;
+      if (width < spacing * 0.45 || width > spacing * 1.4) return false;
+      const x = Math.round((from + to) / 2);
+      let noteWide = false;
+      for (const row of [y - 2, y - 1, y + 1, y + 2]) {
+        if (grayAt(page, x, row) >= 155) continue;
+        let left = x;
+        let right = x;
+        while (grayAt(page, left - 1, row) < 155) left -= 1;
+        while (grayAt(page, right + 1, row) < 155) right += 1;
+        const span = right - left + 1;
+        if (span >= spacing * 0.5 && span <= spacing * 1.6) noteWide = true;
+      }
+      return noteWide;
+    }).map(([from, to]) => Math.round((from + to) / 2));
+  }
+  function noteheadTall(page, x, y, spacing) {
+    let top = y;
+    let bot = y;
+    while (top > y - spacing && grayAt(page, x, top - 1) < 160) top -= 1;
+    while (bot < y + spacing && grayAt(page, x, bot + 1) < 160) bot += 1;
+    const height = bot - top + 1;
+    return height >= spacing * 0.38 && height <= spacing * 1.25;
+  }
+  function staffHeads(page, staff, area, spacing) {
+    const found = [];
+    const top = Math.round(staff[0] - spacing * 2.4);
+    const bot = Math.round(staff[4] + spacing * 2.4);
+    for (let y = top; y <= bot; y += Math.max(2, Math.round(spacing / 2))) {
+      for (const x of headsAt(page, y, area, spacing)) {
+        if (noteheadTall(page, x, y, spacing)) found.push(x);
+      }
+    }
+    found.sort((a, b) => a - b);
+    const clustered = [];
+    for (const x of found) {
+      const previous = clustered[clustered.length - 1];
+      if (previous != null && x - previous <= spacing * 0.45) clustered[clustered.length - 1] = Math.round((previous + x) / 2);
+      else clustered.push(x);
+    }
+    return clustered;
+  }
+  function onStaffLine(staff, y) {
+    return staff.some((line) => Math.abs(y - line) <= 1);
+  }
+  function curveTie(page, staff, xA, xB, yNote, spacing) {
+    const left = Math.round(Math.min(xA, xB) + spacing * 0.7);
+    const right = Math.round(Math.max(xA, xB) - spacing * 0.7);
+    if (right - left < 8 || Math.abs(xB - xA) > spacing * 18) return false;
+    const near = Math.max(5, Math.round(spacing * 0.55));
+    const far = Math.round(spacing * 1.8);
+    for (const dir of [-1, 1]) {
+      const ys = [];
+      let hits2 = 0;
+      let thick = 0;
+      for (let x = left; x <= right; x += 1) {
+        let found = null;
+        for (let dist = near; dist <= far; dist += 1) {
+          const y = Math.round(yNote + dir * dist);
+          if (onStaffLine(staff, y) || grayAt(page, x, y) >= 165) continue;
+          let run = 0;
+          for (let k = -2; k <= 2; k += 1) if (grayAt(page, x, y + k) < 165) run += 1;
+          if (run <= 4) {
+            found = y;
+            thick += run;
+            break;
+          }
+        }
+        ys.push(found);
+        if (found != null) hits2 += 1;
+      }
+      const cols = right - left + 1;
+      if (hits2 / cols < 0.62 || hits2 < 6) continue;
+      if (thick / hits2 > 4.2) continue;
+      const known = ys.filter((y) => y != null);
+      const edge = Math.max(2, Math.floor(known.length * 0.2));
+      const endY = (known.slice(0, edge).reduce((sum, y) => sum + y, 0) + known.slice(-edge).reduce((sum, y) => sum + y, 0)) / (edge * 2);
+      const mid = known.slice(Math.floor(known.length * 0.35), Math.ceil(known.length * 0.65));
+      const midY = mid.reduce((sum, y) => sum + y, 0) / mid.length;
+      const bend = dir < 0 ? endY - midY : midY - endY;
+      if (bend >= 2.4) return true;
+    }
+    return false;
+  }
+  function headFor(heads, notes, event, spacing) {
+    const index = notes.indexOf(event);
+    if (index < 0) return null;
+    if (heads.length === notes.length) return heads[index];
+    return null;
+  }
+  function sharedPitch(left, right) {
+    for (const pitch of left.pitches || []) {
+      if ((right.pitches || []).some((other) => other.step === pitch.step && other.octave === pitch.octave)) return pitch;
+    }
+    return null;
+  }
+  function restoreTies(score2, layout) {
+    score2.staves.forEach((stave, staffIndex) => {
+      const sequence2 = [];
+      score2.measures.forEach((measure, measureIndex) => {
+        const place = layout.measures[measureIndex];
+        if (!place) return;
+        for (const event of measure.events[stave.id] || []) {
+          if (event.voice === 2 || event.hidden) continue;
+          sequence2.push({ event, measureIndex, place, staff: place.system[staffIndex] });
+        }
+      });
+      for (let index = 0; index < sequence2.length - 1; index += 1) {
+        const left = sequence2[index];
+        const right = sequence2[index + 1];
+        if (!left.event || !right.event || left.event.rest || right.event.rest || left.event.tie) continue;
+        const pitch = sharedPitch(left.event, right.event);
+        if (!pitch || !left.staff || !right.staff) continue;
+        if (left.place.page !== right.place.page || Math.abs(left.staff[0] - right.staff[0]) > 4) continue;
+        const spacing = left.staff[1] - left.staff[0] || layout.spacing;
+        const y = pitchY(left.staff, stave.clef, pitch);
+        const areaOf = (place) => {
+          const area2 = noteArea(place.span, spacing, place.systemLeft);
+          return { left: Math.round(area2.left), right: Math.round(area2.right) };
+        };
+        const leftArea = areaOf(left.place);
+        const rightArea = areaOf(right.place);
+        const area = left.measureIndex === right.measureIndex ? leftArea : { left: Math.min(leftArea.left, rightArea.left), right: Math.max(leftArea.right, rightArea.right) };
+        const notes = [];
+        for (let measureIndex = left.measureIndex; measureIndex <= right.measureIndex; measureIndex += 1) {
+          for (const event of score2.measures[measureIndex].events[stave.id] || []) {
+            if (event.rest || event.hidden || event.voice === 2) continue;
+            if ((event.pitches || []).some((item) => item.step === pitch.step && item.octave === pitch.octave)) notes.push(event);
+          }
+        }
+        const heads = headsAt(left.place.page, y, area, spacing);
+        let xA = headFor(heads, notes, left.event, spacing);
+        let xB = headFor(heads, notes, right.event, spacing);
+        if ((xA == null || xB == null) && left.measureIndex === right.measureIndex) {
+          const sounding2 = (score2.measures[left.measureIndex].events[stave.id] || []).filter((event) => !event.rest && !event.hidden && event.voice !== 2);
+          const staffXs = staffHeads(left.place.page, left.staff, area, spacing);
+          const leftIndex = sounding2.indexOf(left.event);
+          const rightIndex = sounding2.indexOf(right.event);
+          if (staffXs.length === sounding2.length && leftIndex >= 0 && rightIndex === leftIndex + 1) {
+            xA = staffXs[leftIndex];
+            xB = staffXs[rightIndex];
+          }
+        }
+        if (xA == null || xB == null || xB <= xA) continue;
+        const between = staffHeads(left.place.page, left.staff, area, spacing).filter((x) => x > xA + spacing * 0.45 && x < xB - spacing * 0.45);
+        if (between.length) continue;
+        if (curveTie(left.place.page, left.staff, xA, xB, y, spacing)) left.event.tie = true;
+      }
+    });
+  }
+  function restoreRepeats(score2, layout) {
+    const first2 = layout.measures[0];
+    if (!first2 || score2.measures[0].startRepeat) return;
+    const spacing = layout.spacing;
+    const staff = first2.system[0];
+    if (!staff) return;
+    const x0 = Math.round(first2.span.left - spacing * 3.2);
+    const x1 = Math.round(first2.span.left - spacing * 0.4);
+    let dots = 0;
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = staff[1]; y <= staff[3]; y += 1) {
+        if (grayAt(first2.page, x, y) < 80) dots += 1;
+      }
+    }
+    if (dots > spacing * 1.2) score2.measures[0].startRepeat = true;
+  }
+  function layoutPrintedScore(pages, staffCount) {
+    const measures = [];
+    let spacing = 16;
+    for (const page of pages) {
+      const found = staffLines(page);
+      spacing = found.spacing || spacing;
+      const systems = systemsOf(found.staves, found.spacing);
+      for (const system of systems) {
+        if (system.length !== staffCount) continue;
+        const bars = barlines(page, system);
+        const spans = measureSpans(bars, found.spacing);
+        for (const span of spans) {
+          measures.push({ page, system, span, systemLeft: bars[0] || span.left });
+        }
+      }
+    }
+    return { spacing, measures };
+  }
+  var CHOIR_PARTS = /* @__PURE__ */ new Set(["soprano", "alto", "tenor", "bass-voice"]);
+  function unitsOf(event) {
+    return eventUnits(event, Boolean(event.tupletGroup));
+  }
+  function choirNotes(events) {
+    return (events || []).filter((event) => !event.rest && !event.hidden && event.voice !== 2);
+  }
+  function choirPattern(events) {
+    let clock = 0;
+    const parts = [];
+    for (const event of events || []) {
+      if (event.voice === 2) return null;
+      const units = unitsOf(event);
+      if (!event.hidden) {
+        parts.push(`${event.rest ? "r" : "n"}:${units}:${event.rest ? "" : foldLyric(event.lyric)}`);
+      }
+      clock += units;
+    }
+    return parts.join("|");
+  }
+  function foldLyric(text2) {
+    return String(text2 || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9']/g, "");
+  }
+  function lyricWords(notes) {
+    return notes.map((note) => foldLyric(note.lyric)).filter(Boolean);
+  }
+  function sameWords(notes, words) {
+    const found = lyricWords(notes);
+    return found.length === words.length && found.every((word, index) => word === words[index]);
+  }
+  function matchChoirRhythm(reference, notes, words, capacity) {
+    if (!sameWords(notes, words)) return null;
+    const sung = reference.filter((event) => !event.rest && !event.hidden);
+    let source = notes;
+    if (notes.length !== sung.length) {
+      const lyricNotes2 = notes.filter((note) => note.lyric);
+      if (lyricNotes2.length !== sung.length) return null;
+      source = lyricNotes2;
+    }
+    let index = 0;
+    let used = 0;
+    const rebuilt = [];
+    for (const event of reference) {
+      used += unitsOf(event);
+      if (event.rest || event.hidden) {
+        rebuilt.push(makeEvent({
+          rest: true,
+          duration: event.duration,
+          dots: event.dots || 0,
+          hidden: Boolean(event.hidden),
+          tupletGroup: event.tupletGroup || null
+        }));
+        continue;
+      }
+      const note = source[index];
+      index += 1;
+      if (!note) return null;
+      rebuilt.push(makeEvent({
+        pitches: note.pitches,
+        duration: event.duration,
+        dots: event.dots || 0,
+        tupletGroup: event.tupletGroup || null,
+        tie: Boolean(note.tie),
+        slur: Boolean(note.slur),
+        lyric: note.lyric || "",
+        verses: note.verses,
+        articulations: note.articulations,
+        ornament: note.ornament,
+        dynamic: note.dynamic,
+        chord: note.chord || ""
+      }));
+    }
+    if (index !== source.length || used !== capacity) return null;
+    return rebuilt;
+  }
+  function alignChoirSyllables(score2) {
+    const staves = (score2?.staves || []).filter((stave) => CHOIR_PARTS.has(stave.part));
+    if (staves.length < 3 || !score2?.measures?.length) return score2;
+    let capacity = 384;
+    try {
+      capacity = measureUnits(score2.timeSignature);
+    } catch {
+      capacity = 384;
+    }
+    for (const measure of score2.measures) {
+      const voices = [];
+      for (const stave of staves) {
+        const events = measure.events?.[stave.id] || [];
+        const key = choirPattern(events);
+        const notes = choirNotes(events);
+        if (!key || !notes.length) continue;
+        voices.push({ stave, events, key, notes });
+      }
+      if (voices.length < 3) continue;
+      const groups = /* @__PURE__ */ new Map();
+      for (const voice of voices) {
+        const list = groups.get(voice.key) || [];
+        list.push(voice);
+        groups.set(voice.key, list);
+      }
+      let majority = null;
+      for (const list of groups.values()) {
+        if (!majority || list.length > majority.length) majority = list;
+      }
+      if (!majority || majority.length < 3) continue;
+      const words = lyricWords(majority[0].notes);
+      if (!words.length) continue;
+      for (const voice of voices) {
+        if (voice.key === majority[0].key) continue;
+        const rebuilt = matchChoirRhythm(majority[0].events, voice.notes, words, capacity);
+        if (rebuilt) measure.events[voice.stave.id] = rebuilt;
+      }
+    }
+    return score2;
+  }
+  function recoverPrintedScore(score2, pages) {
+    if (!score2?.staves?.length || !pages?.length) return score2;
+    const layout = layoutPrintedScore(pages, score2.staves.length);
+    if (layout.measures.length !== score2.measures.length) return score2;
+    hideUnprintedRests(score2, layout);
+    reconcilePrintedRests(score2, layout);
+    restoreTies(score2, layout);
+    restoreRepeats(score2, layout);
+    return score2;
+  }
+  async function decodePdfPages(images) {
+    if (typeof createImageBitmap !== "function" || typeof document === "undefined") return [];
+    const pages = [];
+    for (const image of images || []) {
+      const bitmap = await createImageBitmap(new Blob([image.bytes], { type: image.mime || "image/jpeg" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const gray = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0, p = 0; i < pixels.length; i += 4, p += 1) {
+        gray[p] = pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114 | 0;
+      }
+      bitmap.close?.();
+      pages.push({ width: canvas.width, height: canvas.height, gray });
+    }
+    return pages;
+  }
+
   // src/import.js
   var MAJOR_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
   var MINOR_KEYS = ["Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "C#m", "G#m", "D#m", "A#m"];
@@ -20074,6 +20995,7 @@
     let keySignature = "C";
     const staves = [];
     const columns = [];
+    const repeats = [];
     described.forEach((entry2, partIndex) => {
       const identity = voiceIdentity(entry2.name, Number.isFinite(entry2.program) ? entry2.program : null);
       const clefs2 = {};
@@ -20129,12 +21051,19 @@
             const named2 = mark ? elements(mark)[0]?.name : "";
             if (named2) dynamic = named2;
           }
-          if (child.name === "backup") cursor2 = Math.max(0, cursor2 - unitsOf(childText(child, "duration"), divisions));
-          if (child.name === "forward") cursor2 += unitsOf(childText(child, "duration"), divisions);
+          if (child.name === "backup") cursor2 = Math.max(0, cursor2 - unitsOf2(childText(child, "duration"), divisions));
+          if (child.name === "forward") cursor2 += unitsOf2(childText(child, "duration"), divisions);
+          if (child.name === "barline") {
+            const repeat = first(child, "repeat");
+            const direction = repeat?.attrs.direction || "";
+            const slot = repeats[measureIndex] || (repeats[measureIndex] = { start: false, end: false });
+            if (direction === "forward" || child.attrs.location === "left" && repeat) slot.start = true;
+            if (direction === "backward") slot.end = true;
+          }
           if (child.name !== "note" || first(child, "grace")) continue;
           const staff = Math.max(1, Math.min(staffCount, Number(childText(child, "staff") || 1)));
           const staveId2 = ids[staff - 1];
-          const duration = unitsOf(childText(child, "duration"), divisions);
+          const duration = unitsOf2(childText(child, "duration"), divisions);
           const type = TYPE[childText(child, "type")] || null;
           const dots = all(child, "dot").length;
           const shaped = type ? { duration: type, dots: Math.min(2, dots) } : fitDuration(duration || 96);
@@ -20147,7 +21076,9 @@
           const column = columns[measureIndex] || (columns[measureIndex] = []);
           if (chord) {
             const previous = [...column].reverse().find((item) => item.staveId === staveId2 && !item.rest);
-            if (previous && pitch) previous.pitches.push({ step, octave, accidental });
+            if (previous && pitch && !previous.pitches.some((item) => item.step === step && item.octave === octave && (item.accidental || null) === (accidental || null))) {
+              previous.pitches.push({ step, octave, accidental });
+            }
             continue;
           }
           const parts2 = lyricParts(child);
@@ -20162,6 +21093,7 @@
             verses: parts2.verses,
             tie: tieStarts(child),
             dynamic,
+            hidden: rest && child.attrs["print-object"] === "no",
             voice: Number(childText(child, "voice") || 1) > 1 ? 2 : 1
           });
           dynamic = null;
@@ -20179,7 +21111,7 @@
         }
       }
     });
-    return finishScore({
+    const score2 = finishScore({
       title: work || credit2("title") || "Partition import\xE9e",
       composer: creator("composer") || credit2("composer"),
       arranger: creator("arranger") || credit2("arranger"),
@@ -20189,8 +21121,75 @@
       staves,
       columns
     });
+    repeats.forEach((repeat, index) => {
+      if (!repeat || !score2.measures[index]) return;
+      if (repeat.start) score2.measures[index].startRepeat = true;
+      if (repeat.end) score2.measures[index].endRepeat = true;
+    });
+    return alignChoirSyllables(repairImportedDurations(score2));
   }
-  function unitsOf(value, divisions) {
+  function pitchKey(pitch) {
+    return `${pitch.step}:${pitch.octave}:${pitch.accidental || ""}`;
+  }
+  function restChain(units) {
+    const rests = [];
+    let left = Math.round(units);
+    while (left >= 3) {
+      const fit = fitDuration(left);
+      const got = unitsGuess(fit);
+      if (got < 3 || got > left + 2) break;
+      rests.push(makeEvent({ rest: true, pitches: [], duration: fit.duration, dots: fit.dots, hidden: true }));
+      left -= got;
+    }
+    return rests;
+  }
+  function repairImportedDurations(score2) {
+    if (!score2?.measures?.length || !score2.staves?.length) return score2;
+    let capacity = 384;
+    try {
+      capacity = measureUnits(score2.timeSignature);
+    } catch {
+      capacity = 384;
+    }
+    for (const measure of score2.measures) {
+      for (const stave of score2.staves) {
+        const events = measure.events[stave.id] || (measure.events[stave.id] = []);
+        for (const event of events) {
+          if (event.rest || !event.pitches?.length) continue;
+          const seen = /* @__PURE__ */ new Set();
+          event.pitches = event.pitches.filter((pitch) => {
+            const key = pitchKey(pitch);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        }
+        const voiceLength = (voice) => events.filter((event) => (event.voice === 2 ? 2 : 1) === voice).reduce((sum, event) => sum + eventUnits(event, Boolean(event.tupletGroup)), 0);
+        let total = voiceLength(1);
+        if (total > capacity + 2) {
+          let overflow = total - capacity;
+          for (let index = events.length - 1; index >= 0 && overflow > 2; index -= 1) {
+            const event = events[index];
+            if (!event.rest || event.voice === 2) continue;
+            const length = eventUnits(event, Boolean(event.tupletGroup));
+            if (length <= overflow + 2) {
+              events.splice(index, 1);
+              overflow -= length;
+            } else {
+              const fit = fitDuration(length - overflow);
+              event.duration = fit.duration;
+              event.dots = fit.dots;
+              overflow = 0;
+            }
+          }
+        }
+        total = voiceLength(1);
+        if (total + 2 < capacity) events.push(...restChain(capacity - total));
+      }
+    }
+    return score2;
+  }
+  function unitsOf2(value, divisions) {
     const duration = Number(value);
     if (!Number.isFinite(duration) || duration <= 0) return 0;
     return Math.max(3, Math.round(duration / Math.max(1, divisions) * 96));
@@ -20251,6 +21250,7 @@
             verses: item.verses,
             tie: item.tie,
             dynamic: item.dynamic,
+            ...item.hidden ? { hidden: true } : {},
             ...item.voice === 2 ? { voice: 2 } : {}
           }));
           if (item.voice !== 2) clock = Math.max(clock, item.start + unitsGuess(item));
@@ -20492,13 +21492,19 @@
     return raw.slice(start, end < 0 ? Math.min(raw.length, start + 48) : end);
   }
   function lengthOf(dict, raw) {
-    const indirect = /\/Length\s+(\d+)\s+0\s+R/.exec(dict);
-    if (indirect) {
-      const value = /^\s*(\d+)/.exec(objectBody(raw, indirect[1]));
+    const indirect = /\/Length\s+(\d+)\s+0\s+R/g;
+    let nested = null;
+    let found = indirect.exec(dict);
+    while (found) {
+      nested = found;
+      found = indirect.exec(dict);
+    }
+    if (nested) {
+      const value = /^\s*(\d+)/.exec(objectBody(raw, nested[1]));
       if (value) return Number(value[1]);
     }
-    const direct = /\/Length\s+(\d+)(?!\s+\d)/.exec(dict);
-    return direct ? Number(direct[1]) : 0;
+    const direct = [...dict.matchAll(/\/Length\s+(\d+)(?!\s+\d)/g)];
+    return direct.length ? Number(direct[direct.length - 1][1]) : 0;
   }
   function streamPayloads(bytes) {
     const raw = latin1(bytes);
@@ -20560,6 +21566,33 @@
     if (!match) return null;
     return new TextDecoder("utf-8").decode(bytes.subarray(match.index, match.index + match[0].length));
   }
+  function jsonFrom(bytes) {
+    const raw = latin1(bytes);
+    const marker = raw.lastIndexOf("%LUTRINJSON");
+    if (marker < 0) return null;
+    const start = raw.indexOf("{", marker);
+    const end = raw.indexOf("%LUTRIN", marker + 11);
+    const stop = end > start ? end : raw.length;
+    if (start < 0 || start > stop) return null;
+    try {
+      const score2 = JSON.parse(new TextDecoder("utf-8").decode(bytes.subarray(start, stop)).trim());
+      return isScore(score2) ? score2 : null;
+    } catch {
+      return null;
+    }
+  }
+  async function recoverImportedPdf(score2, bytes) {
+    if (!score2) return score2;
+    const embedded = jsonFrom(bytes);
+    if (embedded) return embedded;
+    repairImportedDurations(score2);
+    try {
+      const pages = await decodePdfPages(pdfPageImages(bytes));
+      if (pages.length) recoverPrintedScore(score2, pages);
+    } catch {
+    }
+    return alignChoirSyllables(score2);
+  }
   function latin1(bytes) {
     const chars = new Array(bytes.length);
     for (let index = 0; index < bytes.length; index += 1) chars[index] = String.fromCharCode(bytes[index]);
@@ -20573,16 +21606,133 @@
       return null;
     }
   }
+  function jpegImage(payload, dict) {
+    if (!payload || payload.length < 4 || payload[0] !== 255 || payload[1] !== 216) return null;
+    let end = payload.length;
+    for (let index = payload.length - 2; index >= 2; index -= 1) {
+      if (payload[index] === 255 && payload[index + 1] === 217) {
+        end = index + 2;
+        break;
+      }
+    }
+    const width = Number((/\/Width\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    const height = Number((/\/Height\s+(\d+)/.exec(dict) || [])[1]) || 0;
+    return { mime: "image/jpeg", bytes: payload.subarray(0, end), width, height };
+  }
+  function streamStart(raw, from) {
+    const at = raw.indexOf("stream", from);
+    if (at < 0) return -1;
+    let start = at + 6;
+    if (raw[start] === "\r") start += 1;
+    if (raw[start] === "\n") start += 1;
+    return start;
+  }
+  function imageFromObject(bytes, raw, id) {
+    const found = new RegExp(`(?:^|\\n)${id} 0 obj\\b`).exec(raw);
+    if (!found) return null;
+    const body = found.index + found[0].length;
+    const streamAt = raw.indexOf("stream", body);
+    if (streamAt < 0 || streamAt - body > 1600) return null;
+    const dict = raw.slice(body, streamAt);
+    if (!/\/Subtype\s*\/Image/.test(dict)) return null;
+    const payloadStart = streamStart(raw, body);
+    if (payloadStart < 0) return null;
+    const length = lengthOf(dict, raw);
+    let payload;
+    if (length > 0 && payloadStart + length <= bytes.length) payload = bytes.subarray(payloadStart, payloadStart + length);
+    else {
+      const end = raw.indexOf("endstream", payloadStart);
+      if (end < 0) return null;
+      payload = bytes.subarray(payloadStart, end);
+    }
+    return jpegImage(payload, dict);
+  }
+  function nestedDict(raw, from) {
+    const open = raw.indexOf("<<", from);
+    if (open < 0) return "";
+    let depth = 0;
+    for (let index = open; index < raw.length - 1; index += 1) {
+      if (raw[index] === "<" && raw[index + 1] === "<") {
+        depth += 1;
+        index += 1;
+      } else if (raw[index] === ">" && raw[index + 1] === ">") {
+        depth -= 1;
+        index += 1;
+        if (depth === 0) return raw.slice(open + 2, index - 1);
+      }
+    }
+    return "";
+  }
+  function resourceBody(raw, pageBody) {
+    const indirect = /\/Resources\s+(\d+)\s+0\s+R/.exec(pageBody);
+    if (indirect) return objectBody(raw, indirect[1]);
+    const at = pageBody.search(/\/Resources\s*<</);
+    return at < 0 ? "" : nestedDict(pageBody, at);
+  }
+  function pageImageIds(raw) {
+    const ids = [];
+    const pages = /\/Type\s*\/Page(?!s)\b/g;
+    let match = pages.exec(raw);
+    while (match) {
+      const obj = raw.lastIndexOf(" obj", match.index);
+      const end = raw.indexOf("endobj", match.index);
+      const pageBody = raw.slice(obj < 0 ? match.index : obj, end < 0 ? match.index + 400 : end);
+      const resources = resourceBody(raw, pageBody);
+      const xobject = /\/XObject\s*<<([^>]*)>>/.exec(resources);
+      if (xobject) {
+        const refs = xobject[1].matchAll(/\/[^\s/]+\s+(\d+)\s+0\s+R/g);
+        for (const ref of refs) ids.push(ref[1]);
+      }
+      match = pages.exec(raw);
+    }
+    return ids;
+  }
+  function imagesInFileOrder(bytes, raw) {
+    const images = [];
+    const marker = /stream\r?\n/g;
+    let match = marker.exec(raw);
+    while (match) {
+      const objAt = raw.lastIndexOf(" obj", match.index);
+      const dict = raw.slice(objAt < 0 ? Math.max(0, match.index - 800) : objAt, match.index);
+      if (/\/Subtype\s*\/Image/.test(dict)) {
+        const start = match.index + match[0].length;
+        const length = lengthOf(dict, raw);
+        let payload;
+        if (length > 0 && start + length <= bytes.length) payload = bytes.subarray(start, start + length);
+        else {
+          const end = raw.indexOf("endstream", start);
+          payload = end > start ? bytes.subarray(start, end) : null;
+        }
+        const image = jpegImage(payload, dict);
+        if (image) images.push(image);
+      }
+      match = marker.exec(raw);
+    }
+    return images;
+  }
+  function pdfPageImages(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (!data.length) return [];
+    const raw = latin1(data);
+    const ordered = [];
+    for (const id of pageImageIds(raw)) {
+      const image = imageFromObject(data, raw, id);
+      if (image) ordered.push(image);
+    }
+    return ordered.length ? ordered : imagesInFileOrder(data, raw);
+  }
   async function importPdf(bytes) {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const embedded = jsonFrom(data);
+    if (embedded) return embedded;
     const plain = await scoreFromXml(xmlFrom(data)) || await scoreFromXml(await xmlInContainer(data));
-    if (plain) return plain;
+    if (plain) return recoverImportedPdf(plain, data);
     for (const payload of streamPayloads(data)) {
       const stored = await scoreFromXml(xmlFrom(payload)) || await scoreFromXml(await xmlInContainer(payload));
-      if (stored) return stored;
+      if (stored) return recoverImportedPdf(stored, data);
       for (const inflated of await inflate(payload)) {
         const found = await scoreFromXml(xmlFrom(inflated)) || await scoreFromXml(await xmlInContainer(inflated));
-        if (found) return found;
+        if (found) return recoverImportedPdf(found, data);
       }
     }
     return null;
@@ -20618,6 +21768,52 @@
     if (data.length >= 2 && data[0] === 255 && data[1] === 254) return new TextDecoder("utf-16le").decode(data);
     if (data.length >= 2 && data[0] === 254 && data[1] === 255) return new TextDecoder("utf-16be").decode(data);
     return new TextDecoder("utf-8").decode(data);
+  }
+
+  // src/saved-voice.js
+  var DB = "lutrin-voice";
+  var STORE = "take";
+  var RANGE_KEY = "lutrin.voice.v1";
+  var NAMES = ["Do", "Do\u266F", "R\xE9", "R\xE9\u266F", "Mi", "Fa", "Fa\u266F", "Sol", "Sol\u266F", "La", "La\u266F", "Si"];
+  function midiLabel(midi) {
+    const value = Math.round(Number(midi) || 0);
+    return `${NAMES[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
+  }
+  function voiceRangeLabel(range) {
+    if (!Array.isArray(range) || range.length < 2) return "";
+    return `${midiLabel(range[0])} \xE0 ${midiLabel(range[1])}`;
+  }
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  }
+  async function loadVoiceTake() {
+    let range = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(RANGE_KEY) || "null");
+      if (Array.isArray(saved?.range)) range = saved.range;
+    } catch {
+      range = null;
+    }
+    if (!globalThis.indexedDB) return range ? { range } : null;
+    try {
+      const db = await openDb();
+      const take = await new Promise((resolve, reject) => {
+        const request = db.transaction(STORE, "readonly").objectStore(STORE).get("mine");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result || null);
+      });
+      db.close();
+      if (take?.bytes) return take;
+    } catch {
+    }
+    return range ? { range } : null;
   }
 
   // src/midi.js
@@ -21372,12 +22568,18 @@ ${xref}
     if (bottom > top) pages.push({ top, height: bottom - top });
     return pages;
   }
-  function attachScore(pdf, xml) {
-    if (!xml) return pdf;
-    return concat([pdf, text(`
+  function attachScore(pdf, xml, json) {
+    if (!xml && !json) return pdf;
+    const parts = [pdf];
+    if (json) parts.push(text(`
+%LUTRINJSON
+${json}
+`));
+    if (xml) parts.push(text(`
 %LUTRIN
 ${xml}
-`)]);
+`));
+    return concat(parts);
   }
   function loadImage(url) {
     return new Promise((resolve, reject) => {
@@ -21405,7 +22607,7 @@ ${xml}
     clone.style.height = "";
     clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
     const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-    style.textContent = "text{font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+    style.textContent = "text:not([data-cartouche-text]):not([data-heading='title']):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
     clone.insertBefore(style, clone.firstChild);
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
     try {
@@ -21421,7 +22623,7 @@ ${xml}
         piece.width = pixelWidth;
         piece.height = pixelHeight;
         const pieceContext = piece.getContext("2d");
-        pieceContext.fillStyle = "#fffaf2";
+        pieceContext.fillStyle = "#fff";
         pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
         pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
         const jpeg = new Uint8Array(await new Promise((resolve) => {
@@ -22224,11 +23426,12 @@ ${xml}
     });
     await Promise.all(runners);
   }
+  var clipDecoder = null;
   async function decodeClip(wav) {
     const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Context) return null;
-    const context = new Context(1, 1, 22050);
-    const buffer = await context.decodeAudioData(wav.slice(0));
+    if (!clipDecoder) clipDecoder = new Context(1, 1, 22050);
+    const buffer = await clipDecoder.decodeAudioData(wav.slice(0));
     return { samples: buffer.getChannelData(0).slice(), sampleRate: buffer.sampleRate };
   }
   function tone(ctx, dest, freq, when, duration, peak, instrument) {
@@ -22372,6 +23575,8 @@ ${xml}
       this.onprogress = () => {
       };
       this.spoken = /* @__PURE__ */ new Map();
+      this.holder = null;
+      this.starting = false;
     }
     level() {
       return Number.isFinite(this.volume) ? Math.min(1, Math.max(0, this.volume)) : 0.9;
@@ -22430,6 +23635,34 @@ ${xml}
           if (output.paused || output.error) direct();
         }).catch(direct);
       } else if (output.paused) direct();
+      this.holdOutput();
+    }
+    holdOutput() {
+      if (!this.context || !this.sink || this.holder) return;
+      try {
+        const osc = this.context.createOscillator();
+        const gain = this.context.createGain();
+        gain.gain.value = 1e-5;
+        osc.connect(gain);
+        gain.connect(this.sink);
+        osc.start();
+        this.holder = { osc, gain };
+      } catch {
+        this.holder = null;
+      }
+      if (this.output?.paused) this.hearDirect();
+    }
+    releaseOutput() {
+      if (!this.holder) return;
+      try {
+        this.holder.osc.stop();
+      } catch {
+      }
+      try {
+        this.holder.gain.disconnect();
+      } catch {
+      }
+      this.holder = null;
     }
     async wakeOutput() {
       if (this.context?.state === "suspended") {
@@ -22441,12 +23674,15 @@ ${xml}
       }
       if (!this.output || !this.liveStream) return;
       if (this.output.srcObject !== this.liveStream) this.output.srcObject = this.liveStream;
-      if (!this.output.paused) return;
-      try {
-        await this.output.play();
-      } catch {
-        this.hearDirect();
+      if (this.output.paused) {
+        try {
+          await this.output.play();
+        } catch {
+          this.hearDirect();
+        }
       }
+      if (this.output.paused) this.hearDirect();
+      if (this.context?.state !== "running" && this.output.paused) this.blocked = true;
     }
     hearDirect() {
       if (this.direct || !this.sink || !this.context) return;
@@ -22495,6 +23731,7 @@ ${xml}
     }
     async playUrl(url, score2, fromSeconds) {
       this.stop(false);
+      this.starting = true;
       this.blocked = false;
       this.muted = false;
       this.score = score2;
@@ -22502,6 +23739,7 @@ ${xml}
       const level = this.level();
       if (level <= 1e-3) {
         this.muted = true;
+        this.starting = false;
         return;
       }
       const output = this.ensureOutput();
@@ -22514,6 +23752,7 @@ ${xml}
       const pending = output.play();
       this.mode = "file";
       this.state = "playing";
+      this.starting = false;
       try {
         this.timeline = buildTimeline(score2);
       } catch {
@@ -22552,6 +23791,8 @@ ${xml}
     async prepareNeural(score2) {
       this.neural = /* @__PURE__ */ new Map();
       if (!score2?.neuralVoices || (score2.language || "fr") !== "fr") return;
+      const hasLyric = (score2.measures || []).some((measure) => Object.values(measure.events || {}).some((events) => (events || []).some((event) => String(event?.lyric || "").trim() || (event?.verses || []).some((verse) => String(verse || "").trim()))));
+      if (!hasLyric) return;
       const listed = await loadNeuralVoices();
       if (!listed?.available) return;
       this.onprogress("Pr\xE9paration des voix neuronales\u2026");
@@ -22655,6 +23896,7 @@ ${xml}
       }
       this.stop(false);
       const generation = this.generation;
+      this.starting = true;
       this.blocked = false;
       this.voiced = 0;
       this.score = score2;
@@ -22665,27 +23907,41 @@ ${xml}
       } catch {
         this.neural = /* @__PURE__ */ new Map();
       }
-      if (this.generation !== generation) return;
+      if (this.generation !== generation) {
+        this.starting = false;
+        return;
+      }
       await this.wakeOutput();
       if (this.context?.state === "suspended") this.hearDirect();
-      if (!this.context || !this.output) return;
+      if (this.blocked || !this.context || !this.output) {
+        this.starting = false;
+        return;
+      }
       const tempo = Math.min(240, Math.max(36, Number(score2?.tempo) || 96));
       try {
         this.timeline = buildTimeline(score2);
       } catch {
         this.timeline = null;
+        this.starting = false;
         return;
       }
       this.unit = 60 / tempo / 96;
       this.total = this.timeline.total * this.unit;
-      if (!(this.total > 0) || !Number.isFinite(this.total)) return;
+      if (!(this.total > 0) || !Number.isFinite(this.total)) {
+        this.starting = false;
+        return;
+      }
       const level = this.level();
       if (level <= 1e-3) {
         this.muted = true;
+        this.starting = false;
         return;
       }
       this.muted = false;
-      if (this.generation !== generation) return;
+      if (this.generation !== generation) {
+        this.starting = false;
+        return;
+      }
       this.master = this.context.createGain();
       this.master.connect(this.sink);
       this.master.gain.value = 1;
@@ -22730,10 +23986,12 @@ ${xml}
           const startAt = audioAt == null ? this.context.currentTime + 0.05 : Math.max(audioAt, this.context.currentTime + 0.02);
           if (audioAt == null) this.origin = startAt - cursor2;
           this.playSlice(buffer, startAt);
+          this.starting = false;
           audioAt = startAt + Math.min(step, this.total - cursor2);
         }
         cursor2 += step;
       }
+      if (this.generation === generation) this.starting = false;
     }
     async renderSlice(from, until, tail) {
       const length = Math.max(0.05, until - from + tail);
@@ -23104,6 +24362,7 @@ ${xml}
       this.slices = [];
       this.plan = null;
       this.noteStartOnly = false;
+      this.releaseOutput();
       if (this.output) {
         this.output.onended = null;
         this.output.pause();
@@ -23118,6 +24377,7 @@ ${xml}
       this.master = null;
       this.mode = null;
       this.state = "stopped";
+      this.starting = false;
       this.timeline = null;
       if (notify) this.onstop();
     }
@@ -27135,8 +28395,8 @@ ${xml}
   function snapLineToStaff(canSitBetweenLines, line, position, offsetDirection) {
     const snappedLine = roundToNearestHalf(getRoundingFunction(line, position), line);
     const canSnapToStaffSpace = canSitBetweenLines && isWithinLines(snappedLine, position);
-    const onStaffLine = snappedLine % 1 === 0;
-    if (canSnapToStaffSpace && onStaffLine) {
+    const onStaffLine2 = snappedLine % 1 === 0;
+    if (canSnapToStaffSpace && onStaffLine2) {
       const HALF_STAFF_SPACE = 0.5;
       return snappedLine + HALF_STAFF_SPACE * -offsetDirection;
     } else {
@@ -28598,12 +29858,12 @@ ${xml}
       this.break_on_indices = indices;
       return this;
     }
-    setPartialBeamSideAt(noteIndex, side) {
-      this.forcedPartialDirections[noteIndex] = side;
+    setPartialBeamSideAt(noteIndex2, side) {
+      this.forcedPartialDirections[noteIndex2] = side;
       return this;
     }
-    unsetPartialBeamSideAt(noteIndex) {
-      delete this.forcedPartialDirections[noteIndex];
+    unsetPartialBeamSideAt(noteIndex2) {
+      delete this.forcedPartialDirections[noteIndex2];
       return this;
     }
     getSlopeY(x, first_x_px, first_y_px, slope) {
@@ -28723,11 +29983,11 @@ ${xml}
         }
       }
     }
-    lookupBeamDirection(duration, prev_tick, tick, next_tick, noteIndex) {
+    lookupBeamDirection(duration, prev_tick, tick, next_tick, noteIndex2) {
       if (duration === "4") {
         return BEAM_LEFT;
       }
-      const forcedBeamDirection = this.forcedPartialDirections[noteIndex];
+      const forcedBeamDirection = this.forcedPartialDirections[noteIndex2];
       if (forcedBeamDirection)
         return forcedBeamDirection;
       const lookup_duration = `${Tables2.durationToNumber(duration) / 2}`;
@@ -28741,7 +30001,7 @@ ${xml}
       } else if (!prev_note_gets_beam && next_note_gets_beam && note_gets_beam) {
         return BEAM_RIGHT;
       }
-      return this.lookupBeamDirection(lookup_duration, prev_tick, tick, next_tick, noteIndex);
+      return this.lookupBeamDirection(lookup_duration, prev_tick, tick, next_tick, noteIndex2);
     }
     getBeamLines(duration) {
       const tick_of_duration = Tables2.durationToTicks(duration);
@@ -36234,8 +37494,8 @@ ${xml}
   }
   function getRestLineForNextNoteGroup(notes, currRestLine, currNoteIndex, compare) {
     let nextRestLine = currRestLine;
-    for (let noteIndex = currNoteIndex + 1; noteIndex < notes.length; noteIndex++) {
-      const note = notes[noteIndex];
+    for (let noteIndex2 = currNoteIndex + 1; noteIndex2 < notes.length; noteIndex2++) {
+      const note = notes[noteIndex2];
       if (isNote(note) && !note.isRest() && !note.shouldIgnoreTicks()) {
         nextRestLine = note.getLineForRest();
         break;
@@ -38904,8 +40164,8 @@ ${xml}
       const beam = new Beam(params.notes, (_a = params.options) === null || _a === void 0 ? void 0 : _a.autoStem).setContext(this.context);
       beam.breakSecondaryAt((_c = (_b = params.options) === null || _b === void 0 ? void 0 : _b.secondaryBeamBreaks) !== null && _c !== void 0 ? _c : []);
       if ((_d = params.options) === null || _d === void 0 ? void 0 : _d.partialBeamDirections) {
-        Object.entries((_e = params.options) === null || _e === void 0 ? void 0 : _e.partialBeamDirections).forEach(([noteIndex, direction]) => {
-          beam.setPartialBeamSideAt(Number(noteIndex), direction);
+        Object.entries((_e = params.options) === null || _e === void 0 ? void 0 : _e.partialBeamDirections).forEach(([noteIndex2, direction]) => {
+          beam.setPartialBeamSideAt(Number(noteIndex2), direction);
         });
       }
       this.renderQ.push(beam);
@@ -52215,6 +53475,25 @@ ${xml}
     { id: "#1d4e89", label: "Bleu" },
     { id: "#c47b12", label: "Or" }
   ];
+  function cartoucheLook(score2) {
+    const item = cartoucheOf(score2);
+    const font = LYRIC_FONTS.find((entry2) => entry2.id === item.font) || LYRIC_FONTS[0];
+    return { ...item, family: font.family };
+  }
+  function creditLook(score2, kind) {
+    const item = creditStyleOf(score2, kind);
+    const font = LYRIC_FONTS.find((entry2) => entry2.id === item.font) || LYRIC_FONTS[1];
+    return { ...item, family: font.family };
+  }
+  function cartoucheFamily(fontId) {
+    const font = LYRIC_FONTS.find((entry2) => entry2.id === fontId) || LYRIC_FONTS[0];
+    return font.family;
+  }
+  function cartoucheCharWidth(char, style) {
+    const wide = style.bold ? 0.58 : 0.52;
+    const factor = style.font === "Caveat" ? 0.46 : style.font === "Courier" ? 0.62 : wide;
+    return Math.max(4, (char === " " ? 0.34 : factor) * style.size);
+  }
   function lyricLook(score2) {
     const style = score2?.lyricStyle || {};
     const font = LYRIC_FONTS.find((item) => item.id === style.font) || LYRIC_FONTS[0];
@@ -52460,7 +53739,17 @@ ${xml}
     const linePad = (sung ? 32 : 18) + extraLines * (look.size + 14);
     const longestLabel = score2.staves.reduce((max, stave) => Math.max(max, (stave.short || stave.name || "").length), 0);
     const labelPad = longestLabel ? 28 + longestLabel * 12 : 0;
-    const heading = 72;
+    const titleLook = creditLook(score2, "title");
+    const composerLook = creditLook(score2, "composer");
+    const arrangerLook = creditLook(score2, "arranger");
+    const titleSize = options.compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+    const composerDraw = options.compact ? Math.max(composerLook.size, Math.round(composerLook.size * 18 / 13)) : composerLook.size;
+    const arrangerDraw = options.compact ? Math.max(arrangerLook.size, Math.round(arrangerLook.size * 18 / 13)) : arrangerLook.size;
+    const heading = Math.max(
+      72,
+      titleSize + 16,
+      28 + composerDraw + arrangerDraw + 16 + 2 * (6 + composerDraw) + 2 * (6 + arrangerDraw)
+    );
     const layouts = [];
     let lineTop = heading;
     for (let line = 0; line < lines; line += 1) {
@@ -52477,7 +53766,8 @@ ${xml}
       layouts.push({ from, count, staves, ...layout, top: lineTop });
       lineTop += layout.systemHeight + SYSTEM_GAP;
     }
-    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0);
+    const footer = cartoucheBlock(score2, width, options);
+    const height = heading + 12 + layouts.reduce((sum, layout) => sum + layout.systemHeight + linePad, 0) + footer.height;
     const renderer = new Renderer(host, Renderer.Backends.SVG);
     renderer.resize(width, height);
     const context = renderer.getContext();
@@ -52489,14 +53779,14 @@ ${xml}
       const { from, count, staves: lineStaves, offsets, tail, systemHeight, top: lineTop2 } = layout;
       const left = 8 + labelPad;
       const right = Math.max(left + 48, width - 8);
-      const slot = (right - left) / count;
+      const widths = lineMeasureWidths(score2, from, count, lineStaves.map((stave) => stave.id), right - left);
       const system = Array.from({ length: lineStaves.length }, () => []);
+      let x = left;
       for (let offset = 0; offset < count; offset += 1) {
         const measureIndex = from + offset;
         const measure = score2.measures[measureIndex];
         const nextOnSystem = offset + 1 < count ? score2.measures[measureIndex + 1] : null;
-        const x = left + offset * slot;
-        const staveWidth = offset === count - 1 ? right - x : slot;
+        const staveWidth = offset === count - 1 ? right - x : widths[offset];
         const passage = options.passage;
         const inPassage = passage && measureIndex >= passage.from && measureIndex <= passage.to;
         const columns = [];
@@ -52569,20 +53859,24 @@ ${xml}
         }
         for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
         const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
-        if (options.compact) {
-          const byStaff = /* @__PURE__ */ new Map();
-          groups.forEach((group, index) => {
-            const id = group.column.model.id;
-            if (!byStaff.has(id)) byStaff.set(id, []);
-            byStaff.get(id).push(voices[index]);
-          });
-          for (const staffVoices of byStaff.values()) {
-            new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
-          }
-          spreadVoicesEvenly(groups, noteWidth);
-        } else {
-          new Formatter().joinVoices(voices).format(voices, noteWidth);
+        const byStaff = /* @__PURE__ */ new Map();
+        groups.forEach((group, index) => {
+          const id = group.column.model.id;
+          if (!byStaff.has(id)) byStaff.set(id, []);
+          byStaff.get(id).push(voices[index]);
+        });
+        for (const staffVoices of byStaff.values()) {
+          new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
         }
+        spreadVoicesEvenly(groups, noteWidth);
+        const widthMark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        widthMark.setAttribute("data-measure-width", String(measureIndex));
+        widthMark.setAttribute("data-width", String(Math.round(staveWidth * 10) / 10));
+        widthMark.setAttribute("data-figures", String(measureFigures(measure, lineStaves.map((stave) => stave.id))));
+        widthMark.setAttribute("width", "0");
+        widthMark.setAttribute("height", "0");
+        widthMark.setAttribute("fill", "none");
+        context.svg.appendChild(widthMark);
         const drawnBefore = context.svg.querySelectorAll(".vf-stavenote").length;
         voices.forEach((voice, index) => voice.draw(context, groups[index].column.stave));
         const drawnNotes = [...context.svg.querySelectorAll(".vf-stavenote")].slice(drawnBefore);
@@ -52694,6 +53988,7 @@ ${xml}
             slots
           });
         }
+        x += staveWidth;
       }
       const slice = score2.measures.slice(from, from + count);
       for (let staveIndex = 0; staveIndex < system.length; staveIndex += 1) {
@@ -52710,7 +54005,6 @@ ${xml}
         );
         for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
           const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
-          drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
@@ -52748,7 +54042,140 @@ ${xml}
       svg.setAttribute("aria-label", score2.title || "Partition");
     }
     drawWritings(context, score2, frames, hits2, options.writingId);
+    drawCartouche(context, score2, width, height, options, hits2);
     return hits2;
+  }
+  function cartoucheChars(look, placeholder) {
+    if (placeholder) {
+      const style = {
+        font: look.font,
+        size: look.size,
+        bold: look.bold,
+        italic: true,
+        underline: false,
+        color: "#6d6458",
+        highlight: ""
+      };
+      return [..."\xC9crire ici"].map((char) => ({ char, style }));
+    }
+    const chars = [];
+    for (const run of look.runs || []) {
+      for (const char of run.text) chars.push({ char, style: run });
+    }
+    return chars;
+  }
+  function wrapCartoucheChars(chars, maxWidth) {
+    const lines = [];
+    let line = [];
+    let width = 0;
+    const pushLine = () => {
+      lines.push(line);
+      line = [];
+      width = 0;
+    };
+    for (const item of chars) {
+      if (item.char === "\n") {
+        pushLine();
+        continue;
+      }
+      const charW = cartoucheCharWidth(item.char, item.style);
+      if (line.length && width + charW > maxWidth && item.char !== " ") {
+        while (line.length && line[line.length - 1].char === " ") line.pop();
+        pushLine();
+      }
+      if (!line.length && item.char === " ") continue;
+      line.push(item);
+      width += charW;
+    }
+    if (line.length || !lines.length) lines.push(line);
+    return lines.slice(0, 16);
+  }
+  function cartoucheStyleKey(style) {
+    return [style.font, style.size, style.bold, style.italic, style.underline, style.color, style.highlight].join("|");
+  }
+  function cartoucheLineWidth(line) {
+    return line.reduce((sum, item) => sum + cartoucheCharWidth(item.char, item.style), 0);
+  }
+  function cartoucheLineSize(line, fallback) {
+    return line.reduce((max, item) => Math.max(max, item.style.size), fallback);
+  }
+  function cartoucheBlock(score2, width, options = {}) {
+    const look = cartoucheLook(score2);
+    const ovalW = Math.min(Math.max(260, width - 48), Math.max(320, width * 0.78));
+    const innerW = ovalW * 0.7;
+    const raw = look.text.trim();
+    const placeholder = !raw && !options.compact;
+    const lines = wrapCartoucheChars(cartoucheChars(look, placeholder), innerW);
+    const lineHeights = lines.map((line) => cartoucheLineSize(line, look.size) + 6);
+    const textH = Math.max(look.size + 6, lineHeights.reduce((sum, value) => sum + value, 0));
+    const ovalH = Math.max(78, textH + 42);
+    return { look, lines, lineHeights, ovalW, ovalH, innerW, height: ovalH + 28, placeholder };
+  }
+  function drawCartouche(context, score2, width, height, options, hits2) {
+    const block = cartoucheBlock(score2, width, options);
+    const cx = width / 2;
+    const top = height - block.height + 10;
+    const cy = top + block.ovalH / 2;
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-cartouche", "1");
+    const oval = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+    oval.setAttribute("cx", String(cx));
+    oval.setAttribute("cy", String(cy));
+    oval.setAttribute("rx", String(block.ovalW / 2));
+    oval.setAttribute("ry", String(block.ovalH / 2));
+    oval.setAttribute("fill", block.look.background);
+    oval.setAttribute("stroke", block.look.border);
+    oval.setAttribute("stroke-width", "2.4");
+    group.appendChild(oval);
+    const blockH = block.lineHeights.reduce((sum, value) => sum + value, 0);
+    let y = cy - blockH / 2;
+    block.lines.forEach((line, lineIndex) => {
+      const size = cartoucheLineSize(line, block.look.size);
+      const lineW = cartoucheLineWidth(line);
+      let x = block.look.align === "left" ? cx - block.innerW / 2 : block.look.align === "right" ? cx + block.innerW / 2 - lineW : cx - lineW / 2;
+      const baseline = y + size * 0.78;
+      let index = 0;
+      while (index < line.length) {
+        const style = line[index].style;
+        const styleKey = cartoucheStyleKey(style);
+        let piece = "";
+        let pieceW = 0;
+        while (index < line.length && cartoucheStyleKey(line[index].style) === styleKey) {
+          piece += line[index].char;
+          pieceW += cartoucheCharWidth(line[index].char, style);
+          index += 1;
+        }
+        if (style.highlight) {
+          const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          mark.setAttribute("x", String(x));
+          mark.setAttribute("y", String(baseline - style.size * 0.78));
+          mark.setAttribute("width", String(Math.max(2, pieceW)));
+          mark.setAttribute("height", String(style.size + 4));
+          mark.setAttribute("rx", "3");
+          mark.setAttribute("fill", style.highlight);
+          mark.setAttribute("data-cartouche-highlight", "1");
+          group.appendChild(mark);
+        }
+        const text2 = svgText(piece, x, baseline, "start", String(style.size));
+        text2.setAttribute("data-cartouche-text", "1");
+        text2.setAttribute("font-family", cartoucheFamily(style.font));
+        text2.setAttribute("font-weight", style.bold ? "700" : "400");
+        text2.setAttribute("font-style", style.italic || block.placeholder ? "italic" : "normal");
+        text2.setAttribute("text-decoration", style.underline && !block.placeholder ? "underline" : "none");
+        text2.setAttribute("fill", style.color);
+        group.appendChild(text2);
+        x += pieceW;
+      }
+      y += block.lineHeights[lineIndex];
+    });
+    context.svg.appendChild(group);
+    hits2.push({
+      kind: "cartouche",
+      x: cx - block.ovalW / 2,
+      y: top,
+      w: block.ovalW,
+      h: block.ovalH
+    });
   }
   function drawWritings(context, score2, frames, hits2, writingId2) {
     for (const writing of score2.writings || []) {
@@ -52837,6 +54264,42 @@ ${xml}
     }
     return null;
   }
+  function measureFigures(measure, staveIds) {
+    let count = 1;
+    for (const id of staveIds) {
+      for (const layer of layersOf(measure?.events?.[id] || [])) {
+        count = Math.max(count, layer.events.length || 1);
+      }
+    }
+    return count;
+  }
+  function lineMeasureWidths(score2, from, count, staveIds, span) {
+    const weights = [];
+    for (let offset = 0; offset < count; offset += 1) {
+      const measureIndex = from + offset;
+      const figures = measureFigures(score2.measures[measureIndex], staveIds);
+      const lead = offset === 0 ? measureIndex === 0 ? 2.2 : 1.4 : 0;
+      weights.push(figures + lead);
+    }
+    const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const minWidth = Math.min(96, span / Math.max(1, count));
+    const widths = weights.map((weight) => Math.max(minWidth, span * weight / total));
+    const used = widths.reduce((sum, width) => sum + width, 0);
+    if (used > span && used > 0) {
+      const scale = span / used;
+      for (let index = 0; index < widths.length; index += 1) widths[index] *= scale;
+    } else if (used < span) {
+      const extra = span - used;
+      const flexible = widths.reduce((sum, width, index) => sum + (width > minWidth + 0.01 ? weights[index] : 0), 0) || total;
+      for (let index = 0; index < widths.length; index += 1) {
+        if (widths[index] > minWidth + 0.01) widths[index] += extra * (weights[index] / flexible);
+      }
+    }
+    const rounded = widths.map((width) => Math.round(width * 10) / 10);
+    const drift = span - rounded.reduce((sum, width) => sum + width, 0);
+    if (rounded.length) rounded[rounded.length - 1] = Math.round((rounded[rounded.length - 1] + drift) * 10) / 10;
+    return rounded;
+  }
   function spreadVoicesEvenly(groups, noteWidth) {
     const byOnset = /* @__PURE__ */ new Map();
     for (const group of groups) {
@@ -52866,8 +54329,19 @@ ${xml}
     const last = Math.max(first2, noteWidth - inset - head);
     const step = onsets2.length === 1 ? 0 : (last - first2) / (onsets2.length - 1);
     onsets2.forEach((onset, index) => {
-      const x = onsets2.length === 1 ? (first2 + last) / 2 : first2 + step * index;
-      for (const context of byOnset.get(onset.toFixed(3))) context.setX(x);
+      const contexts = byOnset.get(onset.toFixed(3));
+      let x = first2 + step * index;
+      if (onsets2.length === 1) {
+        let glyph = 12;
+        for (const context of contexts) {
+          for (const tickable of context.getTickables()) {
+            const width = typeof tickable.getGlyphWidth === "function" ? tickable.getGlyphWidth() : 0;
+            if (width > glyph) glyph = width;
+          }
+        }
+        x = Math.max(inset, (noteWidth - glyph) / 2);
+      }
+      for (const context of contexts) context.setX(x);
     });
   }
   function markMeasureOverflow(svg) {
@@ -52905,17 +54379,9 @@ ${xml}
       const slot = anchor ? slotOf(systems, anchor) : null;
       if (!slot) continue;
       const inset = 3;
-      const room = slot.right - slot.left - inset * 2;
       for (let step = 0; step < 8; step += 1) {
         const box = boxOf(text2);
         if (!box) break;
-        if (box.width > room) {
-          const size = Number(text2.getAttribute("font-size")) || 12;
-          if (size > 10) {
-            text2.setAttribute("font-size", String(size - 1));
-            continue;
-          }
-        }
         if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
         const width = box.width;
         let x = Number(text2.getAttribute("x")) || (box.x + box.right) / 2;
@@ -52928,22 +54394,6 @@ ${xml}
       }
     }
     const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-    for (let step = 0; step < 6; step += 1) {
-      let tight = false;
-      for (let index = 0; index < lyrics.length; index += 1) {
-        const box = boxOf(lyrics[index]);
-        const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
-        if (!box || !next) continue;
-        if (Math.abs(box.y - next.y) > 8) continue;
-        if (box.right + 2 <= next.x) continue;
-        tight = true;
-        for (const text2 of [lyrics[index], lyrics[index + 1]]) {
-          const size = Number(text2.getAttribute("font-size")) || 12;
-          if (size > 9) text2.setAttribute("font-size", String(size - 1));
-        }
-      }
-      if (!tight) break;
-    }
     for (let step = 0; step < 4; step += 1) {
       let moved = false;
       for (let index = 0; index < lyrics.length - 1; index += 1) {
@@ -52981,16 +54431,58 @@ ${xml}
   }
   function drawHeading(context, score2, width, compact = false) {
     const svg = context.svg;
-    const title = svgText(score2.title || "Sans titre", width / 2, 30, "middle", compact ? "25" : "22");
+    const titleLook = creditLook(score2, "title");
+    const titleSize = compact ? Math.max(titleLook.size, Math.round(titleLook.size * 25 / 22)) : titleLook.size;
+    const titleY = Math.max(30, titleSize + 8);
+    const titleValue = score2.title || "Sans titre";
+    const title = svgText(titleValue, width / 2, titleY, "middle", String(titleSize));
     title.setAttribute("data-heading", "title");
+    title.setAttribute("font-family", titleLook.family);
+    title.setAttribute("font-weight", titleLook.bold ? "700" : "400");
+    title.setAttribute("font-style", titleLook.italic ? "italic" : "normal");
+    title.setAttribute("text-decoration", titleLook.underline ? "underline" : "none");
+    title.setAttribute("fill", titleLook.color);
+    if (titleLook.background) {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      const titleW = Math.max(24, titleValue.length * titleSize * 0.52);
+      mark.setAttribute("x", String(width / 2 - titleW / 2 - 8));
+      mark.setAttribute("y", String(titleY - titleSize));
+      mark.setAttribute("width", String(titleW + 16));
+      mark.setAttribute("height", String(titleSize + 10));
+      mark.setAttribute("rx", "8");
+      mark.setAttribute("fill", titleLook.background);
+      mark.setAttribute("data-heading-background", "title");
+      svg.appendChild(mark);
+    }
     svg.appendChild(title);
+    const composer = creditLook(score2, "composer");
+    const arranger = creditLook(score2, "arranger");
+    const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
+    const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
     const credits = [
-      ["composer", score2.composer, 20],
-      ["arranger", score2.arranger, 40]
+      ["composer", score2.composer, 8 + composerSize + 1.5 + 2 * (6 + composerSize), composer, composerSize],
+      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5 + 2 * (6 + arrangerSize), arranger, arrangerSize]
     ];
-    for (const [kind, value, y] of credits) {
-      const text2 = svgText(value || "", width - 16, y, "end", compact ? "18" : "13");
+    for (const [kind, value, y, look, size] of credits) {
+      const text2 = svgText(value || "", width - 16, y, "end", String(size));
       text2.setAttribute("data-heading", kind);
+      text2.setAttribute("font-family", look.family);
+      text2.setAttribute("font-weight", look.bold ? "700" : "400");
+      text2.setAttribute("font-style", look.italic ? "italic" : "normal");
+      text2.setAttribute("text-decoration", look.underline ? "underline" : "none");
+      text2.setAttribute("fill", look.color);
+      if (look.background && value) {
+        const mark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        const creditW = Math.max(16, String(value).length * size * 0.52);
+        mark.setAttribute("x", String(width - 16 - creditW - 6));
+        mark.setAttribute("y", String(y - size));
+        mark.setAttribute("width", String(creditW + 12));
+        mark.setAttribute("height", String(size + 8));
+        mark.setAttribute("rx", "6");
+        mark.setAttribute("fill", look.background);
+        mark.setAttribute("data-heading-background", kind);
+        svg.appendChild(mark);
+      }
       svg.appendChild(text2);
     }
   }
@@ -53115,20 +54607,6 @@ ${xml}
       }
     }
     return depth;
-  }
-  function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
-    if (!staves.length) return;
-    const first2 = staves[0];
-    const last = staves[staves.length - 1];
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("data-lyric-line", String(lyricLine));
-    line.setAttribute("x1", String(first2.getX()));
-    line.setAttribute("x2", String(last.getX() + last.getWidth()));
-    line.setAttribute("y1", String(y));
-    line.setAttribute("y2", String(y));
-    line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
-    line.setAttribute("stroke-width", "1");
-    context.svg.appendChild(line);
   }
   function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
@@ -53271,13 +54749,16 @@ ${xml}
 
   // src/app.js
   var LIBRARY = "lutrin.library.v1";
-  var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
+  var CLOSED = "lutrin.closed.v1";
+  var NAMES2 = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var voiceExporting = false;
   var importedAudio = null;
   var pinnedStatus = "";
   player.volume = 0.9;
   var songsEl = document.querySelector("#songs");
+  var scoreMenuEl = document.querySelector("#score-menu");
+  var scoreMenuToggle = document.querySelector("#score-menu-toggle");
   var scoreEl = document.querySelector("#score");
   var pianoEl = document.querySelector("#piano");
   var statusEl = document.querySelector("#status");
@@ -53288,6 +54769,7 @@ ${xml}
   var instrumentEl = document.querySelector("#instrument");
   var choirEl = document.querySelector("#choir");
   var voicesOnlyEl = document.querySelector("#voices-only");
+  var myVoiceEl = document.querySelector("#my-voice");
   var neuralVoicesEl = document.querySelector("#neural-voices");
   var neuralAvailable = false;
   var voiceLevelsEl = document.querySelector("#voice-levels");
@@ -53323,16 +54805,45 @@ ${xml}
   var lyricSizeEl = document.querySelector("#lyric-size");
   var lyricSizeValueEl = document.querySelector("#lyric-size-value");
   var lyricPreviewEl = document.querySelector("#lyric-preview");
+  var cartoucheEl = document.querySelector("#cartouche");
+  var cartoucheOpenEl = document.querySelector("#cartouche-open");
+  var cartoucheStyleEl = document.querySelector("#cartouche-style");
+  var cartoucheFamilyEl = document.querySelector("#cartouche-family");
+  var cartoucheSizeEl = document.querySelector("#cartouche-size");
+  var cartoucheSizeValueEl = document.querySelector("#cartouche-size-value");
+  var cartouchePreviewEl = document.querySelector("#cartouche-preview");
+  var cartoucheColorPickEl = document.querySelector("#cartouche-color-pick");
+  var cartoucheBackgroundPickEl = document.querySelector("#cartouche-background-pick");
+  var cartoucheBorderPickEl = document.querySelector("#cartouche-border-pick");
+  var creditFontEl = document.querySelector("#credit-font");
+  var creditStyleEl = document.querySelector("#credit-style");
+  var creditFamilyEl = document.querySelector("#credit-family");
+  var creditSizeEl = document.querySelector("#credit-size");
+  var creditSizeValueEl = document.querySelector("#credit-size-value");
+  var creditPreviewEl = document.querySelector("#credit-preview");
+  var creditColorPickEl = document.querySelector("#credit-color-pick");
+  var creditBackgroundPickEl = document.querySelector("#credit-background-pick");
   var chordEl = document.querySelector("#chord");
   var fileEl = document.querySelector("#file");
   var pdfFileEl = document.querySelector("#pdf-file");
   var mediaFileEl = document.querySelector("#media-file");
   var menuEl = document.querySelector("#menu");
+  var CARTOUCHE_BACKGROUNDS = [
+    { id: "#fffaf2", label: "Papier" },
+    { id: "#fff4d6", label: "Cr\xE8me" },
+    { id: "#f6c1cf", label: "Rose" },
+    { id: "#c9ddff", label: "Bleu" },
+    { id: "#b6e3c2", label: "Vert" },
+    { id: "#221c16", label: "Encre" }
+  ];
   var score = null;
   var staveId = null;
   var selectedId = null;
   var writingId = null;
   var placingWriting = false;
+  var editingCartouche = false;
+  var creditKind = "composer";
+  var cartoucheRange = { start: 0, end: 0 };
   var selectedPitch = null;
   var cursor = { measureIndex: 0, eventIndex: 0 };
   var selection = null;
@@ -53402,6 +54913,18 @@ ${xml}
     closeLyricStyle();
   });
   document.addEventListener("click", (event) => {
+    if (!editingCartouche && (!cartoucheStyleEl || cartoucheStyleEl.hidden)) return;
+    if (cartoucheStyleEl?.contains(event.target) || cartoucheOpenEl?.contains(event.target) || cartoucheEl?.contains(event.target)) return;
+    if (event.target?.closest?.("[data-cartouche]")) return;
+    closeCartoucheEdit();
+  });
+  document.addEventListener("click", (event) => {
+    if (!creditStyleEl || creditStyleEl.hidden) return;
+    if (creditStyleEl.contains(event.target) || creditFontEl?.contains(event.target)) return;
+    if (event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']")) return;
+    closeCreditStyle();
+  });
+  document.addEventListener("click", (event) => {
     if (voiceMixEl.hidden) return;
     if (voiceMixEl.contains(event.target) || voiceLevelsEl.contains(event.target)) return;
     closeVoiceMix();
@@ -53462,6 +54985,36 @@ ${xml}
     paintSingers();
     remember();
   });
+  var myVoiceAudio = null;
+  async function paintMyVoice() {
+    if (!myVoiceEl) return;
+    const take = await loadVoiceTake();
+    if (!take?.range) {
+      myVoiceEl.hidden = true;
+      return;
+    }
+    myVoiceEl.hidden = false;
+    myVoiceEl.textContent = `Ma voix ${voiceRangeLabel(take.range)}`;
+    myVoiceEl.dataset.ready = take.bytes ? "1" : "";
+  }
+  myVoiceEl?.addEventListener("click", async () => {
+    const take = await loadVoiceTake();
+    if (!take?.range) return;
+    if (!take.bytes) {
+      statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+      return;
+    }
+    if (myVoiceAudio) {
+      myVoiceAudio.pause();
+      myVoiceAudio = null;
+    }
+    myVoiceAudio = new Audio(URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" })));
+    myVoiceAudio.play().catch(() => {
+      statusEl.textContent = "La voix enregistr\xE9e n'a pas pu \xEAtre lue.";
+    });
+    statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+  });
+  paintMyVoice();
   voicesOnlyEl.addEventListener("click", () => {
     if (!score || !allows("instruments")) return;
     score.voicesOnly = !score.voicesOnly;
@@ -53546,6 +55099,8 @@ ${xml}
     remember();
   });
   fillLyricStyle();
+  fillCartoucheStyle();
+  fillCreditStyle();
   lyricFamilyEl.addEventListener("change", () => {
     if (!score || !allows("paroles")) return;
     ensureLyricStyle().font = lyricFamilyEl.value;
@@ -53570,6 +55125,125 @@ ${xml}
     remember();
     draw();
     paintLyricStyle();
+  });
+  function rememberCartoucheRange() {
+    if (!cartoucheEl || cartoucheEl.hidden) return;
+    cartoucheRange = { start: cartoucheEl.selectionStart || 0, end: cartoucheEl.selectionEnd || 0 };
+  }
+  function currentCartoucheRange() {
+    if (cartoucheEl && document.activeElement === cartoucheEl) rememberCartoucheRange();
+    return cartoucheRange;
+  }
+  function applyCartouchePatch(patch) {
+    const range = currentCartoucheRange();
+    if (range.end > range.start) styleCartoucheSelection(score, range.start, range.end, patch);
+    else styleCartouche(score, patch);
+    remember();
+    draw();
+    paintCartoucheStyle();
+    if (cartoucheEl && editingCartouche) {
+      cartoucheEl.focus({ preventScroll: true });
+      cartoucheEl.setSelectionRange(range.start, range.end);
+      rememberCartoucheRange();
+    }
+  }
+  cartoucheFamilyEl?.addEventListener("change", () => {
+    if (!score || !allows("paroles")) return;
+    applyCartouchePatch({ font: cartoucheFamilyEl.value });
+  });
+  cartoucheSizeEl?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    applyCartouchePatch({ size: Number(cartoucheSizeEl.value) });
+  });
+  cartoucheStyleEl?.addEventListener("mousedown", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
+  });
+  cartoucheStyleEl?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-cartouche-style], [data-cartouche-align], [data-cartouche-color], [data-cartouche-background], [data-cartouche-border]");
+    if (!button || !score || !allows("paroles")) return;
+    const range = currentCartoucheRange();
+    const look = range.end > range.start ? cartoucheStyleAt(score, range.start) : cartoucheOf(score);
+    if (button.dataset.cartoucheStyle) applyCartouchePatch({ [button.dataset.cartoucheStyle]: !look[button.dataset.cartoucheStyle] });
+    if (button.dataset.cartoucheAlign) applyCartouchePatch({ align: button.dataset.cartoucheAlign });
+    if ("cartoucheColor" in button.dataset) applyCartouchePatch({ color: button.dataset.cartoucheColor });
+    if ("cartoucheBackground" in button.dataset) applyCartouchePatch({ background: button.dataset.cartoucheBackground });
+    if ("cartoucheBorder" in button.dataset) applyCartouchePatch({ border: button.dataset.cartoucheBorder });
+  });
+  for (const [el, key] of [
+    [cartoucheColorPickEl, "color"],
+    [cartoucheBackgroundPickEl, "background"],
+    [cartoucheBorderPickEl, "border"]
+  ]) {
+    el?.addEventListener("input", () => {
+      if (!score || !allows("paroles")) return;
+      applyCartouchePatch({ [key]: el.value });
+    });
+  }
+  cartoucheEl?.addEventListener("select", rememberCartoucheRange);
+  cartoucheEl?.addEventListener("keyup", rememberCartoucheRange);
+  cartoucheEl?.addEventListener("mouseup", rememberCartoucheRange);
+  cartoucheEl?.addEventListener("input", () => {
+    if (!score || !allows("paroles")) return;
+    const start = cartoucheEl.selectionStart;
+    const end = cartoucheEl.selectionEnd;
+    writeCartouche(score, cartoucheEl.value);
+    remember();
+    draw();
+    paintCartoucheStyle();
+    cartoucheEl.focus({ preventScroll: true });
+    cartoucheEl.setSelectionRange(start, end);
+    rememberCartoucheRange();
+  });
+  cartoucheEl?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCartoucheEdit();
+    }
+  });
+  creditFamilyEl?.addEventListener("change", () => {
+    if (!score || !allows("ecrire")) return;
+    styleCredit(score, creditKind, { font: creditFamilyEl.value });
+    remember();
+    draw();
+    paintCreditStyle();
+  });
+  creditSizeEl?.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    styleCredit(score, creditKind, { size: Number(creditSizeEl.value) });
+    remember();
+    draw();
+    paintCreditStyle();
+  });
+  creditStyleEl?.addEventListener("click", (event) => {
+    const kindButton = event.target.closest("[data-credit-kind]");
+    if (kindButton) {
+      creditKind = kindButton.dataset.creditKind === "arranger" || kindButton.dataset.creditKind === "title" ? kindButton.dataset.creditKind : "composer";
+      paintCreditStyle();
+      return;
+    }
+    const button = event.target.closest("[data-credit-style], [data-credit-color], [data-credit-background]");
+    if (!button || !score || !allows("ecrire")) return;
+    const look = creditStyleOf(score, creditKind);
+    if (button.dataset.creditStyle) styleCredit(score, creditKind, { [button.dataset.creditStyle]: !look[button.dataset.creditStyle] });
+    if ("creditColor" in button.dataset) styleCredit(score, creditKind, { color: button.dataset.creditColor });
+    if ("creditBackground" in button.dataset) styleCredit(score, creditKind, { background: button.dataset.creditBackground });
+    remember();
+    draw();
+    paintCreditStyle();
+  });
+  creditColorPickEl?.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    styleCredit(score, creditKind, { color: creditColorPickEl.value });
+    remember();
+    draw();
+    paintCreditStyle();
+  });
+  creditBackgroundPickEl?.addEventListener("input", () => {
+    if (!score || !allows("ecrire")) return;
+    styleCredit(score, creditKind, { background: creditBackgroundPickEl.value });
+    remember();
+    draw();
+    paintCreditStyle();
   });
   metronomeEl.addEventListener("click", () => {
     score.metronome = !score.metronome;
@@ -53710,11 +55384,45 @@ ${xml}
     const next = loadLibrary().find((item) => item.id === tab.dataset.scoreId);
     if (next) openScore(next);
   });
+  scoreMenuToggle?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = scoreMenuEl.hidden;
+    scoreMenuEl.hidden = !open;
+    scoreMenuToggle.setAttribute("aria-expanded", String(open));
+    if (open) paintScoreMenu();
+  });
+  scoreMenuEl?.addEventListener("click", (event) => {
+    const close = event.target.closest("[data-close-score]");
+    if (close) {
+      closeScore(close.dataset.closeScore);
+      return;
+    }
+    const open = event.target.closest("[data-open-score]");
+    if (!open) return;
+    const next = loadLibrary().find((item) => item.id === open.dataset.openScore);
+    if (!next) return;
+    openScore(next);
+    hideScoreMenu();
+  });
+  document.addEventListener("click", (event) => {
+    if (!scoreMenuEl || scoreMenuEl.hidden) return;
+    if (event.composedPath().some((node) => node.classList?.contains("score-menu-wrap"))) return;
+    hideScoreMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideScoreMenu();
+  });
   window.addEventListener("resize", () => {
     if (score) draw();
     if (!lyricStyleEl.hidden) placeLyricStyle();
+    if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
+    if (creditStyleEl && !creditStyleEl.hidden) placeCreditStyle();
     if (!voiceMixEl.hidden) placeVoiceMix();
   });
+  window.addEventListener("scroll", () => {
+    if (editingCartouche) placeCartoucheEditor();
+    if (cartoucheStyleEl && !cartoucheStyleEl.hidden) placeCartoucheStyle();
+  }, true);
   startAccess().then((session) => {
     if (session) boot();
   });
@@ -53817,7 +55525,7 @@ ${xml}
   function paintBorrow() {
     if (!borrowScoreEl) return;
     const previous = borrowScoreEl.value;
-    const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id);
+    const scores = loadLibrary().filter((item) => item.id && item.id !== score?.id && !isClosed(item.id));
     borrowScoreEl.replaceChildren();
     if (!scores.length) {
       const option = document.createElement("option");
@@ -53839,7 +55547,7 @@ ${xml}
     paintBorrowSpans(loadLibrary().find((item) => item.id === borrowScoreEl.value) || null);
   }
   function paintSongs() {
-    const scores = loadLibrary();
+    const scores = openScores();
     songsEl.replaceChildren();
     for (const item of scores) {
       const tab = document.createElement("button");
@@ -53850,9 +55558,73 @@ ${xml}
       tab.setAttribute("aria-pressed", String(item.id === score?.id));
       songsEl.appendChild(tab);
     }
+    paintScoreMenu();
     paintBorrow();
   }
+  function hideScoreMenu() {
+    if (!scoreMenuEl || !scoreMenuToggle) return;
+    scoreMenuEl.hidden = true;
+    scoreMenuToggle.setAttribute("aria-expanded", "false");
+  }
+  function paintScoreMenu() {
+    if (!scoreMenuEl) return;
+    const scores = loadLibrary();
+    const opened = scores.filter((item) => !isClosed(item.id));
+    const closed = scores.filter((item) => isClosed(item.id));
+    scoreMenuEl.replaceChildren();
+    const note = document.createElement("p");
+    note.textContent = opened.length ? "Touchez Fermer pour retirer une partition de l'\xE9cran." : "Aucune partition ouverte.";
+    scoreMenuEl.appendChild(note);
+    for (const item of opened) scoreMenuEl.appendChild(scoreMenuRow(item, false));
+    if (closed.length) {
+      const closedNote = document.createElement("p");
+      closedNote.textContent = "Partitions ferm\xE9es";
+      scoreMenuEl.appendChild(closedNote);
+      for (const item of closed) scoreMenuEl.appendChild(scoreMenuRow(item, true));
+    }
+  }
+  function scoreMenuRow(item, closed) {
+    const row = document.createElement("div");
+    row.className = "score-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "score-open";
+    open.dataset.openScore = item.id;
+    open.setAttribute("role", "menuitem");
+    open.textContent = item.title || "Sans titre";
+    if (!closed && item.id === score?.id) open.setAttribute("aria-current", "true");
+    row.appendChild(open);
+    if (!closed) {
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "score-close";
+      close.dataset.closeScore = item.id;
+      close.setAttribute("role", "menuitem");
+      close.setAttribute("aria-label", `Fermer ${item.title || "Sans titre"}`);
+      close.textContent = "Fermer";
+      row.appendChild(close);
+    }
+    return row;
+  }
+  function closeScore(id) {
+    const scores = loadLibrary();
+    const item = scores.find((entry2) => entry2.id === id);
+    if (!item || isClosed(id)) return;
+    if (score?.id === id) remember();
+    setClosed(id, true);
+    sessions.delete(id);
+    const remaining = openScores();
+    if (score?.id === id) openScore(remaining[0] || createScore());
+    else paintSongs();
+    pinStatus(`${item.title || "Partition"} ferm\xE9e.`);
+  }
   var accountSync = Promise.resolve();
+  function portPianoScore(target) {
+    if (!isPianoReduction(target)) return false;
+    assignInstrumentStaves(target);
+    assignVoiceStaves(target);
+    return true;
+  }
   function portImportedScores(scores) {
     let done = [];
     try {
@@ -53869,7 +55641,10 @@ ${xml}
       seen.add(item.id);
       changed = true;
     }
-    localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+    try {
+      localStorage.setItem("lutrin.ported-import.v1", JSON.stringify([...seen]));
+    } catch {
+    }
     return changed;
   }
   function boot() {
@@ -53877,7 +55652,7 @@ ${xml}
     let separated = false;
     for (const item of scores) if (separateVoices(item)) separated = true;
     if (portImportedScores(scores) || separated) saveLibrary(scores);
-    openScore(scores[0] || createScore());
+    openScore(scores.find((item) => !isClosed(item.id)) || createScore());
     takeInbox();
     accountSync = restoreAccount();
   }
@@ -53893,7 +55668,65 @@ ${xml}
       future
     });
   }
+  var pdfView = null;
+  function clearPdfView() {
+    if (!pdfView) return;
+    for (const url of pdfView.urls) URL.revokeObjectURL(url);
+    if (pdfView.frameUrl) URL.revokeObjectURL(pdfView.frameUrl);
+    pdfView = null;
+  }
+  function paintPdfView() {
+    if (!pdfView) return;
+    scoreEl.replaceChildren();
+    const sheet = document.createElement("div");
+    sheet.className = "pdf-pages";
+    if (pdfView.urls.length) {
+      pdfView.urls.forEach((url, index) => {
+        const image = document.createElement("img");
+        image.className = "pdf-page";
+        image.src = url;
+        image.alt = `Page ${index + 1}, ${pdfView.name}`;
+        sheet.appendChild(image);
+      });
+    } else if (pdfView.frameUrl) {
+      const frame = document.createElement("iframe");
+      frame.className = "pdf-frame";
+      frame.src = pdfView.frameUrl;
+      frame.title = pdfView.name;
+      sheet.appendChild(frame);
+    }
+    scoreEl.appendChild(sheet);
+  }
+  function revealScore() {
+    const bar = document.querySelector(".bar");
+    const sticky = bar && getComputedStyle(bar).position === "sticky";
+    const gap = sticky ? bar.getBoundingClientRect().height + 8 : 8;
+    const top = scoreEl.getBoundingClientRect().top + window.scrollY - gap;
+    window.scrollTo(0, Math.max(0, top));
+  }
+  function showImportedPdf(name, bytes) {
+    clearPdfView();
+    const images = pdfPageImages(bytes);
+    pdfView = { name: name || "partition.pdf", urls: [], frameUrl: "" };
+    if (images.length) {
+      pdfView.urls = images.map((image) => URL.createObjectURL(new Blob([image.bytes], { type: image.mime })));
+    } else {
+      pdfView.frameUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    }
+    player.stop(false);
+    if (titleEl) titleEl.value = pdfView.name.replace(/\.pdf$/i, "");
+    paintPdfView();
+    const pages = pdfView.urls.length;
+    pinStatus(pages ? `PDF affich\xE9 : ${pdfView.name}, ${pages} page${pages > 1 ? "s" : ""}.` : `PDF affich\xE9 : ${pdfView.name}.`);
+    revealScore();
+    const first2 = scoreEl.querySelector("img.pdf-page");
+    const settle = () => requestAnimationFrame(() => revealScore());
+    if (first2 && first2.complete && first2.naturalWidth) settle();
+    else first2?.addEventListener("load", settle, { once: true });
+  }
   function openScore(next) {
+    clearPdfView();
+    if (next?.id) setClosed(next.id, false);
     if (score && score.id !== next.id) {
       snapshotSession();
       if (worthKeeping(score)) remember();
@@ -53904,6 +55737,7 @@ ${xml}
     importedAudio = null;
     score = cloneScore(next);
     separateVoices(score);
+    portPianoScore(score);
     if (!score.id) score.id = uid("p");
     if (!LANGUAGES.some((item) => item.id === score.language)) score.language = "fr";
     const saved = sessions.get(score.id);
@@ -53929,6 +55763,9 @@ ${xml}
     tuplet = null;
     writingId = null;
     placingWriting = false;
+    editingCartouche = false;
+    if (cartoucheEl) cartoucheEl.hidden = true;
+    closeCartoucheStyle();
     chordMode = false;
     pinnedStatus = "";
     draw();
@@ -53939,6 +55776,7 @@ ${xml}
     setControl(titleEl, score.title || "");
     setControl(composerEl, score.composer || "");
     setControl(arrangerEl, score.arranger || "");
+    paintCreditFields();
     setControl(tempoEl, String(score.tempo));
     if (SINGERS[score.playbackInstrument] && !(score.singers || []).length) {
       score.singers = [score.playbackInstrument];
@@ -53983,6 +55821,8 @@ ${xml}
     if (!writing) writingId = null;
     writingEl.hidden = !writing;
     if (writing) setControl(writingEl, writing.text);
+    if (cartoucheEl && !editingCartouche) cartoucheEl.hidden = true;
+    if (cartoucheEl && editingCartouche) setControl(cartoucheEl, cartoucheOf(score).text);
     paintLyricLines();
     setControl(chordEl, place?.event.chord || "");
   }
@@ -53990,7 +55830,16 @@ ${xml}
     if (document.activeElement === element) return;
     if (element.value !== value) element.value = value;
   }
+  function scoreWidth() {
+    const style = getComputedStyle(scoreEl);
+    const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    return Math.max(320, Math.floor(scoreEl.clientWidth - pad));
+  }
   function draw() {
+    if (pdfView) {
+      paintPdfView();
+      return;
+    }
     nameVoices(score);
     clampCursor();
     syncForm();
@@ -54001,18 +55850,25 @@ ${xml}
         selectedId,
         selectedIds,
         cursor: { ...cursor, staveId },
-        width: scoreEl.clientWidth,
+        width: scoreWidth(),
         passage: measureSpan(),
         pitchFocus: pitchFocus(),
-        writingId
+        writingId,
+        cartoucheEdit: editingCartouche
       });
     } catch (error) {
       scoreEl.replaceChildren();
+      noteIndex = /* @__PURE__ */ new Map();
+      litNotes = /* @__PURE__ */ new Set();
+      playingPaint = "";
       pinnedStatus = "Port\xE9e illisible.";
       statusEl.textContent = pinnedStatus;
       console.error(error);
       return;
     }
+    indexNotes();
+    litNotes = /* @__PURE__ */ new Set();
+    playingPaint = "";
     paintPiano();
     paintInstrumentMix();
     markButtons();
@@ -54020,10 +55876,17 @@ ${xml}
       const spec = NEUMES.find((item) => item.id === neumeDraft?.id);
       statusEl.textContent = hearing ? "\u25CF" : neumeDraft?.pitches.length ? `${spec?.title || "Neume"} ${neumeDraft.pitches.length}/${neumeDraft.need}` : tuplet ? `${tuplet.notes.length}/3` : passageLabel();
     }
+    if (editingCartouche) {
+      placeCartoucheEditor();
+      return;
+    }
     const caret = scoreEl.querySelector("[data-caret]");
     if (!caret) return;
     const box = caret.getBoundingClientRect();
-    if (box.bottom < 64 || box.top > window.innerHeight - 24) caret.scrollIntoView({ block: "center", inline: "nearest" });
+    const caretNearView = box.bottom >= -80 && box.top <= window.innerHeight + 80;
+    if (caretNearView && (box.bottom < 64 || box.top > window.innerHeight - 24)) {
+      caret.scrollIntoView({ block: "center", inline: "nearest" });
+    }
   }
   function passageLabel() {
     const span = measureSpan();
@@ -54837,6 +56700,16 @@ ${xml}
       else closeLyricStyle();
       return;
     }
+    if (cmd === "cartouche") {
+      if (!allows("paroles")) return;
+      openCartouche();
+      return;
+    }
+    if (cmd === "credit-style") {
+      if (creditStyleEl?.hidden) openCreditStyle(creditKind);
+      else closeCreditStyle();
+      return;
+    }
     if (cmd === "harmonize") return runHarmony("harmonize");
     if (cmd === "correct-harmony") return runHarmony("correct");
     if (cmd === "add-instruments") return addInstrumentChoice();
@@ -54982,10 +56855,21 @@ ${xml}
     const x = point.x;
     const y = point.y;
     const writingNode = event.target?.closest?.("[data-writing-id]");
+    const cartoucheNode = event.target?.closest?.("[data-cartouche]");
+    const creditNode = event.target?.closest?.("[data-heading='title'], [data-heading='composer'], [data-heading='arranger']");
     if (placingWriting && allows("paroles")) {
       placeWriting(x, y);
       return;
     }
+    if (cartoucheNode && allows("paroles")) {
+      openCartouche();
+      return;
+    }
+    if (creditNode && allows("ecrire")) {
+      openCreditStyle(creditNode.getAttribute("data-heading"));
+      return;
+    }
+    if (editingCartouche) closeCartoucheEdit();
     if (writingNode && allows("paroles")) {
       writingId = writingNode.getAttribute("data-writing-id");
       selectedId = null;
@@ -55027,12 +56911,23 @@ ${xml}
   }
   function onKey(event) {
     if (!score) return;
+    if (pdfView) return;
     if (!menuEl.hidden) {
       closeMenu();
       if (event.key === "Escape") {
         event.preventDefault();
         return;
       }
+    }
+    if (event.key === "Escape" && editingCartouche) {
+      event.preventDefault();
+      closeCartoucheEdit();
+      return;
+    }
+    if (event.key === "Escape" && creditStyleEl && !creditStyleEl.hidden) {
+      event.preventDefault();
+      closeCreditStyle();
+      return;
     }
     if (event.target.matches("input, select, textarea")) return;
     if (event.key === "Escape" && placingWriting) {
@@ -55458,6 +57353,255 @@ ${xml}
     lyricEl.style.fontWeight = look.bold ? "700" : "400";
     lyricEl.style.fontStyle = look.italic ? "italic" : "normal";
     lyricEl.style.color = look.color;
+  }
+  function fillCartoucheStyle() {
+    if (!cartoucheFamilyEl) return;
+    cartoucheFamilyEl.replaceChildren();
+    for (const font of LYRIC_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      option.style.fontFamily = font.family;
+      cartoucheFamilyEl.append(option);
+    }
+    const swatch = (parent, items, key) => {
+      if (!parent) return;
+      parent.replaceChildren();
+      for (const item of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset[key] = item.id;
+        button.title = item.label;
+        button.setAttribute("aria-label", item.label);
+        button.style.background = item.id;
+        parent.append(button);
+      }
+    };
+    swatch(document.querySelector("#cartouche-color"), LYRIC_COLORS, "cartoucheColor");
+    swatch(document.querySelector("#cartouche-background"), CARTOUCHE_BACKGROUNDS, "cartoucheBackground");
+    swatch(document.querySelector("#cartouche-border"), [...LYRIC_COLORS, { id: "#fffaf2", label: "Papier" }], "cartoucheBorder");
+  }
+  function openCartouche() {
+    if (!score || !allows("paroles")) return;
+    editingCartouche = true;
+    writingId = null;
+    placingWriting = false;
+    closeLyricStyle();
+    draw();
+    cartoucheEl.hidden = false;
+    placeCartoucheEditor();
+    openCartoucheStyle();
+    cartoucheEl.focus({ preventScroll: true });
+    const oval = scoreEl.querySelector("[data-cartouche]");
+    oval?.scrollIntoView({ block: "center", inline: "nearest" });
+    placeCartoucheEditor();
+    placeCartoucheStyle();
+    statusEl.textContent = "\xC9crivez le texte du cartouche, puis r\xE9glez police, taille, couleurs et fond.";
+  }
+  function openCartoucheStyle() {
+    if (!cartoucheStyleEl) return;
+    cartoucheStyleEl.hidden = false;
+    cartoucheOpenEl?.setAttribute("aria-expanded", "true");
+    paintCartoucheStyle();
+    placeCartoucheStyle();
+  }
+  function closeCartoucheStyle() {
+    if (!cartoucheStyleEl) return;
+    cartoucheStyleEl.hidden = true;
+    cartoucheOpenEl?.setAttribute("aria-expanded", "false");
+  }
+  function closeCartoucheEdit() {
+    const wasEditing = editingCartouche;
+    editingCartouche = false;
+    if (cartoucheEl) cartoucheEl.hidden = true;
+    closeCartoucheStyle();
+    if (wasEditing && score) {
+      draw();
+      scoreEl.querySelector("[data-cartouche]")?.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  }
+  function placeCartoucheStyle() {
+    if (!cartoucheStyleEl || !cartoucheOpenEl) return;
+    const rect = cartoucheOpenEl.getBoundingClientRect();
+    const width = cartoucheStyleEl.offsetWidth || 300;
+    const height = cartoucheStyleEl.offsetHeight || 360;
+    const buttonVisible = rect.bottom > 8 && rect.top < window.innerHeight - 8;
+    const left = buttonVisible ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) : Math.max(8, Math.round((window.innerWidth - width) / 2));
+    let top = buttonVisible ? rect.bottom + 8 : 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    cartoucheStyleEl.style.left = `${left}px`;
+    cartoucheStyleEl.style.top = `${top}px`;
+  }
+  function placeCartoucheEditor() {
+    if (!cartoucheEl || cartoucheEl.hidden) return;
+    const hit = hits.find((item) => item.kind === "cartouche");
+    const svg = scoreEl.querySelector("svg");
+    if (!hit || !svg) return;
+    const rect = svg.getBoundingClientRect();
+    const box = svg.viewBox?.baseVal;
+    const width = box?.width || Number(svg.getAttribute("width")) || rect.width || 1;
+    const height = box?.height || Number(svg.getAttribute("height")) || rect.height || 1;
+    const sx = rect.width / width;
+    const sy = rect.height / height;
+    const look = cartoucheLook(score);
+    cartoucheEl.style.left = `${rect.left + (hit.x + hit.w * 0.14) * sx}px`;
+    cartoucheEl.style.top = `${rect.top + (hit.y + hit.h * 0.18) * sy}px`;
+    cartoucheEl.style.width = `${Math.max(80, hit.w * 0.72 * sx)}px`;
+    cartoucheEl.style.height = `${Math.max(36, hit.h * 0.64 * sy)}px`;
+    cartoucheEl.style.fontFamily = look.family;
+    cartoucheEl.style.fontSize = `${Math.max(12, look.size * sy)}px`;
+    cartoucheEl.style.fontWeight = look.bold ? "700" : "400";
+    cartoucheEl.style.fontStyle = look.italic ? "italic" : "normal";
+    cartoucheEl.style.textDecoration = look.underline ? "underline" : "none";
+    cartoucheEl.style.color = look.color;
+    cartoucheEl.style.textAlign = look.align;
+  }
+  function paintCartoucheStyle() {
+    if (!score || !cartoucheStyleEl) return;
+    const look = cartoucheLook(score);
+    const range = currentCartoucheRange();
+    const part = range.end > range.start ? cartoucheStyleAt(score, range.start) : look;
+    const fond = range.end > range.start ? part.highlight || look.background : look.background;
+    cartoucheFamilyEl.value = part.font;
+    cartoucheSizeEl.value = String(part.size);
+    cartoucheSizeValueEl.textContent = String(part.size);
+    cartoucheStyleEl.querySelector("[data-cartouche-style='bold']")?.setAttribute("aria-pressed", String(part.bold));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='italic']")?.setAttribute("aria-pressed", String(part.italic));
+    cartoucheStyleEl.querySelector("[data-cartouche-style='underline']")?.setAttribute("aria-pressed", String(part.underline));
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-align]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheAlign === look.align));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-color]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheColor === part.color));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-background]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBackground === fond));
+    });
+    cartoucheStyleEl.querySelectorAll("[data-cartouche-border]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.cartoucheBorder === look.border));
+    });
+    if (cartoucheColorPickEl) cartoucheColorPickEl.value = part.color;
+    if (cartoucheBackgroundPickEl) cartoucheBackgroundPickEl.value = fond;
+    if (cartoucheBorderPickEl) cartoucheBorderPickEl.value = look.border;
+    cartouchePreviewEl.textContent = look.text.trim() || "\xC9crire ici";
+    cartouchePreviewEl.style.fontFamily = look.family;
+    cartouchePreviewEl.style.fontSize = `${Math.min(look.size, 28)}px`;
+    cartouchePreviewEl.style.fontWeight = look.bold ? "700" : "400";
+    cartouchePreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+    cartouchePreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+    cartouchePreviewEl.style.color = look.color;
+    cartouchePreviewEl.style.background = look.background;
+    cartouchePreviewEl.style.borderColor = look.border;
+    cartouchePreviewEl.style.textAlign = look.align;
+    if (editingCartouche) placeCartoucheEditor();
+    if (!cartoucheStyleEl.hidden) placeCartoucheStyle();
+  }
+  function fillCreditStyle() {
+    if (!creditFamilyEl) return;
+    creditFamilyEl.replaceChildren();
+    for (const font of LYRIC_FONTS) {
+      const option = document.createElement("option");
+      option.value = font.id;
+      option.textContent = font.label;
+      option.style.fontFamily = font.family;
+      creditFamilyEl.append(option);
+    }
+    const parent = document.querySelector("#credit-color");
+    if (!parent) return;
+    parent.replaceChildren();
+    for (const item of LYRIC_COLORS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.creditColor = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id;
+      parent.append(button);
+    }
+    const backgrounds = document.querySelector("#credit-background");
+    if (!backgrounds) return;
+    backgrounds.replaceChildren();
+    for (const item of [{ id: "", label: "Aucun" }, ...CARTOUCHE_BACKGROUNDS]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.creditBackground = item.id;
+      button.title = item.label;
+      button.setAttribute("aria-label", item.label);
+      button.style.background = item.id || "#fffaf2";
+      backgrounds.append(button);
+    }
+  }
+  function openCreditStyle(kind) {
+    if (!score || !allows("ecrire") || !creditStyleEl) return;
+    creditKind = kind === "arranger" || kind === "title" ? kind : "composer";
+    closeLyricStyle();
+    closeCartoucheStyle();
+    creditStyleEl.hidden = false;
+    creditFontEl?.setAttribute("aria-expanded", "true");
+    paintCreditStyle();
+    placeCreditStyle();
+  }
+  function closeCreditStyle() {
+    if (!creditStyleEl) return;
+    creditStyleEl.hidden = true;
+    creditFontEl?.setAttribute("aria-expanded", "false");
+  }
+  function placeCreditStyle() {
+    if (!creditStyleEl || !creditFontEl) return;
+    const rect = creditFontEl.getBoundingClientRect();
+    const width = creditStyleEl.offsetWidth || 300;
+    const height = creditStyleEl.offsetHeight || 320;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+    creditStyleEl.style.left = `${left}px`;
+    creditStyleEl.style.top = `${top}px`;
+  }
+  function paintCreditFields() {
+    if (!score) return;
+    for (const [el, kind] of [[titleEl, "title"], [composerEl, "composer"], [arrangerEl, "arranger"]]) {
+      const look = creditLook(score, kind);
+      el.style.fontFamily = look.family;
+      el.style.fontWeight = look.bold ? "700" : "400";
+      el.style.fontStyle = look.italic ? "italic" : "normal";
+      el.style.textDecoration = look.underline ? "underline" : "none";
+      el.style.color = look.color;
+      el.style.background = look.background || "";
+    }
+  }
+  function paintCreditStyle() {
+    if (!score || !creditStyleEl) return;
+    const look = creditLook(score, creditKind);
+    creditStyleEl.querySelectorAll("[data-credit-kind]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.creditKind === creditKind));
+    });
+    creditFamilyEl.value = look.font;
+    creditSizeEl.min = creditKind === "title" ? "14" : "10";
+    creditSizeEl.max = creditKind === "title" ? "40" : "22";
+    creditSizeEl.value = String(look.size);
+    creditSizeValueEl.textContent = String(look.size);
+    creditStyleEl.querySelector("[data-credit-style='bold']")?.setAttribute("aria-pressed", String(look.bold));
+    creditStyleEl.querySelector("[data-credit-style='italic']")?.setAttribute("aria-pressed", String(look.italic));
+    creditStyleEl.querySelector("[data-credit-style='underline']")?.setAttribute("aria-pressed", String(look.underline));
+    creditStyleEl.querySelectorAll("[data-credit-color]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.creditColor === look.color));
+    });
+    creditStyleEl.querySelectorAll("[data-credit-background]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.creditBackground === look.background));
+    });
+    if (creditColorPickEl) creditColorPickEl.value = look.color;
+    if (creditBackgroundPickEl) creditBackgroundPickEl.value = look.background || "#fffaf2";
+    const sample = creditKind === "title" ? score.title || "Titre" : creditKind === "arranger" ? score.arranger || "Arrangement" : score.composer || "Compositeur";
+    creditPreviewEl.textContent = sample;
+    creditPreviewEl.style.fontFamily = look.family;
+    creditPreviewEl.style.fontSize = `${look.size}px`;
+    creditPreviewEl.style.fontWeight = look.bold ? "700" : "400";
+    creditPreviewEl.style.fontStyle = look.italic ? "italic" : "normal";
+    creditPreviewEl.style.textDecoration = look.underline ? "underline" : "none";
+    creditPreviewEl.style.color = look.color;
+    creditPreviewEl.style.background = look.background || "transparent";
+    paintCreditFields();
+    if (!creditStyleEl.hidden) placeCreditStyle();
   }
   function fillLanguages() {
     languageEl.replaceChildren();
@@ -56492,6 +58636,27 @@ ${xml}
       });
     }, 700);
   }
+  function closedIds() {
+    try {
+      const data = JSON.parse(localStorage.getItem(CLOSED) || "[]");
+      return new Set(Array.isArray(data) ? data.filter((id) => typeof id === "string" && id) : []);
+    } catch {
+      return /* @__PURE__ */ new Set();
+    }
+  }
+  function isClosed(id) {
+    return Boolean(id) && closedIds().has(id);
+  }
+  function setClosed(id, closed) {
+    if (!id) return;
+    const ids = closedIds();
+    if (closed) ids.add(id);
+    else ids.delete(id);
+    localStorage.setItem(CLOSED, JSON.stringify([...ids].slice(-60)));
+  }
+  function openScores() {
+    return loadLibrary().filter((item) => item.id && !isClosed(item.id));
+  }
   function loadLibrary() {
     try {
       const data = JSON.parse(localStorage.getItem(LIBRARY) || "[]");
@@ -56500,8 +58665,25 @@ ${xml}
       return [];
     }
   }
+  function quotaExceeded(error) {
+    return error?.name === "QuotaExceededError" || error?.code === 22 || error?.code === 1014;
+  }
   function saveLibrary(scores) {
-    localStorage.setItem(LIBRARY, JSON.stringify(scores));
+    let kept2 = Array.isArray(scores) ? scores.slice(0, 30) : [];
+    while (kept2.length) {
+      try {
+        localStorage.setItem(LIBRARY, JSON.stringify(kept2));
+        return kept2;
+      } catch (error) {
+        if (!quotaExceeded(error)) return [];
+        kept2 = kept2.slice(0, -1);
+      }
+    }
+    try {
+      localStorage.removeItem(LIBRARY);
+    } catch {
+    }
+    return [];
   }
   function worthKeeping(item) {
     if (!isScore(item)) return false;
@@ -56605,7 +58787,8 @@ ${xml}
       const useful = mergeScores(local, incoming).filter(worthKeeping).slice(0, 30);
       if (!useful.length) return;
       saveLibrary(useful);
-      if (!score || !worthKeeping(score)) openScore(useful[0]);
+      const reopen = useful.find((item) => !isClosed(item.id));
+      if ((!score || !worthKeeping(score)) && reopen) openScore(reopen);
       else paintSongs();
     } catch {
     }
@@ -56703,15 +58886,19 @@ ${xml}
     }
     input.value = "";
     await new Promise((resolve) => setTimeout(resolve, 20));
+    let data;
     try {
-      const data = await importDocument(name, bytes);
-      data.id = uid("p");
-      const notes = noteCount(data);
-      openScore(data);
-      pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+      data = await importDocument(name, bytes);
     } catch (error) {
-      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
+      if (error?.message === "pdf") showImportedPdf(name, bytes);
+      else pinStatus("Fichier illisible. Le chant en cours est conserv\xE9.");
+      return;
     }
+    data.id = uid("p");
+    const notes = noteCount(data);
+    openScore(data);
+    pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+    revealScore();
   }
   async function takeInbox() {
     if (!allows("importer") || !globalThis.indexedDB) return;
@@ -56737,15 +58924,21 @@ ${xml}
       return;
     }
     if (!record?.bytes) return;
+    const name = record.name || "partition.pdf";
+    const bytes = new Uint8Array(record.bytes);
+    let data;
     try {
-      const data = await importDocument(record.name || "partition.pdf", new Uint8Array(record.bytes));
-      data.id = uid("p");
-      const notes = noteCount(data);
-      openScore(data);
-      pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+      data = await importDocument(name, bytes);
     } catch (error) {
-      pinStatus(error?.message === "pdf" ? "Ce PDF est une image : ses notes ne peuvent pas \xEAtre lues. Choisissez un MusicXML, un MIDI, ou un PDF enregistr\xE9 depuis Lutrin." : "Fichier illisible. Le chant en cours est conserv\xE9.");
+      if (error?.message === "pdf") showImportedPdf(name, bytes);
+      else pinStatus("Fichier illisible. Le chant en cours est conserv\xE9.");
+      return;
     }
+    data.id = uid("p");
+    const notes = noteCount(data);
+    openScore(data);
+    pinStatus(notes ? `Partition import\xE9e : ${data.title || "sans titre"}, ${notes} note${notes > 1 ? "s" : ""}.` : "Le fichier ne contient aucune note.");
+    revealScore();
   }
   function fileBase(value) {
     return String(value || "partition").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "partition";
@@ -56781,7 +58974,7 @@ ${xml}
           statusEl.textContent = "PDF impossible";
           return;
         }
-        const file2 = attachScore(await renderScorePdf(svg), exportMusicXml(score));
+        const file2 = attachScore(await renderScorePdf(svg), exportMusicXml(score), exportJson(score));
         saveFile(file2, "application/pdf", `${base}.pdf`);
         statusEl.textContent = "PDF enregistr\xE9 en portrait, avec quatre mesures par ligne. Il pourra \xEAtre r\xE9import\xE9, modifi\xE9 et \xE9cout\xE9.";
       } catch {
@@ -56813,6 +59006,7 @@ ${xml}
     document.querySelector("[data-cmd='dot']")?.setAttribute("aria-pressed", String(entry.dots > 0));
     document.querySelector("[data-cmd='lyrics']")?.setAttribute("aria-pressed", String(Boolean(score?.showLyrics)));
     document.querySelector("[data-cmd='writing']")?.setAttribute("aria-pressed", String(placingWriting));
+    document.querySelector("[data-cmd='cartouche']")?.setAttribute("aria-pressed", String(editingCartouche));
     document.querySelector("[data-cmd='all-staves']")?.setAttribute("aria-pressed", String(Boolean(selection?.allStaves)));
     const harmonyButton = document.querySelector("[data-cmd='harmonize']");
     if (harmonyButton) {
@@ -56844,34 +59038,74 @@ ${xml}
     button.dataset.midi = String(key.midi);
     button.style.left = `${left}%`;
     button.style.width = `${width}%`;
-    button.setAttribute("aria-label", NAMES[key.midi % 12] + (Math.floor(key.midi / 12) - 1));
+    button.setAttribute("aria-label", NAMES2[key.midi % 12] + (Math.floor(key.midi / 12) - 1));
     return button;
+  }
+  var noteIndex = /* @__PURE__ */ new Map();
+  var litNotes = /* @__PURE__ */ new Set();
+  var playingPaint = "";
+  function indexNotes() {
+    noteIndex = /* @__PURE__ */ new Map();
+    const svg = scoreEl.querySelector("svg");
+    if (!svg) return;
+    svg.querySelectorAll("[data-note-id]").forEach((element) => {
+      const id = element.getAttribute("data-note-id");
+      if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+    });
+    svg.querySelectorAll("[id]").forEach((element) => {
+      const id = element.id.startsWith("vf-") ? element.id.slice(3) : element.id;
+      if (id && !noteIndex.has(id)) noteIndex.set(id, element);
+    });
+  }
+  var PLAY_FILL = "#6e221e";
+  function colorNote(id, fill, bold = false) {
+    const element = noteIndex.get(id);
+    if (!element) return;
+    element.querySelectorAll("path").forEach((path) => {
+      path.setAttribute("fill", fill);
+      path.setAttribute("stroke", fill);
+      if (bold) {
+        if (!path.hasAttribute("data-play-stroke")) {
+          path.setAttribute("data-play-stroke", path.getAttribute("stroke-width") || "");
+        }
+        const base = Number(path.getAttribute("data-play-stroke"));
+        path.setAttribute("stroke-width", String((Number.isFinite(base) && base > 0 ? base : 0.8) + 1.6));
+        path.setAttribute("stroke-linejoin", "round");
+      } else if (path.hasAttribute("data-play-stroke")) {
+        const previous = path.getAttribute("data-play-stroke");
+        if (previous) path.setAttribute("stroke-width", previous);
+        else path.removeAttribute("stroke-width");
+        path.removeAttribute("data-play-stroke");
+      }
+    });
+  }
+  function restingFill(id) {
+    if (id === selectedId) return "#8c2f2a";
+    if (noteIndex.get(id)?.getAttribute("data-correction")) return "#2458a6";
+    return "#221c16";
   }
   function paintPlaying(ids, midis) {
     activeMidis = midis;
-    const svg = scoreEl.querySelector("svg");
-    if (svg && score) {
-      const active = new Set(ids);
-      for (const measure of score.measures) {
-        for (const stave of score.staves) {
-          for (const event of measure.events[stave.id] || []) {
-            const element = svg.querySelector(`[id="${event.id}"], [id="vf-${event.id}"]`);
-            if (!element) continue;
-            const fill = active.has(event.id) ? "#1f6b4a" : event.id === selectedId ? "#8c2f2a" : event.correction ? "#2458a6" : "#221c16";
-            element.querySelectorAll("path").forEach((path) => {
-              path.setAttribute("fill", fill);
-              path.setAttribute("stroke", fill);
-            });
-          }
-        }
-      }
+    const key = `${ids.join(",")}|${[...midis].join(",")}|${selectedId || ""}`;
+    if (key === playingPaint && noteIndex.size) {
+      return;
     }
-    pianoEl.querySelectorAll("[data-midi]").forEach((key) => {
-      key.classList.toggle("on", midis.has(Number(key.dataset.midi)));
+    playingPaint = key;
+    if (scoreEl.querySelector("svg") && score) {
+      if (!noteIndex.size) indexNotes();
+      const active = new Set(ids);
+      for (const id of litNotes) {
+        if (!active.has(id)) colorNote(id, restingFill(id));
+      }
+      for (const id of active) colorNote(id, PLAY_FILL, true);
+      litNotes = active;
+    }
+    pianoEl.querySelectorAll("[data-midi]").forEach((keyEl2) => {
+      keyEl2.classList.toggle("on", midis.has(Number(keyEl2.dataset.midi)));
     });
   }
   function pitchFromMidi2(midi) {
-    const name = NAMES[(midi % 12 + 12) % 12];
+    const name = NAMES2[(midi % 12 + 12) % 12];
     const octave = Math.floor(midi / 12) - 1;
     if (name.length === 1) return { step: name, octave, accidental: null };
     return { step: name[0], octave, accidental: "#" };
@@ -56881,12 +59115,19 @@ ${xml}
   }
   document.querySelector("#play").addEventListener("click", () => {
     if (!allows("ecouter") || !score) return;
+    if (player.starting) return;
+    if (portPianoScore(score)) {
+      remember();
+      draw();
+    }
     player.prime();
-    if (player.state !== "paused" && score.neuralVoices && neuralAvailable) statusEl.textContent = "Pr\xE9paration des voix neuronales\u2026";
+    if (player.state !== "paused") {
+      statusEl.textContent = score.neuralVoices && neuralAvailable ? "Pr\xE9paration des voix neuronales\u2026" : "Pr\xE9paration de la lecture\u2026";
+    }
     const job = player.state === "paused" ? player.resume() : player.play(score, 0);
     Promise.resolve(job).then(() => {
       if (player.muted) statusEl.textContent = "Le volume est \xE0 z\xE9ro.";
-      else if (player.blocked) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
+      else if (player.blocked || player.state === "playing" && player.context?.state !== "running" && player.output?.paused) statusEl.textContent = "Le navigateur bloque le son. Touchez Jouer encore.";
       else if (player.state !== "playing") statusEl.textContent = "Aucune note \xE0 jouer.";
       else statusEl.textContent = "Lecture\u2026";
     }).catch(() => {

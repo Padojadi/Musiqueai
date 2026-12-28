@@ -84,9 +84,12 @@ export function pageBreaks(spans, limit) {
   return pages;
 }
 
-export function attachScore(pdf, xml) {
-  if (!xml) return pdf;
-  return concat([pdf, text(`\n%LUTRIN\n${xml}\n`)]);
+export function attachScore(pdf, xml, json) {
+  if (!xml && !json) return pdf;
+  const parts = [pdf];
+  if (json) parts.push(text(`\n%LUTRINJSON\n${json}\n`));
+  if (xml) parts.push(text(`\n%LUTRIN\n${xml}\n`));
+  return concat(parts);
 }
 
 function loadImage(url) {
@@ -117,7 +120,7 @@ export async function renderScorePdf(svg) {
   clone.style.height = "";
   clone.querySelectorAll("[data-caret]").forEach((el) => el.remove());
   const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-  style.textContent = "text{font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
+  style.textContent = "text:not([data-cartouche-text]):not([data-heading='title']):not([data-heading='composer']):not([data-heading='arranger']){font-family:Georgia,'Liberation Serif','Times New Roman',serif}";
   clone.insertBefore(style, clone.firstChild);
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
   try {
@@ -133,7 +136,7 @@ export async function renderScorePdf(svg) {
       piece.width = pixelWidth;
       piece.height = pixelHeight;
       const pieceContext = piece.getContext("2d");
-      pieceContext.fillStyle = "#fffaf2";
+      pieceContext.fillStyle = "#fff";
       pieceContext.fillRect(0, 0, pixelWidth, pixelHeight);
       pieceContext.drawImage(image, 0, slice.top, width, slice.height, 0, 0, pixelWidth, pixelHeight);
       const jpeg = new Uint8Array(await new Promise((resolve) => {
