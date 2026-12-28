@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createScore, makeEvent } from "./score.js";
-import { recoverPrintedScore } from "./recover.js";
+import { addPart, createScore, makeEvent } from "./score.js";
+import { alignChoirSyllables, recoverPrintedScore } from "./recover.js";
 
 function blankPage(width, height) {
   return { width, height, gray: new Uint8Array(width * height).fill(255) };
@@ -212,5 +212,138 @@ test("deux notes voisines sans courbe imprimée restent sans liaison", () => {
   }];
   recoverPrintedScore(score, [page]);
   assert.equal(score.measures[0].events[stave.id][0].tie, false);
+});
+
+function choirMeasure(score, eventsByPart) {
+  addPart(score, "choir");
+  const ids = Object.fromEntries(score.staves.filter((stave) => stave.part).map((stave) => [stave.part, stave.id]));
+  const events = {};
+  for (const stave of score.staves) events[stave.id] = [];
+  for (const [part, list] of Object.entries(eventsByPart)) events[ids[part]] = list;
+  score.measures = [{ events }];
+  return ids;
+}
+
+function sharedEntrance() {
+  return [
+    makeEvent({ rest: true, duration: "q", dots: 1 }),
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "8", lyric: "Bé" }),
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "8", lyric: "nis" }),
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "8", lyric: "ceux" }),
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "8", lyric: "qui" }),
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "8", lyric: "tra" }),
+  ];
+}
+
+test("l'alto rejoint le rythme des trois autres voix quand les syllabes sont les mêmes", () => {
+  const score = createScore();
+  const ids = choirMeasure(score, {
+    soprano: sharedEntrance(),
+    tenor: sharedEntrance(),
+    "bass-voice": sharedEntrance(),
+    alto: [
+      makeEvent({ rest: true, duration: "q" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8", lyric: "Bé" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8", lyric: "nis" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8", lyric: "ceux" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8", lyric: "qui" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8", lyric: "tra" }),
+      makeEvent({ rest: true, duration: "8" }),
+    ],
+  });
+  alignChoirSyllables(score);
+  const alto = score.measures[0].events[ids.alto];
+  assert.equal(alto.length, 6);
+  assert.equal(alto[0].duration, "q");
+  assert.equal(alto[0].dots, 1);
+  assert.equal(alto[1].lyric, "Bé");
+  assert.equal(alto[1].pitches[0].step, "e");
+  assert.equal(alto[1].duration, "8");
+});
+
+test("une note d'alto sans syllabe disparaît si les trois autres voix chantent le même texte", () => {
+  const score = createScore();
+  const ending = () => [
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q", dots: 1, lyric: "vant" }),
+    makeEvent({ pitches: [{ step: "b", octave: 4 }], duration: "8", lyric: "le" }),
+    makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "h", lyric: "Pè" }),
+  ];
+  const ids = choirMeasure(score, {
+    soprano: ending(),
+    tenor: ending(),
+    "bass-voice": ending(),
+    alto: [
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "q", lyric: "vant" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8" }),
+      makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "8", lyric: "le" }),
+      makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "h", lyric: "Pè" }),
+    ],
+  });
+  alignChoirSyllables(score);
+  const alto = score.measures[0].events[ids.alto];
+  assert.equal(alto.length, 3);
+  assert.equal(alto[0].duration, "q");
+  assert.equal(alto[0].dots, 1);
+  assert.equal(alto[0].lyric, "vant");
+  assert.equal(alto[1].lyric, "le");
+  assert.equal(alto[2].pitches[0].step, "c");
+});
+
+test("un accent différent n'empêche pas l'alto de rejoindre les autres voix", () => {
+  const score = createScore();
+  const ending = (lyric) => [
+    makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q", dots: 1, lyric: "vant" }),
+    makeEvent({ pitches: [{ step: "b", octave: 4 }], duration: "8", lyric: "le" }),
+    makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "h", lyric }),
+  ];
+  const ids = choirMeasure(score, {
+    soprano: ending("Pé"),
+    tenor: ending("Pé"),
+    "bass-voice": ending("Pé"),
+    alto: [
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "q", lyric: "vant" }),
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "8" }),
+      makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "8", lyric: "le" }),
+      makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "h", lyric: "Pè" }),
+    ],
+  });
+  alignChoirSyllables(score);
+  const alto = score.measures[0].events[ids.alto];
+  assert.equal(alto.length, 3);
+  assert.equal(alto[0].dots, 1);
+  assert.equal(alto[2].lyric, "Pè");
+});
+
+test("une entrée décalée reste en place quand les syllabes diffèrent", () => {
+  const score = createScore();
+  const ids = choirMeasure(score, {
+    soprano: [
+      makeEvent({ pitches: [{ step: "c", octave: 5 }], duration: "q", lyric: "ver" }),
+      makeEvent({ pitches: [{ step: "b", octave: 4 }], duration: "q", dots: 1, lyric: "Sei" }),
+      makeEvent({ pitches: [{ step: "a", octave: 4 }], duration: "q", lyric: "gneur" }),
+    ],
+    alto: [
+      makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "q", lyric: "ver" }),
+      makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q", dots: 1, lyric: "Sei" }),
+      makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q", lyric: "gneur" }),
+    ],
+    tenor: [
+      makeEvent({ rest: true, duration: "q", dots: 1 }),
+      makeEvent({ pitches: [{ step: "g", octave: 3 }], duration: "q", lyric: "Sei" }),
+      makeEvent({ pitches: [{ step: "g", octave: 3 }], duration: "q", lyric: "gneur" }),
+      makeEvent({ rest: true, duration: "8" }),
+    ],
+    "bass-voice": [
+      makeEvent({ rest: true, duration: "q", dots: 1 }),
+      makeEvent({ pitches: [{ step: "c", octave: 3 }], duration: "q", lyric: "Sei" }),
+      makeEvent({ pitches: [{ step: "c", octave: 3 }], duration: "q", lyric: "gneur" }),
+      makeEvent({ rest: true, duration: "8" }),
+    ],
+  });
+  alignChoirSyllables(score);
+  const tenor = score.measures[0].events[ids.tenor];
+  assert.equal(tenor[0].rest, true);
+  assert.equal(tenor[0].dots, 1);
+  assert.equal(tenor[1].lyric, "Sei");
 });
 
