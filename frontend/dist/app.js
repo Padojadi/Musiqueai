@@ -20926,6 +20926,52 @@
     return new TextDecoder("utf-8").decode(data);
   }
 
+  // src/saved-voice.js
+  var DB = "lutrin-voice";
+  var STORE = "take";
+  var RANGE_KEY = "lutrin.voice.v1";
+  var NAMES = ["Do", "Do\u266F", "R\xE9", "R\xE9\u266F", "Mi", "Fa", "Fa\u266F", "Sol", "Sol\u266F", "La", "La\u266F", "Si"];
+  function midiLabel(midi) {
+    const value = Math.round(Number(midi) || 0);
+    return `${NAMES[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
+  }
+  function voiceRangeLabel(range) {
+    if (!Array.isArray(range) || range.length < 2) return "";
+    return `${midiLabel(range[0])} \xE0 ${midiLabel(range[1])}`;
+  }
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  }
+  async function loadVoiceTake() {
+    let range = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(RANGE_KEY) || "null");
+      if (Array.isArray(saved?.range)) range = saved.range;
+    } catch {
+      range = null;
+    }
+    if (!globalThis.indexedDB) return range ? { range } : null;
+    try {
+      const db = await openDb();
+      const take = await new Promise((resolve, reject) => {
+        const request = db.transaction(STORE, "readonly").objectStore(STORE).get("mine");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result || null);
+      });
+      db.close();
+      if (take?.bytes) return take;
+    } catch {
+    }
+    return range ? { range } : null;
+  }
+
   // src/midi.js
   var PPQ = 480;
   var UNIT = PPQ / 96;
@@ -53834,7 +53880,7 @@ ${xml}
   // src/app.js
   var LIBRARY = "lutrin.library.v1";
   var CLOSED = "lutrin.closed.v1";
-  var NAMES = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
+  var NAMES2 = ["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"];
   var player = new Performance();
   var voiceExporting = false;
   var importedAudio = null;
@@ -53853,6 +53899,7 @@ ${xml}
   var instrumentEl = document.querySelector("#instrument");
   var choirEl = document.querySelector("#choir");
   var voicesOnlyEl = document.querySelector("#voices-only");
+  var myVoiceEl = document.querySelector("#my-voice");
   var neuralVoicesEl = document.querySelector("#neural-voices");
   var neuralAvailable = false;
   var voiceLevelsEl = document.querySelector("#voice-levels");
@@ -54068,6 +54115,36 @@ ${xml}
     paintSingers();
     remember();
   });
+  var myVoiceAudio = null;
+  async function paintMyVoice() {
+    if (!myVoiceEl) return;
+    const take = await loadVoiceTake();
+    if (!take?.range) {
+      myVoiceEl.hidden = true;
+      return;
+    }
+    myVoiceEl.hidden = false;
+    myVoiceEl.textContent = `Ma voix ${voiceRangeLabel(take.range)}`;
+    myVoiceEl.dataset.ready = take.bytes ? "1" : "";
+  }
+  myVoiceEl?.addEventListener("click", async () => {
+    const take = await loadVoiceTake();
+    if (!take?.range) return;
+    if (!take.bytes) {
+      statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+      return;
+    }
+    if (myVoiceAudio) {
+      myVoiceAudio.pause();
+      myVoiceAudio = null;
+    }
+    myVoiceAudio = new Audio(URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" })));
+    myVoiceAudio.play().catch(() => {
+      statusEl.textContent = "La voix enregistr\xE9e n'a pas pu \xEAtre lue.";
+    });
+    statusEl.textContent = `Ma voix : ${voiceRangeLabel(take.range)}.`;
+  });
+  paintMyVoice();
   voicesOnlyEl.addEventListener("click", () => {
     if (!score || !allows("instruments")) return;
     score.voicesOnly = !score.voicesOnly;
@@ -58052,7 +58129,7 @@ ${xml}
     button.dataset.midi = String(key.midi);
     button.style.left = `${left}%`;
     button.style.width = `${width}%`;
-    button.setAttribute("aria-label", NAMES[key.midi % 12] + (Math.floor(key.midi / 12) - 1));
+    button.setAttribute("aria-label", NAMES2[key.midi % 12] + (Math.floor(key.midi / 12) - 1));
     return button;
   }
   function paintPlaying(ids, midis) {
@@ -58079,7 +58156,7 @@ ${xml}
     });
   }
   function pitchFromMidi2(midi) {
-    const name = NAMES[(midi % 12 + 12) % 12];
+    const name = NAMES2[(midi % 12 + 12) % 12];
     const octave = Math.floor(midi / 12) - 1;
     if (name.length === 1) return { step: name, octave, accidental: null };
     return { step: name[0], octave, accidental: "#" };

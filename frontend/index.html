@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=EB+Garamond:ital,wght@0,500;1,500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Outfit:wght@420;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=132">
+  <link rel="stylesheet" href="styles.css?v=133">
 </head>
 <body>
   <header class="bar">
@@ -52,6 +52,7 @@
       <button type="button" data-singer="tenor">Tenor</button>
       <button type="button" data-singer="bass">Basse</button>
       <button type="button" id="voices-only" title="Chanter sans les instruments">Voix seules</button>
+      <button type="button" id="my-voice" hidden title="Écouter la voix gardée avec Voix enregistrée">Ma voix</button>
       <button type="button" id="neural-voices" title="Dire les paroles avec les voix neuronales, puis les placer sur les notes" aria-pressed="false">Voix neuronales</button>
       <button type="button" id="voice-levels" aria-expanded="false" aria-controls="voice-mix" title="Volume et enregistrement de chaque voix">Volumes</button>
       <button type="button" id="instrument-levels" aria-expanded="false" aria-controls="instrument-mix" title="Volume et téléchargement de chaque instrument">Instruments</button>
@@ -331,6 +332,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=132"></script>
+  <script src="dist/app.js?v=133"></script>
 </body>
 </html>

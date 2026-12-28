@@ -16841,18 +16841,18 @@
   // src/voice.js
   var SINGERS = {
     // La mélodie reprend le timbre des femmes de « Soleil de notre matin », une seule voix.
-    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 0.9, sine: 0.4, body: 0.2, shine: 0.4, breath: 16e-4, warmHz: 980, rolloff: 4700, low: 55, high: 79, section: 1 },
-    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1, sine: 0.34, body: 0.18, shine: 0.5, breath: 18e-4, warmHz: 1040, rolloff: 4900, low: 52, high: 79, section: 1 },
+    melody: { label: "M\xE9lodie", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.32, presence: 1.15, sine: 0.4, body: 0.2, shine: 0.48, breath: 12e-4, warmHz: 980, rolloff: 5200, low: 55, high: 79, section: 1 },
+    solo: { label: "Soliste", shift: [0.9, 1.04, 1.14, 1.18], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.06, chestHz: 740, warmth: 0.3, presence: 1.2, sine: 0.34, body: 0.18, shine: 0.55, breath: 12e-4, warmHz: 1040, rolloff: 5400, low: 52, high: 79, section: 1 },
     // Chœur de « Soleil de notre matin », voix sans instruments.
     // Femmes aiguës : autour de do5, du mi bémol 4 au fa dièse 5, formants vers 700, 1220 et 2910 Hz.
-    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 0.95, sine: 0.42, body: 0.2, shine: 0.42, breath: 16e-4, warmHz: 980, rolloff: 4800, low: 63, high: 78, section: 3 },
+    soprano: { label: "Soprano", shift: [0.88, 1.02, 1.12, 1.16], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 7, chest: 0.08, chestHz: 700, warmth: 0.28, presence: 1.15, sine: 0.42, body: 0.2, shine: 0.5, breath: 12e-4, warmHz: 980, rolloff: 5300, low: 63, high: 78, section: 1 },
     // Femmes plus graves du même chœur : autour de fa4, du si bémol 3 au ré5, formants vers 670, 1150 et 2760 Hz.
-    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.7, sine: 0.5, body: 0.3, shine: 0.3, breath: 2e-3, warmHz: 820, rolloff: 4100, low: 58, high: 74, section: 3 },
+    alto: { label: "Alto", shift: [0.84, 0.96, 1.06, 1.1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.6, chest: 0.14, chestHz: 560, warmth: 0.55, presence: 0.9, sine: 0.5, body: 0.3, shine: 0.36, breath: 14e-4, warmHz: 820, rolloff: 4500, low: 58, high: 74, section: 1 },
     // Hommes du chœur : du si bémol 3 au mi bémol 4 dans l'enregistrement, formants vers 620, 1030 et 2550 Hz.
     // Le ténor garde l'étendue écrite, du do3 au mi5.
-    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.46, sine: 0.5, body: 0.34, shine: 0.26, breath: 22e-4, warmHz: 660, rolloff: 3400, low: 48, high: 76, section: 3 },
+    tenor: { label: "Tenor", shift: [0.78, 0.86, 0.98, 1.06], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 6.2, chest: 0.2, chestHz: 460, warmth: 0.74, presence: 0.7, sine: 0.5, body: 0.34, shine: 0.32, breath: 14e-4, warmHz: 660, rolloff: 3900, low: 48, high: 76, section: 1 },
     // Hommes graves : fondamentale vers mi bémol 3, formants vers 560, 940 et 2340 Hz. Octave écrite, du mi2 au sol4.
-    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.3, sine: 0.58, body: 0.42, shine: 0.22, breath: 2e-3, warmHz: 500, rolloff: 2600, low: 40, high: 67, section: 3 }
+    bass: { label: "Basse", shift: [0.7, 0.78, 0.9, 1], rate: 0, cents: 0, portamento: 0.02, spread: 0, tilt: 5.8, chest: 0.28, chestHz: 340, warmth: 0.92, presence: 0.48, sine: 0.58, body: 0.42, shine: 0.26, breath: 14e-4, warmHz: 500, rolloff: 3100, low: 40, high: 67, section: 1 }
   };
 
   // src/theory.js
@@ -18693,6 +18693,72 @@
     return new TextDecoder("utf-8").decode(data);
   }
 
+  // src/saved-voice.js
+  var DB = "lutrin-voice";
+  var STORE = "take";
+  var RANGE_KEY = "lutrin.voice.v1";
+  var NAMES = ["Do", "Do\u266F", "R\xE9", "R\xE9\u266F", "Mi", "Fa", "Fa\u266F", "Sol", "Sol\u266F", "La", "La\u266F", "Si"];
+  function midiLabel(midi) {
+    const value = Math.round(Number(midi) || 0);
+    return `${NAMES[(value % 12 + 12) % 12]}${Math.floor(value / 12) - 1}`;
+  }
+  function voiceRangeLabel(range) {
+    if (!Array.isArray(range) || range.length < 2) return "";
+    return `${midiLabel(range[0])} \xE0 ${midiLabel(range[1])}`;
+  }
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+  }
+  async function saveVoiceTake(take) {
+    const range = take?.range;
+    if (Array.isArray(range) && range.length >= 2) {
+      localStorage.setItem(RANGE_KEY, JSON.stringify({ range, at: take.at || Date.now() }));
+    }
+    if (!globalThis.indexedDB || !take?.bytes) return;
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put({
+        range: take.range,
+        at: take.at || Date.now(),
+        type: take.type || "audio/webm",
+        bytes: take.bytes
+      }, "mine");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+  async function loadVoiceTake() {
+    let range = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(RANGE_KEY) || "null");
+      if (Array.isArray(saved?.range)) range = saved.range;
+    } catch {
+      range = null;
+    }
+    if (!globalThis.indexedDB) return range ? { range } : null;
+    try {
+      const db = await openDb();
+      const take = await new Promise((resolve, reject) => {
+        const request = db.transaction(STORE, "readonly").objectStore(STORE).get("mine");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result || null);
+      });
+      db.close();
+      if (take?.bytes) return take;
+    } catch {
+    }
+    return range ? { range } : null;
+  }
+
   // src/tools/audio.js
   var import_lamejs = __toESM(require_js(), 1);
   var import_MPEGMode = __toESM(require_MPEGMode(), 1);
@@ -18702,7 +18768,7 @@
   // src/tools/words.js
   var MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
   var MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-  var NAMES = ["Do", "R\xE9", "Mi", "Fa", "Sol", "La", "Si"];
+  var NAMES2 = ["Do", "R\xE9", "Mi", "Fa", "Sol", "La", "Si"];
   var SHARP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
   var SHARP_MARK = ["", "#", "", "#", "", "", "#", "", "#", "", "#", ""];
   var FLAT_MARK = ["", "b", "", "b", "", "", "b", "", "b", "", "b", ""];
@@ -18829,9 +18895,9 @@
     const value = (pc % 12 + 12) % 12;
     if (!flats) {
       const step = SHARP[value];
-      return NAMES[step] + (SHARP_MARK[value] === "#" ? "\u266F" : "");
+      return NAMES2[step] + (SHARP_MARK[value] === "#" ? "\u266F" : "");
     }
-    return NAMES[FLAT_STEP[value]] + (FLAT_MARK[value] === "b" ? "\u266D" : "");
+    return NAMES2[FLAT_STEP[value]] + (FLAT_MARK[value] === "b" ? "\u266D" : "");
   }
   function camelot(key) {
     const minor = String(key).endsWith("m");
@@ -19845,6 +19911,7 @@ ${cue.text}`).join("\n\n")}`;
       actions.append(go, back);
       panel.append(title, english, help, form, actions, status, result);
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (tool2.id === "voice-clone") showSavedVoice(result, status);
     }
   }
   function actionLabel(tool2) {
@@ -20293,23 +20360,30 @@ ${cue.text}`).join("\n\n")}`;
     if (tool2.kind === "transcribe") return transcribe(result, status);
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (tool2.kind === "live") return livePitch(tool2, stream, result, status);
-    const recorder = new MediaRecorder(stream);
+    const recorder = voiceRecorder(stream);
     const chunks = [];
-    recorder.addEventListener("dataavailable", (event2) => chunks.push(event2.data));
+    recorder.addEventListener("dataavailable", (event2) => {
+      if (event2.data?.size) chunks.push(event2.data);
+    });
     const done = new Promise((resolve) => recorder.addEventListener("stop", resolve));
-    recorder.start();
+    recorder.start(250);
     status.textContent = "Enregistrement\u2026 encore 6 secondes.";
     await wait(6e3);
+    if (recorder.state === "recording") recorder.requestData();
     recorder.stop();
     stream.getTracks().forEach((track2) => track2.stop());
     await done;
-    const blob = new Blob(chunks);
+    const type = recorder.mimeType || chunks[0]?.type || "audio/webm";
+    const blob = new Blob(chunks, { type });
     const decoded = await decodeBlob(blob);
     if (tool2.kind === "voice") {
       const notes = melodyMidi(decoded, 0.1).filter((note) => note);
       const range = notes.length ? [Math.min(...notes), Math.max(...notes)] : [57, 76];
-      localStorage.setItem(VOICE_KEY, JSON.stringify({ range, at: Date.now() }));
-      status.textContent = `Tessiture gard\xE9e : ${noteName(range[0])} \xE0 ${noteName(range[1])}. Le timbre n'est pas copi\xE9.`;
+      const bytes = await blob.arrayBuffer();
+      await saveVoiceTake({ range, at: Date.now(), type, bytes });
+      showVoiceTake(result, { range, type, bytes }, decoded.channels[0]);
+      status.textContent = `Votre voix est gard\xE9e : ${voiceRangeLabel(range)}.`;
+      result.scrollIntoView({ block: "nearest" });
       return;
     }
     const score = composeSong({ preset: "pop", title: "Fredonnement", melody: melodyMidi(decoded, 0.25), key: input.key || "C" });
@@ -20850,6 +20924,72 @@ Refrain : ${found.chorus.join(" / ") || "aucune ligne r\xE9p\xE9t\xE9e"}`, resul
     } catch {
       return null;
     }
+  }
+  function voiceRecorder(stream) {
+    const types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+    const mime = types.find((type) => globalThis.MediaRecorder?.isTypeSupported?.(type));
+    return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  }
+  function showVoiceTake(result, take, channel) {
+    result.replaceChildren();
+    const label = document.createElement("p");
+    label.className = "voice-kept";
+    label.textContent = take.range ? `Ma voix : ${voiceRangeLabel(take.range)}.` : "Ma voix enregistr\xE9e.";
+    result.append(label);
+    if (channel?.length) {
+      const canvas = document.createElement("canvas");
+      canvas.className = "voice-wave";
+      canvas.width = 640;
+      canvas.height = 88;
+      canvas.setAttribute("aria-label", "Forme de la voix enregistr\xE9e");
+      drawVoiceWave(canvas, channel);
+      result.append(canvas);
+    }
+    if (take.bytes) {
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.src = URL.createObjectURL(new Blob([take.bytes], { type: take.type || "audio/webm" }));
+      audio.setAttribute("aria-label", "\xC9couter ma voix enregistr\xE9e");
+      result.append(audio);
+    }
+  }
+  function drawVoiceWave(canvas, channel) {
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fffaf2";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#8c2f2a";
+    ctx.beginPath();
+    const step = Math.max(1, Math.floor(channel.length / canvas.width));
+    for (let x = 0; x < canvas.width; x += 1) {
+      let min = 1;
+      let max = -1;
+      for (let index = 0; index < step; index += 1) {
+        const value = channel[x * step + index] || 0;
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
+      const y1 = (1 - max) * canvas.height / 2;
+      const y2 = (1 - min) * canvas.height / 2;
+      ctx.moveTo(x + 0.5, y1);
+      ctx.lineTo(x + 0.5, Math.max(y1 + 1, y2));
+    }
+    ctx.stroke();
+  }
+  async function showSavedVoice(result, status) {
+    const take = await loadVoiceTake();
+    if (!take) return;
+    let channel = null;
+    if (take.bytes) {
+      try {
+        const decoded = await decodeBytes(new Uint8Array(take.bytes));
+        channel = decoded.channels[0];
+      } catch {
+        channel = null;
+      }
+    }
+    showVoiceTake(result, take, channel);
+    if (take.range) status.textContent = `Voix d\xE9j\xE0 gard\xE9e : ${voiceRangeLabel(take.range)}.`;
   }
   function messageOf(error) {
     if (error?.message === "fichier") return "Choisissez un fichier.";
