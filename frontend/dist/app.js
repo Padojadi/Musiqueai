@@ -52730,7 +52730,7 @@ ${xml}
     const heading = Math.max(
       72,
       titleSize + 16,
-      28 + composerDraw + arrangerDraw + 16 + (6 + composerDraw) + (6 + arrangerDraw)
+      28 + composerDraw + arrangerDraw + 16 + 2 * (6 + composerDraw) + 2 * (6 + arrangerDraw)
     );
     const layouts = [];
     let lineTop = heading;
@@ -53446,8 +53446,8 @@ ${xml}
     const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
     const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
     const credits = [
-      ["composer", score2.composer, 8 + composerSize + 1.5 + (6 + composerSize), composer, composerSize],
-      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5 + (6 + arrangerSize), arranger, arrangerSize]
+      ["composer", score2.composer, 8 + composerSize + 1.5 + 2 * (6 + composerSize), composer, composerSize],
+      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5 + 2 * (6 + arrangerSize), arranger, arrangerSize]
     ];
     for (const [kind, value, y, look, size] of credits) {
       const text2 = svgText(value || "", width - 16, y, "end", String(size));

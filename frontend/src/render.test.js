@@ -233,8 +233,8 @@ test("la partition s'écrit en SVG, avec les notes, l'armure et les deux portée
   assert.equal(composer.getAttribute("text-anchor"), "end");
   assert.ok(Number(composer.getAttribute("x")) > Number(title.getAttribute("x")));
   assert.ok(Number(arranger.getAttribute("y")) > Number(composer.getAttribute("y")));
-  assert.equal(Number(composer.getAttribute("y")), 8 + 13 + 1.5 + (6 + 13));
-  assert.equal(Number(arranger.getAttribute("y")), 14 + 13 + 13 + 1.5 + (6 + 13));
+  assert.equal(Number(composer.getAttribute("y")), 8 + 13 + 1.5 + 2 * (6 + 13));
+  assert.equal(Number(arranger.getAttribute("y")), 14 + 13 + 13 + 1.5 + 2 * (6 + 13));
   headed.creditStyle = {
     composer: { font: "Caveat", size: 18, bold: true, italic: true, color: "#8c2f2a" },
     arranger: { font: "Outfit", size: 12, color: "#1d4e89" },
@@ -521,8 +521,8 @@ test("le PDF garde une seule taille pour toutes les paroles", async () => {
   assert.equal(sizes.length, 6);
   assert.deepEqual([...new Set(sizes)], ["23"]);
   assert.equal(host.querySelector("[data-lyric-line]"), null);
-  assert.equal(Number(host.querySelector("[data-heading='composer']").getAttribute("y")), 8 + 18 + 1.5 + (6 + 18));
-  assert.equal(Number(host.querySelector("[data-heading='arranger']").getAttribute("y")), 14 + 18 + 18 + 1.5 + (6 + 18));
+  assert.equal(Number(host.querySelector("[data-heading='composer']").getAttribute("y")), 8 + 18 + 1.5 + 2 * (6 + 18));
+  assert.equal(Number(host.querySelector("[data-heading='arranger']").getAttribute("y")), 14 + 18 + 18 + 1.5 + 2 * (6 + 18));
 });
 
 test("les mesures chargées s'élargissent, les mesures légères se resserrent", async () => {
