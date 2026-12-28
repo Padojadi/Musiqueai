@@ -84,9 +84,12 @@ export function pageBreaks(spans, limit) {
   return pages;
 }
 
-export function attachScore(pdf, xml) {
-  if (!xml) return pdf;
-  return concat([pdf, text(`\n%LUTRIN\n${xml}\n`)]);
+export function attachScore(pdf, xml, json) {
+  if (!xml && !json) return pdf;
+  const parts = [pdf];
+  if (json) parts.push(text(`\n%LUTRINJSON\n${json}\n`));
+  if (xml) parts.push(text(`\n%LUTRIN\n${xml}\n`));
+  return concat(parts);
 }
 
 function loadImage(url) {

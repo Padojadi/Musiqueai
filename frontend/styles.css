@@ -121,8 +121,9 @@ svg [data-correction="1"] { filter: drop-shadow(0 0 0.6px #2458a6); }
 .toolbar button:hover, .bar button:hover { background: var(--sheet); }
 button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
 .bar button.play, .bar button.play[aria-pressed="true"] {
-  background: var(--moss);
+  background: var(--wax-dark);
   color: white;
+  font-weight: 700;
 }
 .bar button#mic[aria-pressed="true"] {
   background: var(--wax);

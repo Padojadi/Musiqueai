@@ -477,18 +477,14 @@ function paintScore(container, score, options = {}) {
       }
       for (const group of groups) group.beams = createBeams(group.tickables, group.events, group.stem);
       const noteWidth = Math.max(48, columns[0].stave.getNoteEndX() - columns[0].stave.getNoteStartX() - 6);
-      if (options.compact) {
-        const byStaff = new Map();
-        groups.forEach((group, index) => {
-          const id = group.column.model.id;
-          if (!byStaff.has(id)) byStaff.set(id, []);
-          byStaff.get(id).push(voices[index]);
-        });
-        for (const staffVoices of byStaff.values()) {
-          new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
-        }
-      } else {
-        new Formatter().joinVoices(voices).format(voices, noteWidth);
+      const byStaff = new Map();
+      groups.forEach((group, index) => {
+        const id = group.column.model.id;
+        if (!byStaff.has(id)) byStaff.set(id, []);
+        byStaff.get(id).push(voices[index]);
+      });
+      for (const staffVoices of byStaff.values()) {
+        new Formatter().joinVoices(staffVoices).format(staffVoices, noteWidth);
       }
       spreadVoicesEvenly(groups, noteWidth);
       const widthMark = document.createElementNS("http://www.w3.org/2000/svg", "rect");

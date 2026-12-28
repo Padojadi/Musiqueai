@@ -1975,18 +1975,24 @@ export function exportMusicXml(score) {
             const chord = pitchIndex > 0 ? "<chord/>" : "";
             return `${chord}<pitch><step>${stepName[pitch.step]}</step>${acc}<octave>${pitch.octave}</octave></pitch>`;
           });
+        const hidden = event.rest && event.hidden ? ' print-object="no"' : "";
+        const voice = event.voice === 2 ? "<voice>2</voice>" : "";
+        const tie = event.tie && !event.rest ? '<tie type="start"/>' : "";
         return backup + heads.map((head) => (
-          `<note>${head}<duration>${duration}</duration>${dot}<type>${typeName[event.duration] || "quarter"}</type>${lyric}${staff}</note>`
+          `<note${hidden}>${head}<duration>${duration}</duration>${voice}${dot}<type>${typeName[event.duration] || "quarter"}</type>${tie}${lyric}${staff}</note>`
         )).join("");
       }).join("");
     }).join("");
     const attributes = index === 0
       ? `<attributes><divisions>${divisions}</divisions><key><fifths>${fifths}</fifths><mode>${major ? "major" : "minor"}</mode></key><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time>${score.staves.map((stave, staveIndex) => `<clef${score.staves.length > 1 ? ` number="${staveIndex + 1}"` : ""}><sign>${{ treble: "G", bass: "F", alto: "C", tenor: "C", percussion: "percussion" }[stave.clef]}</sign><line>${{ treble: 2, bass: 4, alto: 3, tenor: 4, percussion: 2 }[stave.clef]}</line></clef>`).join("")}${score.staves.length > 1 ? `<staves>${score.staves.length}</staves>` : ""}</attributes>`
       : "";
+    const startBar = measure.startRepeat
+      ? `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>`
+      : "";
     const barline = measure.endBar === "final" || measure.endRepeat
       ? `<barline location="right">${measure.endRepeat ? "<bar-style>light-heavy</bar-style><repeat direction=\"backward\"/>" : "<bar-style>light-heavy</bar-style>"}</barline>`
       : "";
-    return `<measure number="${index + 1}">${attributes}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
+    return `<measure number="${index + 1}">${attributes}${startBar}<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>${notes}${barline}</measure>`;
   }).join("");
   const title = score.title || "Sans titre";
   const credits = [
