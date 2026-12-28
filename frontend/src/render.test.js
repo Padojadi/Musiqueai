@@ -524,3 +524,55 @@ test("le PDF garde une seule taille pour toutes les paroles", async () => {
   assert.equal(Number(host.querySelector("[data-heading='composer']").getAttribute("y")), 8 + 18 + 1.5 + (6 + 18));
   assert.equal(Number(host.querySelector("[data-heading='arranger']").getAttribute("y")), 14 + 18 + 18 + 1.5 + (6 + 18));
 });
+
+test("les mesures chargées s'élargissent, les mesures légères se resserrent", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='score'></div></body></html>");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.SVGElement = dom.window.SVGElement;
+  dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 16, height: 16 });
+
+  const { createScore, insertEvent, makeEvent } = await import("./score.js");
+  const { renderScore } = await import("./render.js");
+  const host = document.getElementById("score");
+  const score = createScore();
+  score.measures = score.measures.slice(0, 4);
+  const stave = score.staves[0].id;
+  for (let index = 0; index < 4; index += 1) {
+    insertEvent(score, stave, 0, index, makeEvent({
+      pitches: [{ step: "c", octave: 4, accidental: null }],
+      duration: "q",
+    }));
+  }
+  insertEvent(score, stave, 1, 0, makeEvent({
+    pitches: [{ step: "e", octave: 4, accidental: null }],
+    duration: "h",
+  }));
+  insertEvent(score, stave, 1, 1, makeEvent({
+    pitches: [{ step: "d", octave: 4, accidental: null }],
+    duration: "h",
+  }));
+  insertEvent(score, stave, 2, 0, makeEvent({
+    pitches: [{ step: "c", octave: 4, accidental: null }],
+    duration: "w",
+  }));
+  for (let index = 0; index < 8; index += 1) {
+    insertEvent(score, stave, 3, index, makeEvent({
+      pitches: [{ step: "g", octave: 4, accidental: null }],
+      duration: "8",
+    }));
+  }
+  for (const compact of [false, true]) {
+    renderScore(host, score, { width: 1120, compact });
+    const widths = [0, 1, 2, 3].map((measure) => Number(host.querySelector(`[data-measure-width="${measure}"]`)?.getAttribute("data-width")));
+    assert.equal(host.querySelector('[data-measure-width="0"]')?.getAttribute("data-figures"), "4");
+    assert.equal(host.querySelector('[data-measure-width="1"]')?.getAttribute("data-figures"), "2");
+    assert.equal(host.querySelector('[data-measure-width="2"]')?.getAttribute("data-figures"), "1");
+    assert.equal(host.querySelector('[data-measure-width="3"]')?.getAttribute("data-figures"), "8");
+    assert.ok(widths[0] > widths[1]);
+    assert.ok(widths[1] > widths[2]);
+    assert.ok(widths[3] > widths[0]);
+    assert.ok(widths[3] > widths[1]);
+    assert.ok(widths.every((width) => width > 40));
+  }
+});
