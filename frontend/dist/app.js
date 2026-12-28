@@ -52976,7 +52976,6 @@ ${xml}
         );
         for (let lyricLine = 1; lyricLine <= lines2; lyricLine += 1) {
           const y = lyricLineY(system, staveIndex, tail, model.clef) + (lyricLine - 1) * (look.size + 10);
-          drawLyricBaseline(context, system[staveIndex], y, lyricLine, lyricLine === (score2.lyricLine || 1));
           for (const item of slice) drawLyricTexts(context, item.events[model.id] || [], notes, y, look, lyricLine);
         }
       }
@@ -53294,9 +53293,51 @@ ${xml}
     if (overflow) svg.setAttribute("data-overflow", "1");
     else svg.removeAttribute("data-overflow");
   }
+  function lyricSlot(svg, systems, text2) {
+    const noteId = String(text2.getAttribute("data-note-id") || "").replace(/"/g, "");
+    const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`) || svg.querySelector(`[data-note-id="${noteId}"]`);
+    const anchor = note ? boxOf(note) : boxOf(text2);
+    return anchor ? slotOf(systems, anchor) : null;
+  }
+  function lyricsNeedRoom(svg, systems, lyrics) {
+    for (const text2 of lyrics) {
+      const box = boxOf(text2);
+      const slot = lyricSlot(svg, systems, text2);
+      if (!box || !slot) continue;
+      if (box.width > slot.right - slot.left - 6) return true;
+    }
+    for (let index = 0; index < lyrics.length - 1; index += 1) {
+      const box = boxOf(lyrics[index]);
+      const next = boxOf(lyrics[index + 1]);
+      if (!box || !next) continue;
+      if (Math.abs(box.y - next.y) > 8) continue;
+      if (box.right + 2 > next.x) return true;
+    }
+    return false;
+  }
+  function fitLyricsTogether(svg, systems) {
+    const lyrics = [...svg.querySelectorAll("[data-lyric]")];
+    if (!lyrics.length) return;
+    for (let step = 0; step < 12; step += 1) {
+      if (!lyricsNeedRoom(svg, systems, lyrics)) break;
+      const size = Number(lyrics[0].getAttribute("font-size")) || 12;
+      if (size <= 10) break;
+      for (const text2 of lyrics) text2.setAttribute("font-size", String(size - 1));
+    }
+    for (const mark of svg.querySelectorAll("[data-lyric-mark]")) {
+      const text2 = mark.nextElementSibling;
+      const box = text2 ? boxOf(text2) : null;
+      if (!box) continue;
+      mark.setAttribute("x", String(box.x - 3));
+      mark.setAttribute("y", String(box.y - 1));
+      mark.setAttribute("width", String(box.width + 6));
+      mark.setAttribute("height", String(box.height + 2));
+    }
+  }
   function containInMeasures(svg) {
     const systems = measureSystems(svg);
     if (!systems.length) return;
+    fitLyricsTogether(svg, systems);
     for (const text2 of svg.querySelectorAll("[data-lyric]")) {
       const noteId = String(text2.getAttribute("data-note-id") || "").replace(/"/g, "");
       const note = svg.querySelector(`[data-note-id="${noteId}"] .vf-notehead`) || svg.querySelector(`[data-note-id="${noteId}"]`);
@@ -53304,17 +53345,9 @@ ${xml}
       const slot = anchor ? slotOf(systems, anchor) : null;
       if (!slot) continue;
       const inset = 3;
-      const room = slot.right - slot.left - inset * 2;
       for (let step = 0; step < 8; step += 1) {
         const box = boxOf(text2);
         if (!box) break;
-        if (box.width > room) {
-          const size = Number(text2.getAttribute("font-size")) || 12;
-          if (size > 10) {
-            text2.setAttribute("font-size", String(size - 1));
-            continue;
-          }
-        }
         if (box.x >= slot.left + inset && box.right <= slot.right - inset) break;
         const width = box.width;
         let x = Number(text2.getAttribute("x")) || (box.x + box.right) / 2;
@@ -53327,22 +53360,6 @@ ${xml}
       }
     }
     const lyrics = [...svg.querySelectorAll("[data-lyric]")];
-    for (let step = 0; step < 6; step += 1) {
-      let tight = false;
-      for (let index = 0; index < lyrics.length; index += 1) {
-        const box = boxOf(lyrics[index]);
-        const next = lyrics[index + 1] ? boxOf(lyrics[index + 1]) : null;
-        if (!box || !next) continue;
-        if (Math.abs(box.y - next.y) > 8) continue;
-        if (box.right + 2 <= next.x) continue;
-        tight = true;
-        for (const text2 of [lyrics[index], lyrics[index + 1]]) {
-          const size = Number(text2.getAttribute("font-size")) || 12;
-          if (size > 9) text2.setAttribute("font-size", String(size - 1));
-        }
-      }
-      if (!tight) break;
-    }
     for (let step = 0; step < 4; step += 1) {
       let moved = false;
       for (let index = 0; index < lyrics.length - 1; index += 1) {
@@ -53361,6 +53378,7 @@ ${xml}
       }
       if (!moved) break;
     }
+    if (lyricsNeedRoom(svg, systems, lyrics)) fitLyricsTogether(svg, systems);
   }
   function shiftLyric(text2, delta, systems) {
     const noteId = String(text2.getAttribute("data-note-id") || "").replace(/"/g, "");
@@ -53409,8 +53427,8 @@ ${xml}
     const composerSize = compact ? Math.max(composer.size, Math.round(composer.size * 18 / 13)) : composer.size;
     const arrangerSize = compact ? Math.max(arranger.size, Math.round(arranger.size * 18 / 13)) : arranger.size;
     const credits = [
-      ["composer", score2.composer, 8 + composerSize, composer, composerSize],
-      ["arranger", score2.arranger, 14 + composerSize + arrangerSize, arranger, arrangerSize]
+      ["composer", score2.composer, 8 + composerSize + 1.5, composer, composerSize],
+      ["arranger", score2.arranger, 14 + composerSize + arrangerSize + 1.5, arranger, arrangerSize]
     ];
     for (const [kind, value, y, look, size] of credits) {
       const text2 = svgText(value || "", width - 16, y, "end", String(size));
@@ -53556,20 +53574,6 @@ ${xml}
       }
     }
     return depth;
-  }
-  function drawLyricBaseline(context, staves, y, lyricLine = 1, active = false) {
-    if (!staves.length) return;
-    const first2 = staves[0];
-    const last = staves[staves.length - 1];
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("data-lyric-line", String(lyricLine));
-    line.setAttribute("x1", String(first2.getX()));
-    line.setAttribute("x2", String(last.getX() + last.getWidth()));
-    line.setAttribute("y1", String(y));
-    line.setAttribute("y2", String(y));
-    line.setAttribute("stroke", active ? "#8c2f2a" : "#c4b6a4");
-    line.setAttribute("stroke-width", "1");
-    context.svg.appendChild(line);
   }
   function drawLyricTexts(context, events, notes, y, look, lyricLine = 1) {
     const svg = context.svg;
