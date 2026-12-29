@@ -1315,24 +1315,58 @@ function hideMeasures(stave, from, to) {
   stave.spans = mergeSpans(next);
 }
 
-/** Insère un intermède d'instruments entre deux systèmes. Le chant reprend après. */
-export function addInterlude(score, choice, afterSystem = 1, measures = null, withPiano = false) {
+function chosenSystems(score, systems) {
+  const total = systemCount(score);
+  if (!Array.isArray(systems) || !systems.length) {
+    return Array.from({ length: total }, (_, index) => index + 1);
+  }
+  return [...new Set(systems
+    .map((number) => Math.round(Number(number)))
+    .filter((number) => number >= 1 && number <= total))].sort((a, b) => a - b);
+}
+
+/** Insère des mesures d'instruments. Les portées déjà là se taisent sur ce passage. */
+function insertInstrumentMeasures(score, choice, at, measures, withPiano) {
   const parts = preludeParts(choice);
   if (!parts.length && !withPiano) return null;
-  const systems = systemCount(score);
-  const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
-  const at = Math.min(score.measures.length, after * BORROW_SYSTEM);
   const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
   const known = new Set(score.staves.map((stave) => stave.id));
-  insertMeasures(score, at, count);
+  const start = insertMeasures(score, at, count);
   for (const stave of score.staves) {
-    if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+    if (known.has(stave.id)) hideMeasures(stave, start, start + count - 1);
   }
-  const span = { from: at, to: at + count - 1 };
+  const span = { from: start, to: start + count - 1 };
   const ids = parts.length ? addInstruments(score, choice, null, span) : [];
   const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
   if (withPiano && !pianoAlready) ids.push(...addInstruments(score, "piano", null, span));
-  return { ids, count, at, after };
+  return { ids, count, at: start };
+}
+
+/** Insère un intermède d'instruments entre deux systèmes. Le chant reprend après. */
+export function addInterlude(score, choice, afterSystem = 1, measures = null, withPiano = false) {
+  const systems = systemCount(score);
+  const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+  const at = Math.min(score.measures.length, after * BORROW_SYSTEM);
+  const placed = insertInstrumentMeasures(score, choice, at, measures, withPiano);
+  if (!placed) return null;
+  return { ...placed, after };
+}
+
+/**
+ * Ajoute un ou plusieurs instruments avant ou après un système, ou un groupe de systèmes.
+ * `systems` vide : tous les systèmes. Avant : devant le premier. Après : derrière le dernier.
+ */
+export function addInstrumentSide(score, choice, systems, side, measures = null, withPiano = false) {
+  const chosen = chosenSystems(score, systems);
+  if (!chosen.length) return null;
+  const before = side === "before";
+  const anchor = before ? chosen[0] : chosen[chosen.length - 1];
+  const at = before
+    ? Math.min(score.measures.length, (anchor - 1) * BORROW_SYSTEM)
+    : Math.min(score.measures.length, anchor * BORROW_SYSTEM);
+  const placed = insertInstrumentMeasures(score, choice, at, measures, withPiano);
+  if (!placed) return null;
+  return { ...placed, side: before ? "before" : "after", system: anchor, systems: chosen };
 }
 
 /** Insère le passage à la mesure demandée, sans écraser ce qui suit. */

@@ -23,6 +23,7 @@ import {
   addPart,
   addStaffGroup,
   addInstruments,
+  addInstrumentSide,
   addPrelude,
   addInterlude,
   clampPreludeLine,
@@ -1671,11 +1672,47 @@ function systemPhrase(systems) {
   return `sur les systèmes ${systems.join(", ")}`;
 }
 
+function instrumentSidePhrase(systems, side) {
+  const before = side === "before";
+  if (!systems) return before ? "avant tous les systèmes" : "après tous les systèmes";
+  if (systems.length === 1) return before ? `avant le système ${systems[0]}` : `après le système ${systems[0]}`;
+  return before
+    ? `avant les systèmes ${systems.join(", ")}`
+    : `après les systèmes ${systems.join(", ")}`;
+}
+
 function addInstrumentChoice() {
   if (!score || !allows("harmoniser")) return;
   const systems = chosenInstrumentSystems();
   if (Array.isArray(systems) && !systems.length) {
     reportHarmony("Choisissez un ou plusieurs systèmes.");
+    return;
+  }
+  const place = document.querySelector("#instrument-place")?.value || "on";
+  if (place === "before" || place === "after") {
+    commit();
+    const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+    const placed = addInstrumentSide(score, instrumentAddEl?.value, systems, place, 4, withPiano);
+    if (!placed) {
+      past.pop();
+      reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+      return;
+    }
+    staveId = placed.ids[0] || staveId;
+    cursor = { measureIndex: placed.at, eventIndex: 0 };
+    selectedId = null;
+    selection = null;
+    remember();
+    draw();
+    const names = placed.ids
+      .map((id) => score.staves.find((stave) => stave.id === id))
+      .filter(Boolean)
+      .map((stave) => (stave.part === "piano" ? "Piano, clé de sol et clé de fa" : stave.name));
+    const unique = names.filter((name, index) => names.indexOf(name) === index);
+    const where = instrumentSidePhrase(systems, place);
+    reportHarmony(unique.length > 1
+      ? `Instruments ajoutés ${where} : ${unique.join(", ")}. Le chant reprend ensuite.`
+      : `Instrument ajouté ${where} : ${unique[0]}. Le chant reprend ensuite.`);
     return;
   }
   commit();
