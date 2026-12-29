@@ -18580,23 +18580,45 @@
     }
     stave.spans = mergeSpans(next);
   }
-  function addInterlude(score2, choice, afterSystem = 1, measures = null, withPiano = false) {
+  function chosenSystems(score2, systems) {
+    const total = systemCount(score2);
+    if (!Array.isArray(systems) || !systems.length) {
+      return Array.from({ length: total }, (_, index) => index + 1);
+    }
+    return [...new Set(systems.map((number) => Math.round(Number(number))).filter((number) => number >= 1 && number <= total))].sort((a, b) => a - b);
+  }
+  function insertInstrumentMeasures(score2, choice, at, measures, withPiano) {
     const parts = preludeParts(choice);
     if (!parts.length && !withPiano) return null;
-    const systems = systemCount(score2);
-    const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
-    const at = Math.min(score2.measures.length, after * BORROW_SYSTEM);
     const count = Math.max(1, Math.min(8, Math.round(Number(measures) || BORROW_SYSTEM)));
     const known = new Set(score2.staves.map((stave) => stave.id));
-    insertMeasures(score2, at, count);
+    const start = insertMeasures(score2, at, count);
     for (const stave of score2.staves) {
-      if (known.has(stave.id)) hideMeasures(stave, at, at + count - 1);
+      if (known.has(stave.id)) hideMeasures(stave, start, start + count - 1);
     }
-    const span = { from: at, to: at + count - 1 };
+    const span = { from: start, to: start + count - 1 };
     const ids = parts.length ? addInstruments(score2, choice, null, span) : [];
     const pianoAlready = parts.includes("piano") || choice === "group:accompaniment";
     if (withPiano && !pianoAlready) ids.push(...addInstruments(score2, "piano", null, span));
-    return { ids, count, at, after };
+    return { ids, count, at: start };
+  }
+  function addInterlude(score2, choice, afterSystem = 1, measures = null, withPiano = false) {
+    const systems = systemCount(score2);
+    const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
+    const at = Math.min(score2.measures.length, after * BORROW_SYSTEM);
+    const placed = insertInstrumentMeasures(score2, choice, at, measures, withPiano);
+    if (!placed) return null;
+    return { ...placed, after };
+  }
+  function addInstrumentSide(score2, choice, systems, side, measures = null, withPiano = false) {
+    const chosen = chosenSystems(score2, systems);
+    if (!chosen.length) return null;
+    const before = side === "before";
+    const anchor = before ? chosen[0] : chosen[chosen.length - 1];
+    const at = before ? Math.min(score2.measures.length, (anchor - 1) * BORROW_SYSTEM) : Math.min(score2.measures.length, anchor * BORROW_SYSTEM);
+    const placed = insertInstrumentMeasures(score2, choice, at, measures, withPiano);
+    if (!placed) return null;
+    return { ...placed, side: before ? "before" : "after", system: anchor, systems: chosen };
   }
   function pastePassage(score2, measureIndex, passage) {
     if (!passage?.measures?.length) return null;
@@ -56303,11 +56325,39 @@ ${xml}
     if (systems.length === 1) return `sur le syst\xE8me ${systems[0]}`;
     return `sur les syst\xE8mes ${systems.join(", ")}`;
   }
+  function instrumentSidePhrase(systems, side) {
+    const before = side === "before";
+    if (!systems) return before ? "avant tous les syst\xE8mes" : "apr\xE8s tous les syst\xE8mes";
+    if (systems.length === 1) return before ? `avant le syst\xE8me ${systems[0]}` : `apr\xE8s le syst\xE8me ${systems[0]}`;
+    return before ? `avant les syst\xE8mes ${systems.join(", ")}` : `apr\xE8s les syst\xE8mes ${systems.join(", ")}`;
+  }
   function addInstrumentChoice() {
     if (!score || !allows("harmoniser")) return;
     const systems = chosenInstrumentSystems();
     if (Array.isArray(systems) && !systems.length) {
       reportHarmony("Choisissez un ou plusieurs syst\xE8mes.");
+      return;
+    }
+    const place = document.querySelector("#instrument-place")?.value || "on";
+    if (place === "before" || place === "after") {
+      commit();
+      const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
+      const placed = addInstrumentSide(score, instrumentAddEl?.value, systems, place, 4, withPiano);
+      if (!placed) {
+        past.pop();
+        reportHarmony("Choisissez un instrument, ou un groupe d'instruments.");
+        return;
+      }
+      staveId = placed.ids[0] || staveId;
+      cursor = { measureIndex: placed.at, eventIndex: 0 };
+      selectedId = null;
+      selection = null;
+      remember();
+      draw();
+      const names2 = placed.ids.map((id) => score.staves.find((stave) => stave.id === id)).filter(Boolean).map((stave) => stave.part === "piano" ? "Piano, cl\xE9 de sol et cl\xE9 de fa" : stave.name);
+      const unique2 = names2.filter((name, index) => names2.indexOf(name) === index);
+      const where2 = instrumentSidePhrase(systems, place);
+      reportHarmony(unique2.length > 1 ? `Instruments ajout\xE9s ${where2} : ${unique2.join(", ")}. Le chant reprend ensuite.` : `Instrument ajout\xE9 ${where2} : ${unique2[0]}. Le chant reprend ensuite.`);
       return;
     }
     commit();

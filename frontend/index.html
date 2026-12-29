@@ -112,7 +112,12 @@
         <option value="all" selected>Tous les systèmes</option>
       </select>
       <span id="instrument-systems" class="instrument-systems" hidden></span>
-      <button type="button" data-cmd="add-instruments" title="Ajouter l'instrument choisi sur les systèmes choisis">Ajouter</button>
+      <select id="instrument-place" aria-label="Place des instruments" title="Ajouter sur les systèmes, ou avant ou après le système ou le groupe choisi">
+        <option value="on" selected>Sur les systèmes</option>
+        <option value="before">Avant</option>
+        <option value="after">Après</option>
+      </select>
+      <button type="button" data-cmd="add-instruments" title="Ajouter l'instrument choisi sur les systèmes, ou avant ou après">Ajouter</button>
       <label class="prelude-piano" title="Ajouter en même temps le piano, avec la clé de sol et la clé de fa">
         <input id="prelude-piano" type="checkbox">
         Piano, clé de sol et clé de fa
@@ -332,6 +337,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=143"></script>
+  <script src="dist/app.js?v=144"></script>
 </body>
 </html>
