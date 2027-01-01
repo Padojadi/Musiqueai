@@ -56,8 +56,10 @@ import {
   mergeScores,
   neighborNote,
   nextLyricLine,
+  followingLyricLine,
   pasteLyricLine,
   readLyric,
+  writeLyric,
   lyricToSing,
   lyricAt,
   setMeter,
@@ -813,6 +815,23 @@ test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
   assert.equal(shorter.measures[0].events[shorter.staves[0].id][0].lyric, "Au");
   assert.match(exportMusicXml(score), /<lyric number="2"><text>Au<\/text><\/lyric>/);
   assert.equal(nextLyricLine(score, upper, 1), 3);
+  assert.equal(followingLyricLine(score, upper, 1, 1), 2);
+  assert.equal(followingLyricLine(score, upper, 1, 2), 3);
+  assert.equal(followingLyricLine(score, upper, 1, 3), 3);
+});
+
+test("la fin de chant passe à la ligne de paroles suivante", () => {
+  const score = createScore();
+  const stave = score.staves[0].id;
+  insertEvent(score, stave, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], lyric: "Au" }));
+  insertEvent(score, stave, 0, 1, makeEvent({ pitches: [{ step: "d", octave: 4 }], lyric: "clair" }));
+  assert.equal(followingLyricLine(score, stave, 1, 1), 2);
+  const notes = score.measures[0].events[stave];
+  writeLyric(notes[0], 2, "Dans");
+  assert.equal(followingLyricLine(score, stave, 1, 2), 3);
+  assert.equal(followingLyricLine(score, stave, 1, 3), 3);
+  assert.equal(readLyric(notes[0], 1), "Au");
+  assert.equal(readLyric(notes[1], 1), "clair");
 });
 
 test("les chanteurs lisent la syllabe écrite, et un tiret la prolonge", () => {

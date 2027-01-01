@@ -17574,6 +17574,13 @@
     }
     return used + 1;
   }
+  function followingLyricLine(score2, staveId2, voice, current) {
+    const line = Math.max(1, Number(current) || 1);
+    const used = nextLyricLine(score2, staveId2, voice) - 1;
+    const written = voiceEvents(score2, staveId2, voice).some((event) => String(readLyric(event, line) || "").trim());
+    if (!written && line > used) return line;
+    return line + 1;
+  }
   function blankMeasure(score2) {
     const events = {};
     for (const stave of score2.staves) events[stave.id] = [];
@@ -56191,7 +56198,8 @@ ${xml}
       ...allows("paroles") ? [
         { label: "Copier les paroles", run: () => copyLyrics() },
         { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
-        { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") }
+        { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") },
+        { label: "Fin de chant", run: () => finishSongLine() }
       ] : [],
       ...allows("harmoniser") ? [
         { label: selection ? "Harmoniser la s\xE9lection" : "Harmoniser \xE0 4 voix", run: () => runHarmony("harmonize") },
@@ -56734,6 +56742,7 @@ ${xml}
       }
       return;
     }
+    if (cmd === "song-end") return finishSongLine();
     if (cmd === "writing") {
       if (!allows("paroles")) return;
       placingWriting = !placingWriting;
@@ -57978,6 +57987,31 @@ ${xml}
     lyricEl.value = readLyric(next.event, activeLyricLine());
     lyricEl.focus();
     lyricEl.select();
+  }
+  function finishSongLine() {
+    if (!score || !allows("paroles")) return;
+    if (!ensureLyricNote()) {
+      statusEl.textContent = "\xC9crivez d'abord les notes, puis les paroles.";
+      return;
+    }
+    const notes = lyricNotes();
+    if (!notes.length) {
+      statusEl.textContent = "\xC9crivez d'abord les notes, puis les paroles.";
+      return;
+    }
+    const current = activeLyricLine();
+    const next = followingLyricLine(score, staveId, currentVoice(), current);
+    score.showLyrics = true;
+    score.lyricLine = next;
+    follow(notes[0].event.id);
+    remember();
+    draw();
+    showLyricLine();
+    lyricEl.hidden = false;
+    lyricEl.value = readLyric(notes[0].event, next);
+    lyricEl.focus();
+    lyricEl.select();
+    statusEl.textContent = next === current ? `\xC9crivez les paroles de la ligne ${next}, depuis la premi\xE8re note.` : `Fin de chant. Ligne ${next}, depuis la premi\xE8re note.`;
   }
   function extendLyric() {
     if (!ensureLyricNote()) {
