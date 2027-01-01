@@ -408,14 +408,14 @@ function paintScore(container, score, options = {}) {
       for (let staveIndex = 0; staveIndex < lineStaves.length; staveIndex += 1) {
         const model = lineStaves[staveIndex];
         const y = lineTop + offsets[staveIndex];
-        if (inPassage) {
+        if (inPassage || options.selectedMeasure === measureIndex) {
           const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-          wash.setAttribute("data-passage", "1");
+          wash.setAttribute(inPassage ? "data-passage" : "data-selected-measure", "1");
           wash.setAttribute("x", String(x));
           wash.setAttribute("y", String(y + 28));
           wash.setAttribute("width", String(Math.max(8, staveWidth)));
           wash.setAttribute("height", "64");
-          wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
+          wash.setAttribute("fill", inPassage ? "rgba(140, 47, 42, 0.16)" : "rgba(140, 47, 42, 0.12)");
           context.svg.insertBefore(wash, context.svg.firstChild);
         }
         const stave = new Stave(x, y, staveWidth);

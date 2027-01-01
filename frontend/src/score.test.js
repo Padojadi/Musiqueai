@@ -56,10 +56,10 @@ import {
   mergeScores,
   neighborNote,
   nextLyricLine,
-  followingLyricLine,
+  endSongLine,
+  songEndMeasure,
   pasteLyricLine,
   readLyric,
-  writeLyric,
   lyricToSing,
   lyricAt,
   setMeter,
@@ -547,7 +547,7 @@ test("un instrument s'ajoute à un système, à plusieurs, ou à tous", () => {
   assert.deepEqual(violin.spans, [{ from: 0, to: 3 }]);
   assert.equal(staveOnMeasure(violin, 0), true);
   assert.equal(staveOnMeasure(violin, 4), false);
-  assert.equal(systemIndex(4), 2);
+  assert.equal(systemIndex(score, 4), 2);
   const several = addInstruments(score, "flute", [2, 4]);
   const flute = score.staves.find((stave) => stave.id === several[0]);
   assert.deepEqual(flute.spans, [{ from: 4, to: 7 }, { from: 12, to: 15 }]);
@@ -623,9 +623,9 @@ test("un prélude d'instruments s'ajoute au début d'un chant déjà écrit", ()
   assert.equal(staveOnMeasure(wideViolin, 6), false);
   assert.equal(staveOnMeasure(wide.staves[0], 5), false);
   assert.equal(staveOnMeasure(wide.staves[0], 6), true);
-  assert.equal(removeSystems(wide, [1]), 4);
-  assert.equal(wide.preludeMeasures, 2);
-  assert.equal(wide.preludePerLine, 6);
+  assert.equal(removeSystems(wide, [1]), 6);
+  assert.equal(wide.preludeMeasures, 0);
+  assert.equal(wide.preludePerLine, undefined);
 });
 
 test("un intermède d'instruments s'insère entre deux systèmes", () => {
@@ -815,23 +815,40 @@ test("les paroles se copient sur une autre ligne et sur une autre voix", () => {
   assert.equal(shorter.measures[0].events[shorter.staves[0].id][0].lyric, "Au");
   assert.match(exportMusicXml(score), /<lyric number="2"><text>Au<\/text><\/lyric>/);
   assert.equal(nextLyricLine(score, upper, 1), 3);
-  assert.equal(followingLyricLine(score, upper, 1, 1), 2);
-  assert.equal(followingLyricLine(score, upper, 1, 2), 3);
-  assert.equal(followingLyricLine(score, upper, 1, 3), 3);
 });
 
-test("la fin de chant passe à la ligne de paroles suivante", () => {
+test("la fin de chant envoie la mesure suivante à la ligne suivante", () => {
   const score = createScore();
   const stave = score.staves[0].id;
-  insertEvent(score, stave, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], lyric: "Au" }));
-  insertEvent(score, stave, 0, 1, makeEvent({ pitches: [{ step: "d", octave: 4 }], lyric: "clair" }));
-  assert.equal(followingLyricLine(score, stave, 1, 1), 2);
-  const notes = score.measures[0].events[stave];
-  writeLyric(notes[0], 2, "Dans");
-  assert.equal(followingLyricLine(score, stave, 1, 2), 3);
-  assert.equal(followingLyricLine(score, stave, 1, 3), 3);
-  assert.equal(readLyric(notes[0], 1), "Au");
-  assert.equal(readLyric(notes[1], 1), "clair");
+  insertEvent(score, stave, 0, 0, makeEvent({ pitches: [{ step: "c", octave: 4 }], duration: "q" }));
+  insertEvent(score, stave, 1, 0, makeEvent({ pitches: [{ step: "d", octave: 4 }], duration: "q" }));
+  insertEvent(score, stave, 2, 0, makeEvent({ pitches: [{ step: "e", octave: 4 }], duration: "q" }));
+  const ended = endSongLine(score, 1);
+  assert.equal(ended.next, 2);
+  assert.equal(score.measures[1].endBar, "final");
+  score.measures[score.measures.length - 1].endBar = "final";
+  endSongLine(score, 1);
+  assert.equal(score.measures[1].endBar, "final");
+  assert.equal(score.measures.at(-1).endBar, "single");
+  assert.deepEqual(score.lineBreaks, [1]);
+  assert.deepEqual(scoreLines(score, 4).slice(0, 2), [
+    { from: 0, count: 2 },
+    { from: 2, count: 4 },
+  ]);
+  assert.equal(systemIndex(score, 2), 2);
+  assert.equal(score.measures[2].events[stave][0].pitches[0].step, "e");
+  assert.equal(songEndMeasure({ measureIndex: 2, eventIndex: 0 }, undefined, true), 1);
+  assert.equal(songEndMeasure({ measureIndex: 2, eventIndex: 0 }, 1, true), 1);
+  assert.equal(songEndMeasure({ measureIndex: 2, eventIndex: 0 }, undefined, false), 2);
+  const last = createScore();
+  last.measures = last.measures.slice(0, 2);
+  const closed = endSongLine(last, 1);
+  assert.equal(closed.next, 2);
+  assert.equal(last.measures.length, 3);
+  assert.deepEqual(scoreLines(last, 4), [
+    { from: 0, count: 2 },
+    { from: 2, count: 1 },
+  ]);
 });
 
 test("les chanteurs lisent la syllabe écrite, et un tiret la prolonge", () => {

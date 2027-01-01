@@ -49,7 +49,8 @@ import {
   cloneScore,
   copyLyricLine,
   nextLyricLine,
-  followingLyricLine,
+  endSongLine,
+  songEndMeasure,
   pasteLyricLine,
   readLyric,
   writeLyric,
@@ -216,6 +217,8 @@ let creditKind = "composer";
 let cartoucheRange = { start: 0, end: 0 };
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
+let advancedAfterFullMeasure = false;
+let selectedMeasure = null;
 let selection = null;
 let clipboard = null;
 let suppressScoreClick = false;
@@ -1032,6 +1035,7 @@ function snapshotSession() {
     staveId,
     selectedId,
     selectedPitch,
+    selectedMeasure,
     cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
     selection: selection ? { ...selection } : null,
     past,
@@ -1103,6 +1107,7 @@ function showImportedPdf(name, bytes) {
 }
 
 function openScore(next) {
+  advancedAfterFullMeasure = false;
   clearPdfView();
   if (next?.id) setClosed(next.id, false);
   if (score && score.id !== next.id) {
@@ -1124,6 +1129,7 @@ function openScore(next) {
     staveId = saved.staveId;
     selectedId = saved.selectedId;
     selectedPitch = Number.isInteger(saved.selectedPitch) ? saved.selectedPitch : null;
+    selectedMeasure = Number.isInteger(saved.selectedMeasure) ? saved.selectedMeasure : null;
     cursor = { ...saved.cursor };
     selection = saved.selection ? { ...saved.selection } : null;
     past = saved.past;
@@ -1132,7 +1138,9 @@ function openScore(next) {
     staveId = score.staves[0].id;
     selectedId = null;
     selectedPitch = null;
+    selectedMeasure = null;
     cursor = { measureIndex: 0, eventIndex: 0 };
+    advancedAfterFullMeasure = false;
     selection = null;
     past = [];
     future = [];
@@ -1234,6 +1242,7 @@ function draw() {
       cursor: { ...cursor, staveId },
       width: scoreWidth(),
       passage: measureSpan(),
+      selectedMeasure: Number.isInteger(selectedMeasure) ? selectedMeasure : null,
       pitchFocus: pitchFocus(),
       writingId,
       cartoucheEdit: editingCartouche,
@@ -1530,6 +1539,8 @@ function writingMenu() {
       { label: "Copier les paroles", run: () => copyLyrics() },
       { label: "Coller sur une autre ligne", run: () => pasteLyrics("line") },
       { label: "Coller sur les autres voix", run: () => pasteLyrics("voices") },
+    ] : []),
+    ...(allows("ecrire") ? [
       { label: "Fin de chant", run: () => finishSongLine() },
     ] : []),
     ...(allows("harmoniser") ? [
@@ -1599,6 +1610,7 @@ function onContextMenu(event) {
       const index = hit.slots.findIndex((slot) => slot.x > point.x);
       cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
       selectedId = null;
+      selectedMeasure = hit.measureIndex;
       selection = null;
       draw();
     }
@@ -1646,7 +1658,7 @@ function paintInstrumentSystems(reset) {
   const count = systemCount(score);
   const same = Number(instrumentSystemsEl.dataset.count) === count && instrumentSystemsEl.childElementCount === count;
   if (same && !reset) return;
-  const current = systemIndex(cursor?.measureIndex || 0);
+  const current = systemIndex(score, cursor?.measureIndex || 0);
   instrumentSystemsEl.dataset.count = String(count);
   instrumentSystemsEl.replaceChildren();
   for (let number = 1; number <= count; number += 1) {
@@ -1663,7 +1675,7 @@ function paintInstrumentSystems(reset) {
 function chosenInstrumentSystems() {
   const scope = instrumentScopeEl?.value || "all";
   if (scope === "all") return null;
-  if (scope === "current") return [systemIndex(cursor?.measureIndex || 0)];
+  if (scope === "current") return [systemIndex(score, cursor?.measureIndex || 0)];
   const picked = [...(instrumentSystemsEl?.querySelectorAll("input:checked") || [])].map((box) => Number(box.value));
   return picked;
 }
@@ -1738,7 +1750,7 @@ function paintInterludeAfter() {
   const select = document.querySelector("#interlude-after");
   if (!select || !score) return;
   const previous = select.value;
-  const current = String(systemIndex(cursor?.measureIndex || 0));
+  const current = String(systemIndex(score, cursor?.measureIndex || 0));
   select.replaceChildren();
   for (let number = 1; number <= systemCount(score); number += 1) {
     const option = document.createElement("option");
@@ -1754,7 +1766,7 @@ function addInterludeChoice() {
   if (!score || !allows("harmoniser")) return;
   commit();
   const withPiano = Boolean(document.querySelector("#prelude-piano")?.checked);
-  const after = Number(document.querySelector("#interlude-after")?.value) || systemIndex(cursor?.measureIndex || 0);
+  const after = Number(document.querySelector("#interlude-after")?.value) || systemIndex(score, cursor?.measureIndex || 0);
   const placed = addInterlude(score, instrumentAddEl?.value, after, 4, withPiano);
   if (!placed) {
     past.pop();
@@ -1840,7 +1852,7 @@ function paintRemovals() {
   if (!score) return;
   if (systemRemoveEl) {
     const previous = systemRemoveEl.value;
-    const current = String(systemIndex(cursor?.measureIndex || 0));
+    const current = String(systemIndex(score, cursor?.measureIndex || 0));
     systemRemoveEl.replaceChildren();
     for (const span of passageSpans(score).filter((item) => item.id !== "all")) {
       const option = document.createElement("option");
@@ -2223,7 +2235,7 @@ function onClick(event) {
   }
   if (cmd === "delete-measure") {
     commit();
-    deleteMeasure(score, selected()?.measureIndex || 0);
+    deleteMeasure(score, activeMeasureIndex());
     selectedId = null;
     remember();
     draw();
@@ -2275,6 +2287,7 @@ function onPiano(event) {
 }
 
 function onScore(event) {
+  advancedAfterFullMeasure = false;
   if (!allows("ecrire")) return;
   if (suppressScoreClick) {
     suppressScoreClick = false;
@@ -2347,10 +2360,12 @@ function onScore(event) {
   staveId = hit.staveId;
   cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
   selectedId = null;
+  selectedMeasure = hit.measureIndex;
   selection = null;
   entry.pending = false;
   draw();
   showCaret();
+  statusEl.textContent = `Mesure ${hit.measureIndex + 1} sélectionnée.`;
 }
 
 function onKey(event) {
@@ -2485,7 +2500,7 @@ function write({ pitch = null, rest = false, chord = false, measureIndex = null,
   const writtenMeasure = measureIndex ?? cursor.measureIndex ?? 0;
   const writtenStave = score.staves.find((item) => item.id === targetStave);
   if (writtenStave && !staveOnMeasure(writtenStave, writtenMeasure)) {
-    statusEl.textContent = `Cet instrument n'est pas sur le système ${systemIndex(writtenMeasure)}.`;
+    statusEl.textContent = `Cet instrument n'est pas sur le système ${systemIndex(score, writtenMeasure)}.`;
     return;
   }
   const chant = chantPitches ? NEUMES.find((item) => item.id === entry.neume) : null;
@@ -3391,31 +3406,20 @@ function stepLyric(direction) {
 }
 
 function finishSongLine() {
-  if (!score || !allows("paroles")) return;
-  if (!ensureLyricNote()) {
-    statusEl.textContent = "Écrivez d'abord les notes, puis les paroles.";
-    return;
-  }
-  const notes = lyricNotes();
-  if (!notes.length) {
-    statusEl.textContent = "Écrivez d'abord les notes, puis les paroles.";
-    return;
-  }
-  const current = activeLyricLine();
-  const next = followingLyricLine(score, staveId, currentVoice(), current);
-  score.showLyrics = true;
-  score.lyricLine = next;
-  follow(notes[0].event.id);
+  if (!score || !allows("ecrire")) return;
+  const chosen = Number.isInteger(selectedMeasure) ? selectedMeasure : selected()?.measureIndex;
+  const at = songEndMeasure(cursor, chosen, advancedAfterFullMeasure);
+  commit();
+  const ended = endSongLine(score, at);
+  if (!ended) return;
+  selectedId = null;
+  selection = null;
+  selectedMeasure = ended.at;
+  cursor = { measureIndex: ended.next, eventIndex: 0 };
+  advancedAfterFullMeasure = false;
   remember();
   draw();
-  showLyricLine();
-  lyricEl.hidden = false;
-  lyricEl.value = readLyric(notes[0].event, next);
-  lyricEl.focus();
-  lyricEl.select();
-  statusEl.textContent = next === current
-    ? `Écrivez les paroles de la ligne ${next}, depuis la première note.`
-    : `Fin de chant. Ligne ${next}, depuis la première note.`;
+  statusEl.textContent = `Saut de ligne. La double barre est à la fin de la ligne, et la mesure ${ended.next + 1} commence à la ligne suivante.`;
 }
 
 function extendLyric() {
@@ -4052,6 +4056,7 @@ function moveCursor(direction, extend = false) {
   selection = null;
   selectedId = null;
   entry.pending = false;
+  advancedAfterFullMeasure = false;
   const next = stepCursor(score, staveId, cursor, direction);
   if (next.extend) {
     commit();
@@ -4067,11 +4072,13 @@ function moveCursor(direction, extend = false) {
 }
 
 function follow(eventId) {
+  advancedAfterFullMeasure = false;
   const place = findLocation(score, eventId);
   if (!place) return;
   staveId = place.staveId;
   cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
   selectedId = eventId;
+  selectedMeasure = place.measureIndex;
   selectedPitch = null;
   selection = null;
   entry.pending = false;
@@ -4083,6 +4090,7 @@ function placeCaretAfter(eventId) {
   staveId = place.staveId;
   const next = insertionAfter(score, staveId, eventId);
   if (next) cursor = { measureIndex: next.measureIndex, eventIndex: next.eventIndex };
+  advancedAfterFullMeasure = Boolean(next && next.measureIndex > place.measureIndex);
   selectedId = null;
   selectedPitch = null;
   selection = null;
@@ -4101,6 +4109,9 @@ function clampCursor() {
     selectedId = null;
     selectedPitch = null;
   }
+  if (Number.isInteger(selectedMeasure) && (selectedMeasure < 0 || selectedMeasure >= score.measures.length)) {
+    selectedMeasure = null;
+  }
   if (Number.isInteger(selectedPitch)) {
     const place = selected();
     if (!place || !place.event.pitches[selectedPitch]) selectedPitch = null;
@@ -4118,8 +4129,20 @@ function currentStave() {
   return score?.staves.find((item) => item.id === staveId) || score?.staves[0] || null;
 }
 
+function activeMeasureIndex() {
+  if (selection?.allStaves) {
+    const span = measureSpan();
+    if (span) return span.to;
+  }
+  if (Number.isInteger(selectedMeasure)) return selectedMeasure;
+  const place = selected();
+  if (place) return place.measureIndex;
+  return cursor?.measureIndex || 0;
+}
+
 function currentMeasure() {
-  return score.measures[selected()?.measureIndex || 0];
+  const index = Math.max(0, Math.min(score.measures.length - 1, activeMeasureIndex()));
+  return score.measures[index];
 }
 
 function selected() {
@@ -4144,6 +4167,7 @@ function commit() {
 }
 
 function undo() {
+  advancedAfterFullMeasure = false;
   if (!past.length) return;
   future.push(cloneScore(score));
   score = past.pop();
@@ -4151,6 +4175,7 @@ function undo() {
 }
 
 function redo() {
+  advancedAfterFullMeasure = false;
   if (!future.length) return;
   past.push(cloneScore(score));
   score = future.pop();
