@@ -826,6 +826,10 @@ test("la fin de chant envoie la mesure suivante à la ligne suivante", () => {
   const ended = endSongLine(score, 1);
   assert.equal(ended.next, 2);
   assert.equal(score.measures[1].endBar, "final");
+  score.measures[score.measures.length - 1].endBar = "final";
+  endSongLine(score, 1);
+  assert.equal(score.measures[1].endBar, "final");
+  assert.equal(score.measures.at(-1).endBar, "single");
   assert.deepEqual(score.lineBreaks, [1]);
   assert.deepEqual(scoreLines(score, 4).slice(0, 2), [
     { from: 0, count: 2 },

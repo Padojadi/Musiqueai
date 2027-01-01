@@ -17574,8 +17574,8 @@
     }
     return used + 1;
   }
-  function songEndMeasure(cursor2, selectedMeasure, advanced) {
-    if (Number.isInteger(selectedMeasure)) return selectedMeasure;
+  function songEndMeasure(cursor2, selectedMeasure2, advanced) {
+    if (Number.isInteger(selectedMeasure2)) return selectedMeasure2;
     const at = Math.max(0, Math.round(Number(cursor2?.measureIndex) || 0));
     if (advanced && (cursor2?.eventIndex || 0) === 0 && at > 0) return at - 1;
     return at;
@@ -17583,6 +17583,8 @@
   function endSongLine(score2, measureIndex) {
     if (!score2?.measures?.length) return null;
     const at = Math.max(0, Math.min(score2.measures.length - 1, Math.round(Number(measureIndex) || 0)));
+    const last = score2.measures.length - 1;
+    if (last !== at && score2.measures[last].endBar === "final") score2.measures[last].endBar = "single";
     score2.measures[at].endBar = "final";
     const breaks = new Set((score2.lineBreaks || []).map((value) => Math.round(Number(value))).filter((value) => Number.isInteger(value)));
     breaks.add(at);
@@ -53860,14 +53862,14 @@ ${xml}
         for (let staveIndex = 0; staveIndex < lineStaves.length; staveIndex += 1) {
           const model = lineStaves[staveIndex];
           const y = lineTop2 + offsets[staveIndex];
-          if (inPassage) {
+          if (inPassage || options.selectedMeasure === measureIndex) {
             const wash = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-            wash.setAttribute("data-passage", "1");
+            wash.setAttribute(inPassage ? "data-passage" : "data-selected-measure", "1");
             wash.setAttribute("x", String(x));
             wash.setAttribute("y", String(y + 28));
             wash.setAttribute("width", String(Math.max(8, staveWidth)));
             wash.setAttribute("height", "64");
-            wash.setAttribute("fill", "rgba(140, 47, 42, 0.16)");
+            wash.setAttribute("fill", inPassage ? "rgba(140, 47, 42, 0.16)" : "rgba(140, 47, 42, 0.12)");
             context.svg.insertBefore(wash, context.svg.firstChild);
           }
           const stave = new Stave(x, y, staveWidth);
@@ -54914,6 +54916,7 @@ ${xml}
   var selectedPitch = null;
   var cursor = { measureIndex: 0, eventIndex: 0 };
   var advancedAfterFullMeasure = false;
+  var selectedMeasure = null;
   var selection = null;
   var clipboard = null;
   var suppressScoreClick = false;
@@ -55730,6 +55733,7 @@ ${xml}
       staveId,
       selectedId,
       selectedPitch,
+      selectedMeasure,
       cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
       selection: selection ? { ...selection } : null,
       past,
@@ -55815,6 +55819,7 @@ ${xml}
       staveId = saved.staveId;
       selectedId = saved.selectedId;
       selectedPitch = Number.isInteger(saved.selectedPitch) ? saved.selectedPitch : null;
+      selectedMeasure = Number.isInteger(saved.selectedMeasure) ? saved.selectedMeasure : null;
       cursor = { ...saved.cursor };
       selection = saved.selection ? { ...saved.selection } : null;
       past = saved.past;
@@ -55823,6 +55828,7 @@ ${xml}
       staveId = score.staves[0].id;
       selectedId = null;
       selectedPitch = null;
+      selectedMeasure = null;
       cursor = { measureIndex: 0, eventIndex: 0 };
       advancedAfterFullMeasure = false;
       selection = null;
@@ -55922,6 +55928,7 @@ ${xml}
         cursor: { ...cursor, staveId },
         width: scoreWidth(),
         passage: measureSpan(),
+        selectedMeasure: Number.isInteger(selectedMeasure) ? selectedMeasure : null,
         pitchFocus: pitchFocus(),
         writingId,
         cartoucheEdit: editingCartouche
@@ -56308,6 +56315,7 @@ ${xml}
         const index = hit.slots.findIndex((slot) => slot.x > point.x);
         cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
         selectedId = null;
+        selectedMeasure = hit.measureIndex;
         selection = null;
         draw();
       }
@@ -56885,7 +56893,7 @@ ${xml}
     }
     if (cmd === "delete-measure") {
       commit();
-      deleteMeasure(score, selected()?.measureIndex || 0);
+      deleteMeasure(score, activeMeasureIndex());
       selectedId = null;
       remember();
       draw();
@@ -57007,10 +57015,12 @@ ${xml}
     staveId = hit.staveId;
     cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
     selectedId = null;
+    selectedMeasure = hit.measureIndex;
     selection = null;
     entry.pending = false;
     draw();
     showCaret();
+    statusEl.textContent = `Mesure ${hit.measureIndex + 1} s\xE9lectionn\xE9e.`;
   }
   function onKey(event) {
     if (!score) return;
@@ -58034,17 +58044,19 @@ ${xml}
   }
   function finishSongLine() {
     if (!score || !allows("ecrire")) return;
-    const at = songEndMeasure(cursor, selected()?.measureIndex, advancedAfterFullMeasure);
+    const chosen = Number.isInteger(selectedMeasure) ? selectedMeasure : selected()?.measureIndex;
+    const at = songEndMeasure(cursor, chosen, advancedAfterFullMeasure);
     commit();
     const ended = endSongLine(score, at);
     if (!ended) return;
     selectedId = null;
     selection = null;
+    selectedMeasure = ended.at;
     cursor = { measureIndex: ended.next, eventIndex: 0 };
     advancedAfterFullMeasure = false;
     remember();
     draw();
-    statusEl.textContent = `Fin de chant. La mesure ${ended.next + 1} commence \xE0 la ligne suivante.`;
+    statusEl.textContent = `Saut de ligne. La double barre est \xE0 la fin de la ligne, et la mesure ${ended.next + 1} commence \xE0 la ligne suivante.`;
   }
   function extendLyric() {
     if (!ensureLyricNote()) {
@@ -58649,6 +58661,7 @@ ${xml}
     staveId = place.staveId;
     cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
     selectedId = eventId;
+    selectedMeasure = place.measureIndex;
     selectedPitch = null;
     selection = null;
     entry.pending = false;
@@ -58676,6 +58689,9 @@ ${xml}
       selectedId = null;
       selectedPitch = null;
     }
+    if (Number.isInteger(selectedMeasure) && (selectedMeasure < 0 || selectedMeasure >= score.measures.length)) {
+      selectedMeasure = null;
+    }
     if (Number.isInteger(selectedPitch)) {
       const place = selected();
       if (!place || !place.event.pitches[selectedPitch]) selectedPitch = null;
@@ -58690,8 +58706,19 @@ ${xml}
   function currentStave() {
     return score?.staves.find((item) => item.id === staveId) || score?.staves[0] || null;
   }
+  function activeMeasureIndex() {
+    if (selection?.allStaves) {
+      const span = measureSpan();
+      if (span) return span.to;
+    }
+    if (Number.isInteger(selectedMeasure)) return selectedMeasure;
+    const place = selected();
+    if (place) return place.measureIndex;
+    return cursor?.measureIndex || 0;
+  }
   function currentMeasure() {
-    return score.measures[selected()?.measureIndex || 0];
+    const index = Math.max(0, Math.min(score.measures.length - 1, activeMeasureIndex()));
+    return score.measures[index];
   }
   function selected() {
     return selectedId ? findLocation(score, selectedId) : null;

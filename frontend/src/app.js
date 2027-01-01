@@ -218,6 +218,7 @@ let cartoucheRange = { start: 0, end: 0 };
 let selectedPitch = null;
 let cursor = { measureIndex: 0, eventIndex: 0 };
 let advancedAfterFullMeasure = false;
+let selectedMeasure = null;
 let selection = null;
 let clipboard = null;
 let suppressScoreClick = false;
@@ -1034,6 +1035,7 @@ function snapshotSession() {
     staveId,
     selectedId,
     selectedPitch,
+    selectedMeasure,
     cursor: { measureIndex: cursor.measureIndex, eventIndex: cursor.eventIndex },
     selection: selection ? { ...selection } : null,
     past,
@@ -1127,6 +1129,7 @@ function openScore(next) {
     staveId = saved.staveId;
     selectedId = saved.selectedId;
     selectedPitch = Number.isInteger(saved.selectedPitch) ? saved.selectedPitch : null;
+    selectedMeasure = Number.isInteger(saved.selectedMeasure) ? saved.selectedMeasure : null;
     cursor = { ...saved.cursor };
     selection = saved.selection ? { ...saved.selection } : null;
     past = saved.past;
@@ -1135,6 +1138,7 @@ function openScore(next) {
     staveId = score.staves[0].id;
     selectedId = null;
     selectedPitch = null;
+    selectedMeasure = null;
     cursor = { measureIndex: 0, eventIndex: 0 };
     advancedAfterFullMeasure = false;
     selection = null;
@@ -1238,6 +1242,7 @@ function draw() {
       cursor: { ...cursor, staveId },
       width: scoreWidth(),
       passage: measureSpan(),
+      selectedMeasure: Number.isInteger(selectedMeasure) ? selectedMeasure : null,
       pitchFocus: pitchFocus(),
       writingId,
       cartoucheEdit: editingCartouche,
@@ -1605,6 +1610,7 @@ function onContextMenu(event) {
       const index = hit.slots.findIndex((slot) => slot.x > point.x);
       cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
       selectedId = null;
+      selectedMeasure = hit.measureIndex;
       selection = null;
       draw();
     }
@@ -2229,7 +2235,7 @@ function onClick(event) {
   }
   if (cmd === "delete-measure") {
     commit();
-    deleteMeasure(score, selected()?.measureIndex || 0);
+    deleteMeasure(score, activeMeasureIndex());
     selectedId = null;
     remember();
     draw();
@@ -2354,10 +2360,12 @@ function onScore(event) {
   staveId = hit.staveId;
   cursor = { measureIndex: hit.measureIndex, eventIndex: index === -1 ? hit.slots.length : index };
   selectedId = null;
+  selectedMeasure = hit.measureIndex;
   selection = null;
   entry.pending = false;
   draw();
   showCaret();
+  statusEl.textContent = `Mesure ${hit.measureIndex + 1} sélectionnée.`;
 }
 
 function onKey(event) {
@@ -3399,17 +3407,19 @@ function stepLyric(direction) {
 
 function finishSongLine() {
   if (!score || !allows("ecrire")) return;
-  const at = songEndMeasure(cursor, selected()?.measureIndex, advancedAfterFullMeasure);
+  const chosen = Number.isInteger(selectedMeasure) ? selectedMeasure : selected()?.measureIndex;
+  const at = songEndMeasure(cursor, chosen, advancedAfterFullMeasure);
   commit();
   const ended = endSongLine(score, at);
   if (!ended) return;
   selectedId = null;
   selection = null;
+  selectedMeasure = ended.at;
   cursor = { measureIndex: ended.next, eventIndex: 0 };
   advancedAfterFullMeasure = false;
   remember();
   draw();
-  statusEl.textContent = `Fin de chant. La mesure ${ended.next + 1} commence à la ligne suivante.`;
+  statusEl.textContent = `Saut de ligne. La double barre est à la fin de la ligne, et la mesure ${ended.next + 1} commence à la ligne suivante.`;
 }
 
 function extendLyric() {
@@ -4068,6 +4078,7 @@ function follow(eventId) {
   staveId = place.staveId;
   cursor = { measureIndex: place.measureIndex, eventIndex: place.eventIndex + 1 };
   selectedId = eventId;
+  selectedMeasure = place.measureIndex;
   selectedPitch = null;
   selection = null;
   entry.pending = false;
@@ -4098,6 +4109,9 @@ function clampCursor() {
     selectedId = null;
     selectedPitch = null;
   }
+  if (Number.isInteger(selectedMeasure) && (selectedMeasure < 0 || selectedMeasure >= score.measures.length)) {
+    selectedMeasure = null;
+  }
   if (Number.isInteger(selectedPitch)) {
     const place = selected();
     if (!place || !place.event.pitches[selectedPitch]) selectedPitch = null;
@@ -4115,8 +4129,20 @@ function currentStave() {
   return score?.staves.find((item) => item.id === staveId) || score?.staves[0] || null;
 }
 
+function activeMeasureIndex() {
+  if (selection?.allStaves) {
+    const span = measureSpan();
+    if (span) return span.to;
+  }
+  if (Number.isInteger(selectedMeasure)) return selectedMeasure;
+  const place = selected();
+  if (place) return place.measureIndex;
+  return cursor?.measureIndex || 0;
+}
+
 function currentMeasure() {
-  return score.measures[selected()?.measureIndex || 0];
+  const index = Math.max(0, Math.min(score.measures.length - 1, activeMeasureIndex()));
+  return score.measures[index];
 }
 
 function selected() {

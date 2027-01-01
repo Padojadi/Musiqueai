@@ -153,10 +153,12 @@ export function songEndMeasure(cursor, selectedMeasure, advanced) {
   return at;
 }
 
-/** Termine le chant sur cette mesure : barre finale, et la mesure suivante passe à la ligne suivante. */
+/** Saut de ligne : la mesure suivante commence à la ligne suivante, et la double barre passe à la fin de la ligne. */
 export function endSongLine(score, measureIndex) {
   if (!score?.measures?.length) return null;
   const at = Math.max(0, Math.min(score.measures.length - 1, Math.round(Number(measureIndex) || 0)));
+  const last = score.measures.length - 1;
+  if (last !== at && score.measures[last].endBar === "final") score.measures[last].endBar = "single";
   score.measures[at].endBar = "final";
   const breaks = new Set((score.lineBreaks || []).map((value) => Math.round(Number(value))).filter((value) => Number.isInteger(value)));
   breaks.add(at);
