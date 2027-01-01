@@ -92,13 +92,13 @@
       <select id="key" data-module="voix" aria-label="Armure" title="Armure"></select>
       <select id="meter" data-module="voix" aria-label="Mesure" title="Mesure"></select>
       <button type="button" data-cmd="add-measure" data-module="ecrire" title="Ajouter une mesure">|+</button>
+      <button type="button" data-cmd="song-end" data-module="ecrire" title="Fin de chant : la mesure suivante passe à la ligne suivante">Fin de chant</button>
     </div>
     <div class="group" data-module="paroles">
       <button type="button" data-cmd="lyrics" title="Ligne de paroles sous chaque portée">Lyrics</button>
       <button type="button" data-cmd="writing" title="Écrire un autre texte, n'importe où sur le chant">Texte</button>
       <button type="button" id="cartouche-open" data-cmd="cartouche" title="Texte libre dans l'ovale du bas de partition" aria-expanded="false" aria-controls="cartouche-style">Cartouche</button>
       <select id="lyric-line" aria-label="Ligne de paroles" title="Ligne de paroles"></select>
-      <button type="button" data-cmd="song-end" title="Fin de chant : passer à la ligne de paroles suivante et reprendre à la première note">Fin de chant</button>
       <button type="button" id="lyric-font" data-cmd="lyric-style" title="Police, taille, gras, italique, surlignage et surbrillance" aria-expanded="false" aria-controls="lyric-style">Police</button>
       <input id="lyric" aria-label="Paroles" placeholder="Paroles" autocomplete="off" hidden>
       <input id="writing" aria-label="Texte libre" placeholder="Texte" autocomplete="off" hidden>
@@ -338,6 +338,6 @@
     <p id="group-error" class="form-error" role="alert"></p>
     <ul id="group-list"></ul>
   </dialog>
-  <script src="dist/app.js?v=145"></script>
+  <script src="dist/app.js?v=146"></script>
 </body>
 </html>

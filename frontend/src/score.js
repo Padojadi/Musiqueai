@@ -145,13 +145,24 @@ export function nextLyricLine(score, staveId, voice) {
   return used + 1;
 }
 
-/** Après la fin du chant, la ligne de paroles suivante. Une ligne encore vide reste la ligne à écrire. */
-export function followingLyricLine(score, staveId, voice, current) {
-  const line = Math.max(1, Number(current) || 1);
-  const used = nextLyricLine(score, staveId, voice) - 1;
-  const written = voiceEvents(score, staveId, voice).some((event) => String(readLyric(event, line) || "").trim());
-  if (!written && line > used) return line;
-  return line + 1;
+/** Mesure à terminer. Après une mesure pleine, le curseur est déjà passé à la suivante. */
+export function songEndMeasure(cursor, selectedMeasure, advanced) {
+  if (Number.isInteger(selectedMeasure)) return selectedMeasure;
+  const at = Math.max(0, Math.round(Number(cursor?.measureIndex) || 0));
+  if (advanced && (cursor?.eventIndex || 0) === 0 && at > 0) return at - 1;
+  return at;
+}
+
+/** Termine le chant sur cette mesure : barre finale, et la mesure suivante passe à la ligne suivante. */
+export function endSongLine(score, measureIndex) {
+  if (!score?.measures?.length) return null;
+  const at = Math.max(0, Math.min(score.measures.length - 1, Math.round(Number(measureIndex) || 0)));
+  score.measures[at].endBar = "final";
+  const breaks = new Set((score.lineBreaks || []).map((value) => Math.round(Number(value))).filter((value) => Number.isInteger(value)));
+  breaks.add(at);
+  score.lineBreaks = [...breaks].filter((value) => value >= 0 && value < score.measures.length).sort((a, b) => a - b);
+  if (at >= score.measures.length - 1) addMeasure(score);
+  return { at, next: at + 1 };
 }
 
 export function blankMeasure(score) {
@@ -965,6 +976,7 @@ export function insertMeasures(score, index, count = 1) {
   score.measures.splice(at, 0, ...blanks);
   shiftWritings(score, at, blanks.length);
   shiftSpans(score, at, blanks.length);
+  shiftLineBreaks(score, at, blanks.length);
   if (score.preludeMeasures && at < score.preludeMeasures) score.preludeMeasures += blanks.length;
   return at;
 }
@@ -992,20 +1004,22 @@ export function capturePassage(score, from, to) {
 /** Un système à copier compte quatre mesures, la ligne habituelle. */
 export const BORROW_SYSTEM = 4;
 
-/** Toute la partition, puis chaque système de quatre mesures. */
+/** Toute la partition, puis chaque système, quatre mesures ou moins après une fin de chant. */
 export function passageSpans(score) {
   const total = score?.measures?.length || 0;
   const last = Math.max(0, total - 1);
   const spans = [{ id: "all", label: "Toute la partition", from: 0, to: last }];
-  for (let from = 0, index = 1; from < total; from += BORROW_SYSTEM, index += 1) {
-    const to = Math.min(last, from + BORROW_SYSTEM - 1);
+  scoreLines(score, BORROW_SYSTEM).forEach((line, index) => {
+    if (!line.count) return;
+    const from = line.from;
+    const to = Math.min(last, line.from + line.count - 1);
     spans.push({
-      id: `system:${index}`,
-      label: `Système ${index} · mesures ${from + 1} à ${to + 1}`,
+      id: `system:${index + 1}`,
+      label: `Système ${index + 1} · mesures ${from + 1} à ${to + 1}`,
       from,
       to,
     });
-  }
+  });
   return spans;
 }
 
@@ -1101,20 +1115,25 @@ export function borrowInto(target, source, { from = 0, to = null, at = 0 } = {})
   return { at: atIndex, count: end - start + 1, staves: map.size };
 }
 
-/** Numéro de système d'une mesure. Un système compte quatre mesures. */
-export function systemIndex(measureIndex) {
-  return Math.floor(Math.max(0, measureIndex) / BORROW_SYSTEM) + 1;
+/** Numéro de système d'une mesure. Une fin de chant peut raccourcir la ligne. */
+export function systemIndex(score, measureIndex) {
+  const lines = scoreLines(score, BORROW_SYSTEM);
+  const at = Math.max(0, Math.round(Number(measureIndex) || 0));
+  const found = lines.findIndex((line) => at >= line.from && at < line.from + Math.max(1, line.count));
+  return found >= 0 ? found + 1 : Math.max(1, lines.length);
 }
 
 export function systemCount(score) {
-  return Math.max(1, Math.ceil((score?.measures?.length || 0) / BORROW_SYSTEM));
+  return Math.max(1, scoreLines(score, BORROW_SYSTEM).filter((line) => line.count > 0).length);
 }
 
-export function spansForSystems(systems) {
-  return [...systems].map((number) => ({
-    from: (number - 1) * BORROW_SYSTEM,
-    to: number * BORROW_SYSTEM - 1,
-  }));
+export function spansForSystems(score, systems) {
+  const lines = scoreLines(score, BORROW_SYSTEM);
+  return [...(systems || [])].flatMap((number) => {
+    const line = lines[Math.round(Number(number)) - 1];
+    if (!line?.count) return [];
+    return [{ from: line.from, to: line.from + line.count - 1 }];
+  });
 }
 
 /** Une portée sans `spans` est sur tous les systèmes. `to` vide : jusqu'à la fin. */
@@ -1205,8 +1224,22 @@ export function addInstruments(score, choice, systems = null, measureSpan = null
     : null;
   const spans = measureSpan
     ? [{ from: measureSpan.from, to: measureSpan.to }]
-    : wanted ? spansForSystems(wanted) : null;
+    : wanted ? spansForSystems(score, wanted) : null;
   return partIds.flatMap((partId) => placeInstrument(score, partId, spans, duplicate));
+}
+
+function shiftLineBreaks(score, at, count) {
+  if (!score.lineBreaks?.length) return;
+  score.lineBreaks = score.lineBreaks.map((index) => (index >= at ? index + count : index));
+}
+
+function dropLineBreaks(score, start, count) {
+  if (!score.lineBreaks?.length) return;
+  const end = start + count;
+  score.lineBreaks = score.lineBreaks
+    .filter((index) => index < start || index >= end)
+    .map((index) => (index >= end ? index - count : index));
+  if (!score.lineBreaks.length) delete score.lineBreaks;
 }
 
 function shiftSpans(score, at, count) {
@@ -1268,11 +1301,18 @@ export function scoreLines(score, songPerLine) {
   const prelude = Math.max(0, Math.min(total, Math.round(Number(score?.preludeMeasures) || 0)));
   const preludeLine = score?.preludePerLine ? clampPreludeLine(score.preludePerLine) : songPerLine;
   const lines = [];
+  const breaks = new Set((score?.lineBreaks || [])
+    .map((value) => Math.round(Number(value)))
+    .filter((value) => Number.isInteger(value) && value >= 0 && value < total));
   let index = 0;
   const push = (limit, per) => {
     const width = Math.max(1, per || 1);
     while (index < limit) {
-      const count = Math.min(width, limit - index);
+      let count = 0;
+      while (index + count < limit && count < width) {
+        count += 1;
+        if (breaks.has(index + count - 1)) break;
+      }
       lines.push({ from: index, count });
       index += count;
     }
@@ -1355,7 +1395,8 @@ function insertInstrumentMeasures(score, choice, at, measures, withPiano) {
 export function addInterlude(score, choice, afterSystem = 1, measures = null, withPiano = false) {
   const systems = systemCount(score);
   const after = Math.max(1, Math.min(systems, Math.round(Number(afterSystem) || 1)));
-  const at = Math.min(score.measures.length, after * BORROW_SYSTEM);
+  const span = spansForSystems(score, [after])[0];
+  const at = span ? span.to + 1 : score.measures.length;
   const placed = insertInstrumentMeasures(score, choice, at, measures, withPiano);
   if (!placed) return null;
   return { ...placed, after };
@@ -1370,9 +1411,9 @@ export function addInstrumentSide(score, choice, systems, side, measures = null,
   if (!chosen.length) return null;
   const before = side === "before";
   const anchor = before ? chosen[0] : chosen[chosen.length - 1];
-  const at = before
-    ? Math.min(score.measures.length, (anchor - 1) * BORROW_SYSTEM)
-    : Math.min(score.measures.length, anchor * BORROW_SYSTEM);
+  const span = spansForSystems(score, [anchor])[0];
+  if (!span) return null;
+  const at = before ? span.from : span.to + 1;
   const placed = insertInstrumentMeasures(score, choice, at, measures, withPiano);
   if (!placed) return null;
   return { ...placed, side: before ? "before" : "after", system: anchor, systems: chosen };
@@ -1406,11 +1447,13 @@ export function deleteMeasures(score, from, to) {
     score.writings = [];
     delete score.preludeMeasures;
     delete score.preludePerLine;
+    delete score.lineBreaks;
     return 0;
   }
   score.measures.splice(start, count);
   dropWritings(score, start, count);
   dropSpans(score, start, count);
+  dropLineBreaks(score, start, count);
   shrinkPrelude(score, start, count);
   return start;
 }
@@ -1419,7 +1462,7 @@ export function deleteMeasures(score, from, to) {
 export function removeSystems(score, systems) {
   const last = (score?.measures?.length || 0) - 1;
   if (last < 0) return 0;
-  const ranges = spansForSystems(systems || [])
+  const ranges = spansForSystems(score, systems || [])
     .map((span) => ({ from: span.from, to: Math.min(span.to, last) }))
     .filter((span) => span.from <= last && span.to >= span.from)
     .sort((a, b) => b.from - a.from);
@@ -1443,6 +1486,7 @@ export function deleteMeasure(score, measureIndex) {
   score.measures.splice(index, 1);
   dropWritings(score, index, 1);
   dropSpans(score, index, 1);
+  dropLineBreaks(score, index, 1);
   shrinkPrelude(score, index, 1);
 }
 
