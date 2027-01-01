@@ -145,6 +145,15 @@ export function nextLyricLine(score, staveId, voice) {
   return used + 1;
 }
 
+/** Après la fin du chant, la ligne de paroles suivante. Une ligne encore vide reste la ligne à écrire. */
+export function followingLyricLine(score, staveId, voice, current) {
+  const line = Math.max(1, Number(current) || 1);
+  const used = nextLyricLine(score, staveId, voice) - 1;
+  const written = voiceEvents(score, staveId, voice).some((event) => String(readLyric(event, line) || "").trim());
+  if (!written && line > used) return line;
+  return line + 1;
+}
+
 export function blankMeasure(score) {
   const events = {};
   for (const stave of score.staves) events[stave.id] = [];
